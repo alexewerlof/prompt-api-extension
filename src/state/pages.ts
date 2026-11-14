@@ -87,3 +87,36 @@ export function findAttachedPage(url: string, pages: PageSnapshot[] = pagesStore
 	const key = documentKey(url)
 	return pages.find((page) => documentKey(page.url) === key)
 }
+
+/**
+ * The site a URL belongs to, as far as this app needs to know.
+ *
+ * The host without a leading `www.`, which is a naming convention rather than another host:
+ * `www.example.com/docs` and `example.com/pricing` are one site as far as a user means it.
+ * The scheme and the port are deliberately not part of it — a site served over both http and
+ * https is still the same site. The registrable domain would be the honest answer, but that
+ * needs a public-suffix list, and `docs.example.co.uk` versus `shop.example.co.uk` being one
+ * site is not worth a table.
+ */
+export function siteKey(url: string): string | undefined {
+	try {
+		const host = new URL(url).hostname.toLowerCase().replace(/^www\./, '')
+		return host || undefined
+	} catch {
+		return undefined
+	}
+}
+
+/**
+ * The page of this chat from the same site as `url`, if any.
+ *
+ * The tab beside the panel may be a sibling of a page the user already added — a docs page
+ * next to the docs index — and then the model can answer from what it already has instead of
+ * opening a tab and asking for a grant. The newest capture wins, because it is the one the
+ * user most likely added for this site.
+ */
+export function findSameSitePage(url: string, pages: PageSnapshot[] = pagesStore.get()): PageSnapshot | undefined {
+	const key = siteKey(url)
+	if (!key) return undefined
+	return pages.findLast((page) => siteKey(page.url) === key)
+}

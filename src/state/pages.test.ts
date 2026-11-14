@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { bindPages, findAttachedPage, isPageReference, nextPageHandle, pagesStore, removePage } from './pages'
+import {
+	bindPages,
+	findAttachedPage,
+	findSameSitePage,
+	isPageReference,
+	nextPageHandle,
+	pagesStore,
+	removePage,
+	siteKey,
+} from './pages'
 import { freezePage } from '../core/context/page-block'
 import type { PageSnapshot } from '../core/types'
 
@@ -40,6 +49,36 @@ describe('findAttachedPage', () => {
 	it('returns undefined for a page that is not in the chat', () => {
 		expect(findAttachedPage('https://example.com/other', pages)).toBeUndefined()
 		expect(findAttachedPage('https://example.com/other', [])).toBeUndefined()
+	})
+})
+
+describe('findSameSitePage', () => {
+	const pages = [snapshot('https://example.com/pricing', 'p1'), snapshot('https://docs.example.org/guide', 'p2')]
+
+	it('finds a page on the same host whatever the path or scheme', () => {
+		expect(findSameSitePage('https://example.com/docs/page', pages)?.handle).toBe('p1')
+		expect(findSameSitePage('http://example.com/other', pages)?.handle).toBe('p1')
+	})
+
+	it('treats a leading www. as the same site', () => {
+		expect(siteKey('https://www.example.com/a')).toBe('example.com')
+		expect(siteKey('https://EXAMPLE.com/a')).toBe('example.com')
+		expect(findSameSitePage('https://www.example.com/docs', pages)?.handle).toBe('p1')
+	})
+
+	it('keeps other hosts apart', () => {
+		expect(findSameSitePage('https://shop.example.com/a', pages)).toBeUndefined()
+		expect(findSameSitePage('https://example.co/a', pages)).toBeUndefined()
+	})
+
+	it('names the newest capture of the site', () => {
+		const twice = [snapshot('https://example.com/old', 'p1'), snapshot('https://example.com/new', 'p2')]
+		expect(findSameSitePage('https://example.com/x', twice)?.handle).toBe('p2')
+	})
+
+	it('returns undefined without a usable URL or a page', () => {
+		expect(findSameSitePage('not a url', pages)).toBeUndefined()
+		expect(findSameSitePage('https://example.com/a', [])).toBeUndefined()
 	})
 })
 

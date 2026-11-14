@@ -178,17 +178,22 @@ call tools or the page tool is disabled — a block without a tool is an outline
 the block's cost per page shape; run it before changing the layout.
 
 **The panel names the tab beside it, in one line.** A side panel cannot see the page next to it, so every prompt carries
-`[Open tab: "Title" URL — not in this chat]`, or `— in this chat as p1` when the chat already holds that page: the title
-and URL only, never the text, so the model can say what the user is reading and read the handle or the `url` only when
-the answer needs it. There is no setting and no page is added behind the user's back — a `url` read still opens a tab
-and asks. `promptTab()` in `chat.ts` reads the tab at Submit (`refreshActiveTab`, not `activeTabStore`, which only moves
-on tab events) and stores the note on the user message, which is what makes a prompt queued for minutes describe the
-page the user was on when they pressed Submit, not the one there when the queue drains. It rides the turn rather than
-the system prompt because a tab changes while the conversation does not: in the prompt it would rewrite every token
-before it on each switch and cost the provider's cache. `describeOpenTabHint` states the rule once per request, in the
-same shape as `## MCP tools`, and its `read_page` sentence is dropped when the model has no tools — an offer it cannot
-act on is worse than the plain "ask the user". `47-open-tab-note` is the scenario: turn 1 says "not in this chat", the
-same page is then added, and turn 2 says `p1` while turn 1 stays byte-identical.
+`[Open tab: "Title" URL — not in this chat]`, or `— in this chat as p1` when the chat already holds that page, or
+`— not in this chat; p1 is from the same site` when it holds a sibling: the title and URL only, never the text, so the
+model can say what the user is reading and read the handle or the `url` only when the answer needs it. The same-site
+case is the common one — a user reading one docs page while the chat holds the index — and it turns a tab open plus a
+permission prompt into a read of what is already there, which is why the hint adds one sentence saying that page is a
+_different_ page. "Same site" is the host without a leading `www.` (`siteKey` in `state/pages.ts`); the registrable
+domain would need a public-suffix list, which this does not carry. There is no setting and no page is added behind the
+user's back — a `url` read still opens a tab and asks. `promptTab()` in `chat.ts` reads the tab at Submit
+(`refreshActiveTab`, not `activeTabStore`, which only moves on tab events) and stores the note on the user message,
+which is what makes a prompt queued for minutes describe the page the user was on when they pressed Submit, not the one
+there when the queue drains. It rides the turn rather than the system prompt because a tab changes while the
+conversation does not: in the prompt it would rewrite every token before it on each switch and cost the provider's
+cache. `describeOpenTabHint` states the rule once per request, in the same shape as `## MCP tools`, and its `read_page`
+sentences are dropped when the model has no tools — an offer it cannot act on is worse than the plain "ask the user".
+`47-open-tab-note` is the scenario: turn 1 says "not in this chat", the same page is then added and turn 2 says `p1`,
+the tab is then navigated to a sibling and turn 3 names it as same-site — while every earlier turn stays byte-identical.
 
 Page adds are serialized through one chain in `bootstrap.ts` (`queuePageAdd`): `addPage` returns early while a capture
 is running, and the boot drain, the context-menu nudge and an omnibox prompt can all ask for one in the same tick.

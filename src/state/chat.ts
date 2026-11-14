@@ -36,7 +36,15 @@ import { memoryAccess, memoryStore } from './memory'
 import { buildMcpTools, enabledMcpServers, mcpWarningsStore, type McpToolBundle } from './mcp'
 import { deleteConversation, loadConversation, loadPages, saveConversation, savePage } from './database'
 import { clearOpenChatId, readOpenChatId, writeOpenChatId } from './panel-state'
-import { bindPages, findAttachedPage, isPageReference, lastPageAddedStore, pagesStore, pendingPages } from './pages'
+import {
+	bindPages,
+	findAttachedPage,
+	findSameSitePage,
+	isPageReference,
+	lastPageAddedStore,
+	pagesStore,
+	pendingPages,
+} from './pages'
 import {
 	bindQueue,
 	enqueuePrompt,
@@ -807,15 +815,18 @@ function withTitle(conversation: Conversation): Conversation {
  * Read fresh rather than taken from `activeTabStore`, which only moves on tab events: after a
  * reload it can be a moment behind, and the note is about the moment the user pressed Submit.
  * A page the chat already holds is named by its handle, so the model reads what it has
- * instead of asking the user to add a second copy of it.
+ * instead of asking the user to add a second copy of it. A page from the same site is named
+ * as a related one, which answers most "what does this cost on that site" questions without
+ * opening a tab.
  */
 async function promptTab(): Promise<PromptTab | undefined> {
 	const tab = await refreshActiveTab()
 	if (!tab) return undefined
+	const note: PromptTab = { title: tab.title, url: tab.url }
 	const attached = findAttachedPage(tab.url)
-	return attached
-		? { title: tab.title, url: tab.url, pageHandle: attached.handle }
-		: { title: tab.title, url: tab.url }
+	if (attached) return { ...note, pageHandle: attached.handle }
+	const sameSite = findSameSitePage(tab.url)
+	return sameSite ? { ...note, siteHandle: sameSite.handle } : note
 }
 
 /** Bind the pages that are waiting to the turn that is about to start. */

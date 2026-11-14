@@ -85,6 +85,12 @@ export interface PromptTab {
 	url: string
 	/** The handle of the page this chat already holds for that URL, e.g. `p1`. */
 	pageHandle?: string
+	/**
+	 * The handle of a page this chat holds from the same site, when this exact page is not in
+	 * it. A related page is often enough to answer, and it is already here — reading it costs
+	 * nothing, while a `url` read opens a tab and asks for a grant.
+	 */
+	siteHandle?: string
 }
 
 export type MessagePart = TextPart | ReasoningPart | ToolCallPart | ErrorPart | PageRefPart

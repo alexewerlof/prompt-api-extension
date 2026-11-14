@@ -523,6 +523,14 @@ export function chromeShim(config = {}) {
 			const tabToClose = tabsById().find((entry) => entry.id === tabId)
 			if (tabToClose) tabToClose.closed = true
 		},
+		/**
+		 * Navigate the tab the panel is attached to, as following a link in it does.
+		 * The panel reads the tab at Submit rather than from an event, so no event is needed.
+		 */
+		navigateTab(url, title) {
+			tab.url = url
+			if (title) tab.title = title
+		},
 		setExtraction(next) {
 			extraction = next
 		},

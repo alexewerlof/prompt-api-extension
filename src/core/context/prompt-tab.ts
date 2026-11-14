@@ -36,12 +36,17 @@ function oneLine(value: string, limit: number): string {
  * The line the model reads in place of the page.
  *
  * One clause a small model can act on, naming the handle when the chat already holds the
- * page, so reading it needs no second question.
+ * page, so reading it needs no second question. A page from the same site is named too:
+ * it is the cheap answer when the user is on a sibling page of one already here.
  */
 export function renderPromptTab(tab: PromptTab): string {
 	const title = oneLine(tab.title, MAX_TITLE_CHARS) || '(untitled)'
 	const url = oneLine(tab.url, MAX_URL_CHARS)
-	const place = tab.pageHandle ? `in this chat as ${tab.pageHandle}` : 'not in this chat'
+	const place = tab.pageHandle
+		? `in this chat as ${tab.pageHandle}`
+		: tab.siteHandle
+			? `not in this chat; ${tab.siteHandle} is from the same site`
+			: 'not in this chat'
 	return `[Open tab: "${title}" ${url} — ${place}]`
 }
 
@@ -61,6 +66,9 @@ export function describeOpenTabHint(options: { toolsEnabled: boolean }): string 
 	if (options.toolsEnabled) {
 		lines.push(
 			'When the line names a handle, read that page with `read_page`. Otherwise you know only its title and URL: `read_page` with that `url` opens the page and asks the user for permission to read it, or ask the user to add the page to the chat.',
+			// The same-site page is related, not the same: reading it instead of the open tab is
+			// the wrong source, which is the failure this sentence exists to prevent.
+			'A page it names as being from the same site is a different page, so read it only if it answers the question.',
 		)
 	} else {
 		lines.push('You cannot open pages, so ask the user to add it to the chat when you need its contents.')
@@ -80,8 +88,18 @@ export function normalizePromptTab(value: unknown): PromptTab | undefined {
 	if (typeof record.title !== 'string' || typeof record.url !== 'string') return undefined
 	const url = record.url.trim()
 	if (!url) return undefined
-	const handle = record.pageHandle
-	return typeof handle === 'string' && handle.trim()
-		? { title: record.title, url, pageHandle: handle.trim() }
-		: { title: record.title, url }
+	const tab: PromptTab = { title: record.title, url }
+	const handle = handleOf(record.pageHandle)
+	// The exact page wins: a note that names both would offer a related page as the better
+	// source for a page the chat demonstrably holds.
+	if (handle) return { ...tab, pageHandle: handle }
+	const site = handleOf(record.siteHandle)
+	return site ? { ...tab, siteHandle: site } : tab
+}
+
+/** A handle worth naming, or nothing: `p` alone would read as a page that cannot exist. */
+function handleOf(value: unknown): string | undefined {
+	if (typeof value !== 'string') return undefined
+	const handle = value.trim()
+	return /^p\d+$/.test(handle) ? handle : undefined
 }

@@ -13,8 +13,8 @@
 # or pipeline stage gets a line here in the same change that adds it.
 
 meta:
-    version: 17
-    updated: 2026-11-13
+    version: 18
+    updated: 2026-11-14
     status: contract
     shipped: false
 
@@ -53,7 +53,8 @@ context:
     keep-recent-turns: how many newest turns compaction must leave alone; code keepRecentTurns, turnStarts; ui Keep recent turns; not buffer, window
     reasoning-effort: how much hidden reasoning the model may spend; code ThinkingSelection, ThinkingMenu, thinkingForModel, ProviderSettings.modelThinking; ui Reasoning effort, Reasoning, Thinking…, Default; not thinking level, thought level
     draft-token-count: the live estimate of the unsent prompt's cost; code composer__count, estimateTokens; ui N tok; not usage, meter
-    open-tab: the line naming the tab the user was looking at when they sent a prompt, frozen onto that turn and replayed verbatim; the title and URL only, never the page's text, and a page the chat already holds is named by its handle so the model reads it instead of asking for it again; it rides the turn rather than the prompt because a tab changes while the conversation does not, and a prefix that moved on every switch would cost the cache; read at Submit, so a queued prompt describes the tab the user was on when they sent it, not the one there when the queue drains; code PromptTab, prompt-tab.ts, renderPromptTab, describeOpenTabHint, normalizePromptTab, refreshActiveTab, ChatMessage.tab, QueuedPrompt.tab; ui Open tab; not current page, active page, context of the tab, tab bar
+    open-tab: the line naming the tab the user was looking at when they sent a prompt, frozen onto that turn and replayed verbatim; the title and URL only, never the page's text; a page the chat already holds is named by its handle so the model reads it instead of asking for it again, and a sibling page of one it holds is named as being from the same site, which is a different page and only an answer when its content is what the question needs; it rides the turn rather than the prompt because a tab changes while the conversation does not, and a prefix that moved on every switch would cost the cache; read at Submit, so a queued prompt describes the tab the user was on when they sent it, not the one there when the queue drains; code PromptTab, prompt-tab.ts, renderPromptTab, describeOpenTabHint, normalizePromptTab, refreshActiveTab, ChatMessage.tab, QueuedPrompt.tab; ui Open tab, in this chat as p1, not in this chat; not current page, active page, context of the tab, tab bar
+    same-site-page: a page of the current chat from the host of the tab beside the panel, found so a sibling page answers instead of a new tab being opened and granted; the host without a leading www., since the registrable domain would need a public-suffix list; the newest capture wins; code siteKey, findSameSitePage, PromptTab.siteHandle; ui is from the same site; not related page, parent page, same domain
 
 # Pages the user adds to a chat, from capture to the prompt.
 page:
