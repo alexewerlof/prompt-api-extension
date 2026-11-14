@@ -18,12 +18,13 @@
  * rendered markdown comes out unstyled. Paths are relative to this file.
  */
 @source '../../node_modules/streamdown/dist/*.js';
-@source '../../node_modules/@streamdown/code/dist/*.js';
 @source '../../node_modules/@streamdown/math/dist/*.js';
 
 /*
- * Streamdown's `dark:` utilities (Shiki's dual-theme colours) have to follow the app's
- * theme, which is either the system preference or an explicit `data-theme` on <html>.
+ * Streamdown's `dark:` utilities have to follow the app's theme, which is either the system
+ * preference or an explicit `data-theme` on <html>. The code highlighter is ours
+ * (`code-highlight.ts`) and reads `--code-*`, so its colours follow the same attribute
+ * without a utility of their own.
  */
 @custom-variant dark {
 	@media (prefers-color-scheme: dark) {

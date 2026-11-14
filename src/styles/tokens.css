@@ -80,6 +80,18 @@
 	--shadow-md: rgb(0 0 0 / 0.3) 0 1px 2px 0, rgb(0 0 0 / 0.15) 0 2px 6px 2px;
 	--code-bg: #f1f3f4;
 
+	/* Fenced code. One colour per token kind, read by `code-highlight.ts` as `--code-*`;
+	   the names follow what a grammar emits, not a theme's slots, so a kind missing from
+	   the map renders in the surrounding text colour. */
+	--code-keyword: #7c3aed;
+	--code-string: #116329;
+	--code-number: #0550ae;
+	--code-comment: #5f6368;
+	--code-function: #953800;
+	--code-attribute: #0f766e;
+	--code-builtin: #953800;
+	--code-variable: #0550ae;
+
 	--user-bubble: #e8f0fe;
 
 	/* Navigation rail (cr-nav-menu-item). */
@@ -123,6 +135,14 @@
 		--shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
 		--shadow-md: rgb(0 0 0 / 0.3) 0 1px 2px 0, rgb(0 0 0 / 0.15) 0 3px 6px 2px;
 		--code-bg: #202124;
+		--code-keyword: #c297ff;
+		--code-string: #7ee787;
+		--code-number: #79c0ff;
+		--code-comment: #9aa0a6;
+		--code-function: #ffa657;
+		--code-attribute: #56d4dd;
+		--code-builtin: #ffa657;
+		--code-variable: #79c0ff;
 		--user-bubble: #303134;
 
 		--nav-fg: #ffffff;
@@ -168,6 +188,14 @@
 	--shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
 	--shadow-md: rgb(0 0 0 / 0.3) 0 1px 2px 0, rgb(0 0 0 / 0.15) 0 3px 6px 2px;
 	--code-bg: #202124;
+	--code-keyword: #c297ff;
+	--code-string: #7ee787;
+	--code-number: #79c0ff;
+	--code-comment: #9aa0a6;
+	--code-function: #ffa657;
+	--code-attribute: #56d4dd;
+	--code-builtin: #ffa657;
+	--code-variable: #79c0ff;
 	--user-bubble: #303134;
 
 	--nav-fg: #ffffff;

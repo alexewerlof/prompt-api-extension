@@ -127,7 +127,6 @@ export function MessageItem({
 									text={part.text}
 									streaming={streaming}
 									math={settings.rendering.math}
-									codeHighlighting={settings.rendering.codeHighlighting}
 								/>
 							)
 						case 'error':

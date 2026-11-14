@@ -29,22 +29,19 @@ const linkSafety: StreamdownProps['linkSafety'] = { enabled: false }
 /**
  * Render assistant markdown.
  *
- * `math` and `codeHighlighting` gate the two heavy plugins, which are loaded on demand
- * (see `useMarkdownPlugins`). Streaming, unterminated blocks and the copy buttons are
- * Streamdown's job.
+ * `math` gates KaTeX, which loads on demand (see `useMarkdownPlugins`); syntax highlighting
+ * is always on. Streaming, unterminated blocks and the copy buttons are Streamdown's job.
  */
 export function Markdown({
 	text,
 	streaming = false,
 	math = true,
-	codeHighlighting = false,
 }: {
 	text: string
 	streaming?: boolean
 	math?: boolean
-	codeHighlighting?: boolean
 }) {
-	const plugins = useMarkdownPlugins({ math, codeHighlighting })
+	const plugins = useMarkdownPlugins({ math })
 
 	return (
 		<Streamdown

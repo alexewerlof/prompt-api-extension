@@ -351,17 +351,42 @@ pipeline. It handles unterminated markdown while streaming, GFM, and the copy bu
 
 Streamdown ships **no compiled CSS**: it emits Tailwind utility classes and expects the app to provide them.
 `src/app/tailwind.css` imports only Tailwind's theme and utilities layers (no Preflight — `base.css` already normalises
-the panel), `@source`-scans `streamdown/dist` and the plugin dists so the classes are actually generated, maps the
+the panel), `@source`-scans `streamdown/dist` and the math plugin's dist so the classes are actually generated, maps the
 shadcn-style `--color-*` tokens onto `tokens.css`, and defines a `dark` variant that follows both `prefers-color-scheme`
 and the explicit `data-theme` override. It must be imported before `tokens.css`: Tailwind's theme layer defines the same
 `--radius-*`/`--text-*` properties, and the unlayered app tokens winning the cascade is what keeps
 `rounded-md`/`text-sm` on the panel's 8px/12px scale. `vite.sw.config.ts` has no Tailwind and must stay that way.
 
-Two parts are opt-in because each is a large chunk (`settings.rendering`, added in v7): `math` renders `$$…$$` with
-KaTeX and defaults **on**, `codeHighlighting` uses Shiki and defaults **off**. `useMarkdownPlugins.ts` imports both
-lazily and caches the plugin objects in module scope; a failed fetch is forgotten so a later message retries, and the
-text falls back to literal markup meanwhile. Streamdown's default is `$$`-only — single-`$` inline math is off on
-purpose, because it fights currency amounts.
+Math loads its own chunk on demand (`settings.rendering.math`, added in v7): KaTeX renders `$$…$$` and brings a
+stylesheet and its fonts, so `useMarkdownPlugins.ts` imports it lazily, caches the plugin object in module scope,
+forgets a failed fetch so a later message retries, and falls back to literal markup meanwhile. Syntax highlighting has
+**no setting and no chunk of its own** — it is eager, because one ~47 KB chunk that any answer with a code block needs
+is not worth a fetch, a `ready` state and a frame of uncoloured code. Streamdown's default is `$$`-only — single-`$`
+inline math is off on purpose, because it fights currency amounts.
+
+**The highlighter is ours, over lowlight** (`src/app/components/code-highlight.ts`). `@streamdown/code` wrapped Shiki,
+which shipped 313 lazy grammar chunks plus an unused wasm engine — 24 MB of a 35 MB package. lowlight is the supported
+AST wrapper around highlight.js's grammars: seven of them (JSON, JavaScript, TypeScript, Python, bash, YAML and XML,
+which also covers HTML, SVG and MathML) are one ~47 KB chunk, and every other fence renders as plain text rather than
+guessing with `highlightAuto`. The grammars are imported from `highlight.js/lib/languages/*` directly — lowlight has no
+per-language entry point, only `all` (155 grammars) and `common` (37, ~164 KB) — so `highlight.js` is a declared
+dependency, at lowlight's own range so npm keeps one copy; a test asserts the two ranges still match. `EXTRA_ALIASES`
+adds only the tags a model writes that the grammars do not already claim (`node`, `python3`, `shell`, `console`,
+`mathml`, `htm`); lowlight resolves the rest itself.
+
+The plugin is Streamdown's `CodeHighlighterPlugin`, not a rehype pass: Streamdown hands the raw fence text to
+`highlight()` and renders the returned `tokens[][]` itself, so `rehype-highlight` or a `<pre><code>` transform would be
+discarded. The palette is `--code-*` variables in `tokens.css`, one per token kind, because the renderer writes a
+token's colour into `--sdm-c` and its dark variant reads `--shiki-dark` — which nothing sets, so dark mode falls back to
+the same variable and one palette follows `data-theme` on its own. Scope names are highlight.js's, stripped of the
+`hljs-` class prefix. `highlight()` is synchronous (the grammars are in the same chunk), so it never returns `null`; the
+`name: 'shiki'` field is a type literal in Streamdown's interface that nothing reads at runtime. Re-tokenising is cheap
+enough to run per streamed delta — 1.5 ms for 200 lines of JavaScript — so there is no incremental cache.
+
+Streamdown's code body paints the **raw** tokens on first render and swaps in the highlighted ones from an effect, so a
+frame of uncoloured code is inherent to the component; eager loading keeps it to that one frame. A test that samples
+`--sdm-c` must therefore wait for it (`18-rendering-off` and `48-code-highlight` use a `waitForFunction`), not read the
+first paint.
 
 Security stays as before: `rehypePlugins` is passed explicitly as `[sanitize, harden]` **without `rehype-raw`**, which
 makes Streamdown emit raw HTML from the model as text (it installs a visitor that turns leftover raw nodes into text
@@ -433,6 +458,9 @@ both. The wording and the fallback count live in `core/steps.ts`.
   patterns in `.packageignore` (`.gitignore`-shaped: `#` comments, blank lines, and a pattern without a `/` matching at
   any depth). The build copies only `public/`, so dev docs never reach `dist/` on their own — the file is the guard
   against a stray copy. It is read strictly: a missing file fails the package step rather than shipping everything.
+  **Source maps stay in `dist/` and never reach the zip.** Both Vite configs build them on purpose — the dev server and
+  `e2e:ext` read them — and they are half the output, so `*.map` is excluded here instead of turned off there. The
+  submitted zip is ~1.5 MB of 83 files; `dist/` is ~12 MB.
 
 ## Commands
 

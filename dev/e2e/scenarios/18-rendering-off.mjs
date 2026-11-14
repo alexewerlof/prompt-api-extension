@@ -5,8 +5,11 @@ import { startFakeModelServer } from '../fake-server.mjs'
 export const name = '18-rendering-off'
 
 /**
- * Both opt-out switches off: math stays literal, code is not highlighted, and raw HTML in
- * the answer is shown as text instead of being parsed.
+ * Math off: `$$…$$` stays literal and no KaTeX is fetched, while raw HTML in the answer is
+ * shown as text instead of being parsed.
+ *
+ * Code highlighting has no switch any more, so it is asserted here as the control: turning
+ * math off must not take the highlighter with it.
  */
 export async function run(ctx) {
 	const server = await startFakeModelServer({
@@ -15,7 +18,7 @@ export async function run(ctx) {
 	try {
 		await ctx.open({
 			settings: localSettings(server.endpoint, {
-				rendering: { math: false, codeHighlighting: false },
+				rendering: { math: false },
 			}),
 		})
 		const { page } = ctx
@@ -32,15 +35,23 @@ export async function run(ctx) {
 		assert.match(text, /\$\$E = mc\^2\$\$/, 'math is left alone when the plugin is off')
 		assert.equal(await markdown.locator('.katex').count(), 0)
 
-		// The fence still renders as a code block, just without Shiki's token colours.
+		// The fence still renders as a code block, and it is coloured: highlighting is not a
+		// setting, so switching math off must not switch it off too. The body paints the raw
+		// tokens first and swaps in the highlighted ones an effect later, so wait for the
+		// colour instead of sampling the first frame.
 		await page.waitForSelector('.message--assistant [data-streamdown="code-block"]')
 		assert.match(text, /const answer = 42/)
+		await page.waitForFunction(() =>
+			[...document.querySelectorAll('[data-streamdown="code-block-body"] span')].some(
+				(node) => node.style.getPropertyValue('--sdm-c') === 'var(--code-keyword)',
+			),
+		)
 		const tokenColors = await markdown
 			.locator('[data-streamdown="code-block-body"] span')
 			.evaluateAll((nodes) => nodes.map((node) => node.style.getPropertyValue('--sdm-c')))
 		assert.ok(
-			tokenColors.every((color) => color === '' || color === 'inherit'),
-			`unhighlighted code must not carry token colours, got ${tokenColors.join(', ')}`,
+			tokenColors.includes('var(--code-keyword)'),
+			`code stays highlighted with math off, got ${tokenColors.join(', ')}`,
 		)
 	} finally {
 		await server.close()

@@ -226,20 +226,28 @@ describe('normalizeSettings', () => {
 	})
 
 	it('adds the rendering flags to a store written before they existed', () => {
-		const stored = { ...defaultSettings(), version: 6 }
-		const settings = normalizeSettings(stored)
+		const legacy: Record<string, unknown> = { ...defaultSettings(), version: 6 }
+		delete legacy.rendering
+		const settings = normalizeSettings(legacy)
 		expect(settings.version).toBe(SETTINGS_VERSION)
-		expect(settings.rendering).toEqual({ math: true, codeHighlighting: false })
+		expect(settings.rendering).toEqual({ math: true })
 	})
 
-	it('keeps the rendering flags the user chose', () => {
-		const stored = { ...defaultSettings(), rendering: { math: false, codeHighlighting: true } }
-		expect(normalizeSettings(stored).rendering).toEqual({ math: false, codeHighlighting: true })
+	it('keeps the math flag the user chose', () => {
+		const stored = { ...defaultSettings(), rendering: { math: false } }
+		expect(normalizeSettings(stored).rendering).toEqual({ math: false })
 	})
 
-	it('falls back per rendering flag when a value is malformed', () => {
-		const stored = { ...defaultSettings(), rendering: { math: 'yes', codeHighlighting: true } }
-		expect(normalizeSettings(stored).rendering).toEqual({ math: true, codeHighlighting: true })
+	it('drops the retired code-highlighting flag instead of failing the document', () => {
+		// Highlighting stopped being a setting; a store written before that still carries the
+		// key, and it must be dropped rather than reset the rest of the document.
+		const stored = { ...defaultSettings(), rendering: { math: false, codeHighlighting: false } }
+		expect(normalizeSettings(stored).rendering).toEqual({ math: false })
+	})
+
+	it('falls back to math on when the flag is malformed', () => {
+		const stored = { ...defaultSettings(), rendering: { math: 'yes' } }
+		expect(normalizeSettings(stored).rendering).toEqual({ math: true })
 	})
 
 	it('defaults the font size to medium', () => {

@@ -104,7 +104,6 @@ const memorySettingsSchema = z.object({
 
 const renderingSettingsSchema = z.object({
 	math: z.boolean(),
-	codeHighlighting: z.boolean(),
 })
 
 const fontSizeSchema = z.enum(FONT_SIZES)
@@ -137,7 +136,7 @@ export const settingsSchema = z.object({
 		autoLimit: z.number().int().min(1).max(8).default(3),
 	}),
 	// Added in v7; a store written before it existed gets the defaults.
-	rendering: renderingSettingsSchema.default({ math: true, codeHighlighting: false }),
+	rendering: renderingSettingsSchema.default({ math: true }),
 	ui: uiSettingsSchema,
 	systemPrompt: z.string(),
 })
@@ -242,10 +241,10 @@ export const defaultSettings = (): AppSettings => ({
 		autoLimit: 3,
 	},
 	rendering: {
-		// KaTeX is cheap next to Shiki and math is a correctness issue, not a nicety.
+		// Math is a correctness issue rather than a nicety, so it is on unless turned off.
+		// Syntax highlighting has no switch: it is one small chunk that every answer with a
+		// code block needs (see `useMarkdownPlugins`).
 		math: true,
-		// Shiki pulls a large grammar/theme chunk, so highlighting is opt-in.
-		codeHighlighting: false,
 	},
 	ui: {
 		theme: 'system',
@@ -388,16 +387,14 @@ function sanitizeMemorySettings(value: unknown, fallback: MemorySettings): Memor
 }
 
 /**
- * One bad rendering flag must not reset the others, and must never reset the rest of the
- * document (that would drop providers and API keys).
+ * A bad math flag must not reset the rest of the document (that would drop providers and API
+ * keys), so it is repaired here rather than failing the whole parse.
  */
 function sanitizeRenderingSettings(value: unknown, fallback: RenderingSettings): RenderingSettings {
 	if (!value || typeof value !== 'object') return fallback
 	const record = value as Record<string, unknown>
 	return {
 		math: typeof record.math === 'boolean' ? record.math : fallback.math,
-		codeHighlighting:
-			typeof record.codeHighlighting === 'boolean' ? record.codeHighlighting : fallback.codeHighlighting,
 	}
 }
 

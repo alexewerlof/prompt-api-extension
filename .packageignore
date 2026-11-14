@@ -1,15 +1,25 @@
 # Files and directories that never reach the Web Store zip.
+
 #
+
 # One glob per line, matched against paths inside dist/. `#` starts a comment; blank lines
+
 # are ignored. As in .gitignore, a pattern with no `/` matches at any depth, so `AGENTS.md`
+
 # also covers `assets/AGENTS.md`; a pattern containing a `/` is anchored to dist/.
+
 #
-# Everything else in dist/ ships, source maps included: they are built on purpose
-# (sourcemap: true in both vite configs) so reviewers can read the published code.
-# Do not add `*.map` here without deciding to stop publishing them.
+
+# Everything else in dist/ ships. Source maps stay in dist/ for local debugging — the dev
+
+# server and `npm run e2e:ext` read them — but they are excluded below: they double the
+
+# package for no review benefit, because the source they point at is already public.
+
+# Source maps: build output for debugging, never part of the submitted package.
+
+*.map
 
 # Development-only documentation: the naming contract and the agent guides.
-ontology.yml
-AGENTS.md
-CLAUDE.md
-README.md
+
+ontology.yml AGENTS.md CLAUDE.md README.md

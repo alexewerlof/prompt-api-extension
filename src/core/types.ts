@@ -429,14 +429,12 @@ export interface UiSettings {
 }
 
 /**
- * Expensive parts of rendering the transcript. Both are opt-out/in because they pull in a
- * large chunk at runtime; the cheap parts of markdown always render.
+ * Expensive parts of rendering the transcript. Only math is a setting: KaTeX loads its own
+ * chunk on demand, while syntax highlighting is always on.
  */
 export interface RenderingSettings {
 	/** Typeset `$$…$$` LaTeX with KaTeX. */
 	math: boolean
-	/** Highlight fenced code blocks with Shiki. */
-	codeHighlighting: boolean
 }
 
 export interface AppSettings {

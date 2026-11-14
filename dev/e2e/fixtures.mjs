@@ -29,7 +29,7 @@ export function localSettings(endpoint, overrides = {}) {
 		tools: { enabled: ALL_TOOLS, autoApprove: AUTO_APPROVED_TOOLS, mcp: [] },
 		promptTemplates: [],
 		memory: { enabled: true, injectShare: 0.15, autoLimit: 3 },
-		rendering: { math: true, codeHighlighting: false },
+		rendering: { math: true },
 		ui: { theme: 'light', submitKey: 'enter', fontSize: 'medium' },
 		systemPrompt: 'You are a test assistant. Answer from the added pages.',
 		...overrides,

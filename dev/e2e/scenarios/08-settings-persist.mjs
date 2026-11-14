@@ -19,7 +19,7 @@ export async function run(ctx) {
 
 	// The theme lives in Appearance; changing it still restyles the page and persists.
 	await page.locator('.settings__nav-item:has-text("Appearance")').click()
-	await page.waitForSelector('.settings__content >> text=Code highlighting')
+	await page.waitForSelector('.settings__content >> text=Font size')
 	assert.equal(await page.locator('.settings__nav-item--active').textContent(), 'Appearance')
 	await page.locator('select').first().selectOption('dark')
 	await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')

@@ -1,18 +1,21 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { PluginConfig } from 'streamdown'
+import { codePlugin } from './code-highlight'
 
 /**
- * Math and syntax highlighting are the two expensive parts of rendering, so both live in
- * their own chunks and are only fetched when a setting asks for them. The loaded plugins
- * are kept in module scope: every message in a transcript shares one copy, and a
- * transcript re-render must not re-import anything.
+ * Syntax highlighting is eager and math is not, because only one of them is big.
+ *
+ * The highlighter is one ~47 KB chunk that any answer with a code block needs, and loading
+ * it on demand only bought a flash of uncoloured code before the plugin arrived — the chunk
+ * is read from the extension's own files, so there was nothing to wait for. KaTeX is
+ * different: it brings a stylesheet and its fonts, so it stays in its own chunk and is
+ * fetched only when the setting is on and a `$$…$$` block actually appears.
+ *
+ * The loaded math plugin is kept in module scope: every message in a transcript shares one
+ * copy, and a transcript re-render must not re-import anything.
  */
 let mathPlugin: PluginConfig['math']
-let codePlugin: PluginConfig['code']
 let mathLoad: Promise<void> | undefined
-let codeLoad: Promise<void> | undefined
-
-const EMPTY_PLUGINS: PluginConfig = {}
 
 function loadMath(): Promise<void> {
 	mathLoad ??= Promise.all([
@@ -30,54 +33,34 @@ function loadMath(): Promise<void> {
 	return mathLoad
 }
 
-function loadCode(): Promise<void> {
-	codeLoad ??= import('@streamdown/code')
-		.then((module) => {
-			codePlugin = module.code
-		})
-		.catch(() => {
-			codeLoad = undefined
-		})
-	return codeLoad
-}
-
 export interface MarkdownPluginOptions {
 	math: boolean
-	codeHighlighting: boolean
 }
 
 /**
  * Resolve the Streamdown plugin object for the current rendering settings.
  *
- * The returned object is reference-stable while the settings and the load state are, which
- * matters because Streamdown memoises on `plugins`.
+ * The returned object is reference-stable while the math setting and its load state are,
+ * which matters because Streamdown memoises on `plugins`.
  */
-export function useMarkdownPlugins({ math, codeHighlighting }: MarkdownPluginOptions): PluginConfig {
-	const [ready, setReady] = useState(() => ({ math: Boolean(mathPlugin), code: Boolean(codePlugin) }))
+export function useMarkdownPlugins({ math }: MarkdownPluginOptions): PluginConfig {
+	const [mathReady, setMathReady] = useState(() => Boolean(mathPlugin))
 
 	useEffect(() => {
-		const pending: Promise<void>[] = []
-		if (math) pending.push(loadMath())
-		if (codeHighlighting) pending.push(loadCode())
-		if (pending.length === 0) return
+		if (!math) return
 
 		let cancelled = false
-		void Promise.all(pending).then(() => {
-			if (!cancelled) setReady({ math: Boolean(mathPlugin), code: Boolean(codePlugin) })
+		void loadMath().then(() => {
+			if (!cancelled) setMathReady(Boolean(mathPlugin))
 		})
 		return () => {
 			cancelled = true
 		}
-	}, [math, codeHighlighting])
+	}, [math])
 
 	return useMemo(() => {
-		const useMath = math && ready.math && mathPlugin
-		const useCode = codeHighlighting && ready.code && codePlugin
-		if (!useMath && !useCode) return EMPTY_PLUGINS
-
-		const plugins: PluginConfig = {}
-		if (useMath) plugins.math = mathPlugin
-		if (useCode) plugins.code = codePlugin
+		const plugins: PluginConfig = { code: codePlugin }
+		if (math && mathReady && mathPlugin) plugins.math = mathPlugin
 		return plugins
-	}, [math, codeHighlighting, ready.math, ready.code])
+	}, [math, mathReady])
 }

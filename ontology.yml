@@ -185,6 +185,7 @@ ui:
         reasoning-block: the collapsible row holding the model's reasoning inside the steps group; code ReasoningBlock, reasoning__toggle, reasoning__body; ui Thinking…, Thought process, ~N tokens; not thinking block, chain of thought
         tool-card: the step row for one tool call, with icon, activity, argument, state badge and detail; code ToolCallCard, tool__head, tool__body, tool__approval, data-state; ui Allow this action?, Allow, Deny, Input, Output; not tool bubble, tool message
         step-group: the reasoning and tool calls of one answer as a single flow, folded into one line once the run ends; code StepsGroup, steps, steps__summary, steps__list, steps__item, isStepPart, countSteps, describeSteps, ChatMessage.steps, ChatMessage.durationMs; ui Completed 3 steps in 12.4 s · ~1.2k tokens; not run summary, activity log, trace, timeline
+        code-block: a fenced code block in an answer, always highlighted per token kind when its language is one of the seven and left plain otherwise; code code-highlight.ts, codePlugin, highlightCode, isSupportedLanguage, EXTRA_ALIASES, --code-*, --sdm-c; ui Code highlighting; not syntax colours, token colours, highlighter, theme
     numbers:
         context-meter: the bar and popover showing what fills the window; code ContextMeter, meter__bar, meter__threshold; ui What is using the context window, Compact now, Context settings; not stats, usage bar, token counter
     atoms:

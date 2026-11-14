@@ -88,17 +88,6 @@ export function AppearanceSection({ settings }: { settings: AppSettings }) {
 						updateSettings((current) => ({ ...current, rendering: { ...current.rendering, math } }))
 					}
 				/>
-				<ToggleRow
-					label="Code highlighting"
-					hint="Colour fenced code blocks with Shiki. Off by default: the highlighter and its grammars are the heaviest part of rendering."
-					checked={settings.rendering.codeHighlighting}
-					onChange={(codeHighlighting) =>
-						updateSettings((current) => ({
-							...current,
-							rendering: { ...current.rendering, codeHighlighting },
-						}))
-					}
-				/>
 			</SettingsCard>
 		</div>
 	)
