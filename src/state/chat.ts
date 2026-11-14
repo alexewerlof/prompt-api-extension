@@ -430,6 +430,23 @@ interface RunOptions {
 	resume?: boolean
 }
 
+/**
+ * Report a failed model call without turning it into an extension error.
+ *
+ * `streamText` defaults `onError` to `console.error(error)`, so every provider failure was
+ * logged as a raw `TypeError: Failed to fetch` next to the error part the user was already
+ * reading — and Chrome lists a panel's console errors on `chrome://extensions` → Errors as
+ * failures of the extension itself, which reads as a crash in a build that is behaving
+ * exactly as designed. The error part is the report; this is the one breadcrumb a developer
+ * needs, at a level Chrome does not treat as a defect.
+ */
+function reportProviderFailure(error: unknown): void {
+	const appError = toAppError(error)
+	// A run the user stopped ended the way they asked it to.
+	if (appError.kind === 'aborted') return
+	console.warn('[lbai] provider call failed:', appError.kind, appError.message)
+}
+
 async function runTurn(assistantId: string, options: RunOptions = {}): Promise<void> {
 	const settings = normalizeSettings(settingsStore.get())
 	const controller = new AbortController()
@@ -528,6 +545,9 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 			maxOutputTokens: selection.provider.maxOutputTokensOverride,
 			providerOptions: buildProviderOptions(selection.provider, selection.ref.modelId, thinking, selection.info),
 			abortSignal: controller.signal,
+			// Without this the SDK logs the raw failure with `console.error`, which Chrome's
+			// extension error page attributes to the panel (see `reportProviderFailure`).
+			onError: ({ error }) => reportProviderFailure(error),
 		})
 
 		const parts: MessagePart[] = options.resume ? [...assistantMessage.parts] : []

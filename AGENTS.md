@@ -610,6 +610,11 @@ it is the only `archiver` caller and `scripts/` is not typechecked.
   so it wraps the prompt alone — no menu item and no button is inside the band, which is why the actions moved to the
   meta row. `submit` returns the caret to the textarea, so the ring is on exactly when a keystroke would land.
 - Errors are `AppError` with a machine-readable kind (`src/providers/errors.ts`); never surface raw provider text only.
+  A handled provider failure is reported **once, in the transcript**, and never through `console.error`: `streamText`
+  logs every failed call that way unless it is given an `onError`, and `chrome://extensions` → Errors lists a panel's
+  console errors as defects of the extension, so a server that is merely down read as a crash. `reportProviderFailure`
+  in `src/state/chat.ts` is that `onError` — one `console.warn` line, and nothing at all for a Stop; `49-provider-down`
+  is the promise as a test.
 - Persist before you publish: the prompt queue writes to IndexedDB first and only then updates `queueStore`, so a row on
   screen is always durable. `startTurn` writes the conversation immediately for the same reason — a reload mid-stream
   must not lose the chat the queue belongs to.
