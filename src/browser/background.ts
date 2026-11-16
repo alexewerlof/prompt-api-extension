@@ -1,9 +1,12 @@
 import { AppError, toAppError } from '../providers/errors'
 import { readPendingOmniboxPrompt, normalizeOmniboxPrompt, OMNIBOX_SUGGESTION } from '../core/omnibox'
 import type { OmniboxPrompt } from '../core/omnibox'
+import { markdownViewPath } from '../core/markdown-view'
 import { delay } from '../core/util'
 import { planSearch, readSearchTab, SEARCH_TABS_KEY, withSearchTab } from '../core/search'
-import { extractPageInPageContext, type InjectResult } from './extract/inject'
+import { CONTEXT_MENU_ITEMS, MENU_ADD, MENU_MARKDOWN } from './menus'
+import { extractPageInPageContext } from 'virtual:lbai-extractor'
+import type { InjectResult } from './extract/inject/types'
 import {
 	EVENT_FLAG,
 	isRpcEnvelope,
@@ -18,7 +21,6 @@ import {
 
 const PENDING_PAGES_KEY = 'pendingPageTabs'
 const PENDING_PROMPT_KEY = 'pendingOmniboxPrompt'
-const MENU_ADD = 'lbai-add'
 
 const RESTRICTED_URL =
 	/^(chrome|edge|brave|opera|vivaldi|about|devtools|view-source|chrome-extension|moz-extension|file):/i
@@ -629,18 +631,39 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 /* ---------------------------------------------------------------- action + menus */
 
 /**
- * One item on purpose. Chrome collapses two visible items from one extension into a
- * parent submenu, and an item cannot be retitled as the menu opens: Chrome has no
- * `contextMenus.onShown` (that event exists only in Firefox). So the label stays the same
- * in both cases and the click decides from `selectionText` what to do.
+ * Rebuild both menus. `removeAll` first because the items outlive a worker restart, and
+ * the descriptor list is replayed rather than hand-created: the labels and the parent
+ * wiring are asserted in `menus.test.ts`.
  *
  * There is no "Open chat" item: the toolbar button adds the page on screen and opens the
  * panel with it, which is the same job done with one gesture.
  */
 function createMenus(): void {
 	chrome.contextMenus.removeAll(() => {
-		chrome.contextMenus.create({ id: MENU_ADD, title: 'Add to chat', contexts: ['page', 'selection'] })
+		for (const item of CONTEXT_MENU_ITEMS) chrome.contextMenus.create(item)
 	})
+}
+
+/**
+ * Convert a tab and show it as markdown, in a tab of its own.
+ *
+ * The viewer page does the conversion, because the worker has no DOM to run Readability
+ * in; the tab id is all it needs, and the click that reached here already granted
+ * `activeTab` for that very tab. The opener keeps the new tab beside the page it came
+ * from, and a browser that refuses it still gets the tab.
+ */
+async function openMarkdownView(tabId: number): Promise<void> {
+	const url = chrome.runtime.getURL(markdownViewPath(tabId))
+	try {
+		await chrome.tabs.create({ url, openerTabId: tabId, active: true })
+	} catch (error) {
+		console.warn('[lbai] could not open the markdown view beside its tab', error)
+		try {
+			await chrome.tabs.create({ url, active: true })
+		} catch (fallbackError) {
+			console.error('[lbai] could not open the markdown view', fallbackError)
+		}
+	}
 }
 
 chrome.runtime.onInstalled.addListener((details) => {
@@ -661,7 +684,13 @@ chrome.action.onClicked.addListener(addFromToolbar)
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
 	log('menu click', info.menuItemId, tab?.id)
-	if (tab?.id === undefined || info.menuItemId !== MENU_ADD) return
+	if (tab?.id === undefined) return
+
+	if (info.menuItemId === MENU_MARKDOWN) {
+		void openMarkdownView(tab.id)
+		return
+	}
+	if (info.menuItemId !== MENU_ADD) return
 
 	// The page is always added, so the item's title is literally true; a selection only
 	// adds a quote of the passage on top of it.

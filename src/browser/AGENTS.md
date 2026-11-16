@@ -10,10 +10,37 @@ auto-approve). `page` and `built-in-tool` are the two most-used entries.
 Local rules:
 
 - A tool is a **built-in tool**. "Browser tool" is not a name for it, even though the directory is `src/browser`.
-- `extract/inject.ts` stays self-contained: no imports, no module helpers, because
-  `chrome.scripting.executeScript({ func })` serializes it.
+- The page context menu is a parent with two children, declared as data in `menus.ts` (`CONTEXT_MENU_ITEMS`) and
+  replayed by `createMenus`. Chrome collapses any second item from one extension into a submenu, so the parent is ours
+  on purpose; do not add a third item without reading the ontology's `context-menu` decision.
+- **Converting to markdown is not the worker's job.** `openMarkdownView` only creates the viewer tab (`markdownViewPath`
+  in `core/markdown-view.ts`); the page does the extraction, because the worker has no DOM for Readability. The worker
+  never stores an `InjectResult` for it.
+- **The injected extraction is a module graph, assembled at build time.** It runs inside the tab, so
+  `chrome.scripting.executeScript({ func })` serializes the function and nothing from module scope travels with it.
+  `src/browser/extract/inject/` therefore holds the parts as normal, unit-tested modules, and
+  `scripts/extract-source.js` bundles them into one function body for the worker (`virtual:lbai-extractor`). Inside that
+  folder, imports between its own files are fine; a call to anything outside it is not. Read `extract/inject/AGENTS.md`
+  before adding a part.
+- **`checkVisibility()` reports an element that generates no box as invisible**, and `display: contents` is exactly that
+  — sites wrap a whole page's main column in `<div role="main" style="display: contents">`, so trusting the verdict
+  there dropped all of the content and kept only the site chrome. `isHidden` therefore asks the element's computed
+  `display` before believing a "hidden" answer, and judges the children one at a time; a wrapper inside a
+  `display: none` ancestor has no laid-out children, so nothing hidden comes back. jsdom has no `checkVisibility`, which
+  is why the unit test stubs it and `npm run e2e:ext` carries the real-Chromium guard. The rule lives in
+  `extract/inject/visibility.ts`.
 - Extraction returns three things: cleaned HTML, the page's own text and the accessibility skeleton. `representation`
-  records which one won; do not add a fourth.
+  records which one won; do not add a fourth. `chooseRepresentation` (in `pipeline.ts`) is the rule, and it is pure on
+  purpose: a Readability article has to explain 40% of the page's words **and** keep half its headings, or it is a
+  fragment and the page's own markdown wins.
+- `InjectRequest.debug` is development only: it makes the result carry the subtrees that were dropped and why, for
+  `npm run pages` / `dev/pages/report.mjs`. The panel never sets it, and nothing is computed when it is off.
+- **A table with no heading row is a list, not markup.** GFM needs a header, so `turndown-plugin-gfm` reacts by keeping
+  the whole `<table>` as raw HTML — and since `rehype-raw` is off, that is inert text in the transcript and in the
+  Markdown view rather than a table. `markdown.ts` therefore claims those tables first (`tableWithoutHeading`, checked
+  before the plugin's `keep`): two columns become `- **Key** — Value`, wider ones `- a | b | c`. The filter is the exact
+  complement of the plugin's private `isHeadingRow`, copied into `startsWithHeadingRow`; a test asserts a `<thead>`
+  table still comes out as GFM, which is what catches the two drifting apart.
 - `processExtraction` returns a `CapturedPage`: no handle, no prompt block. `freezePage` in `core/context/page-block.ts`
   adds both when the page joins a chat, so the browser layer never decides how a page is presented to the model.
 - Every page tool takes an optional `page` handle. Omit-tolerant only for a single-page chat (`resolvePage`); a

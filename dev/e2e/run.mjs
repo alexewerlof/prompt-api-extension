@@ -101,9 +101,13 @@ function createContext(page, name) {
 	 * Open the panel with a harness config:
 	 * `{ settings, tab, extraction, selection, storage }`.
 	 */
-	async function openWith(config) {
+	async function openPath(config, path) {
 		await page.addInitScript(chromeShim, config ?? {})
-		await page.goto(`${BASE_URL}/side-panel.html`)
+		await page.goto(`${BASE_URL}${path}`)
+	}
+
+	async function openWith(config) {
+		await openPath(config, '/side-panel.html')
 		await page.waitForSelector('.app, .boot', { timeout: 15000 })
 	}
 
@@ -120,12 +124,18 @@ function createContext(page, name) {
 			await openWith(scenario)
 		},
 		/**
+		 * Open any extension page with the same shim — the Markdown view, for instance.
+		 * The path is resolved against the harness root, e.g. `'/markdown-view.html?tab=42'`.
+		 */
+		async openPage(config, path) {
+			await openPath(config, path)
+		},
+		/**
 		 * Open the settings page with the same shim, optionally at a section:
 		 * `hash` is the fragment to load, e.g. `'#templates'`.
 		 */
 		async openSettings(config, hash = '') {
-			await page.addInitScript(chromeShim, config ?? {})
-			await page.goto(`${BASE_URL}/settings.html${hash}`)
+			await openPath(config, `/settings.html${hash}`)
 			await page.waitForSelector('.settings', { timeout: 15000 })
 		},
 		waitFor(fn, arg, options) {

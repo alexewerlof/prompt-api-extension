@@ -47,7 +47,7 @@ export interface RequestResults {
 	'prompt.pending': { prompt: OmniboxPrompt | null }
 	'page.focus': FocusPageResult
 	'tab.info': TabInfo
-	'tab.extract': import('./extract/inject').InjectResult
+	'tab.extract': import('./extract/inject/types').InjectResult
 	'tab.selection': { text: string }
 	'tab.open': { tabId?: number }
 	'search.query': SearchResult

@@ -10,6 +10,23 @@ export interface InjectRequest {
 	mode: InjectMode
 	/** Hard cap on the serialized HTML, to protect the message channel. */
 	maxHtmlChars?: number
+	/**
+	 * Record why each removed subtree went. Development only: the panel never asks, and
+	 * `dev/pages/report.mjs` is the one caller. It costs nothing when off.
+	 */
+	debug?: boolean
+}
+
+/** One subtree the extraction threw away, for `debug`. */
+export interface DroppedSubtree {
+	tag: string
+	id: string
+	className: string
+	role: string
+	/** Characters of text that went with it. */
+	chars: number
+	/** `hidden`, `tag` or `chrome`. */
+	reason: string
 }
 
 export interface InjectResult {
@@ -31,12 +48,29 @@ export interface InjectResult {
 	selection: string
 	/** True when a size cap cut the payload. */
 	truncated: boolean
+	/** Only when the request asked for `debug`: what was dropped, and why. */
+	debug?: DroppedSubtree[]
 	/** Error message when extraction itself failed inside the page. */
 	error?: string
 }
 
 export function extractPageInPageContext(request: InjectRequest): InjectResult {
 	const maxHtmlChars = request.maxHtmlChars ?? 1_500_000
+	const wantDebug = request.debug === true
+	const dropped: DroppedSubtree[] = []
+
+	/** Remember a subtree the extraction threw away, but only when it was asked for. */
+	const recordDrop = (element: Element, reason: string): void => {
+		if (!wantDebug) return
+		dropped.push({
+			tag: element.tagName.toLowerCase(),
+			id: element.id || '',
+			className: (element.getAttribute('class') ?? '').slice(0, 60),
+			role: element.getAttribute('role') ?? '',
+			chars: (element.textContent ?? '').trim().length,
+			reason,
+		})
+	}
 
 	const empty: InjectResult = {
 		url: location.href,
@@ -152,6 +186,21 @@ export function extractPageInPageContext(request: InjectRequest): InjectResult {
 		const KEEP_CLASS_TAGS = new Set(['CODE', 'PRE'])
 
 		/**
+		 * The element's computed `display`, or `''` when the page cannot be asked.
+		 *
+		 * Only consulted when `checkVisibility()` has already said "hidden", so it costs one
+		 * style resolution per dropped subtree rather than one per element.
+		 */
+		const displayOf = (element: Element): string => {
+			try {
+				const view = element.ownerDocument?.defaultView ?? window
+				return view.getComputedStyle(element).display
+			} catch {
+				return ''
+			}
+		}
+
+		/**
 		 * Whether a live element contributes nothing visible. Must be evaluated on the
 		 * original node: the clone drops the attributes (`hidden`) that prove it.
 		 */
@@ -163,10 +212,18 @@ export function extractPageInPageContext(request: InjectRequest): InjectResult {
 			const check = (element as Element & { checkVisibility?: (options?: object) => boolean }).checkVisibility
 			if (typeof check === 'function') {
 				try {
-					return !check.call(element, { checkVisibilityCSS: true })
+					if (check.call(element, { checkVisibilityCSS: true })) return false
 				} catch {
 					return false
 				}
+				// `checkVisibility()` is false for an element that generates no box at all, and
+				// `display: contents` is exactly that. Sites wrap the whole of a page's main
+				// column in `<div role="main" style="display: contents">`, so trusting the
+				// verdict there threw away the content and left only the site chrome. The
+				// children are still laid out and are asked one at a time instead; a wrapper
+				// inside a `display: none` ancestor has no laid-out children either, so nothing
+				// hidden comes back this way.
+				return displayOf(element) !== 'contents'
 			}
 			return false
 		}
@@ -209,7 +266,10 @@ export function extractPageInPageContext(request: InjectRequest): InjectResult {
 			if (node.nodeType !== Node.ELEMENT_NODE) return
 
 			const element = node as Element
-			if (isHidden(element)) return
+			if (isHidden(element)) {
+				recordDrop(element, 'hidden')
+				return
+			}
 
 			// An image without alt text contributes nothing to a text summary: its URL is
 			// a token cost with no answer behind it.
@@ -271,6 +331,7 @@ export function extractPageInPageContext(request: InjectRequest): InjectResult {
 			const element = current as Element
 			const tag = element.tagName.toLowerCase()
 			if (REMOVE_TAGS_SET.has(tag) || isBoilerplate(element)) {
+				recordDrop(element, REMOVE_TAGS_SET.has(tag) ? 'tag' : 'chrome')
 				doomed.push(element)
 			} else {
 				for (const attribute of Array.from(element.attributes)) {
@@ -609,7 +670,7 @@ export function extractPageInPageContext(request: InjectRequest): InjectResult {
 			aria = ''
 		}
 
-		return { ...metadata, html, text, aria, controls, truncated }
+		return { ...metadata, html, text, aria, controls, truncated, ...(wantDebug ? { debug: dropped } : {}) }
 	} catch (error) {
 		return {
 			...empty,

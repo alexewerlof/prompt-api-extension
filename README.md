@@ -9,16 +9,21 @@ or anything else that serves an OpenAI-compatible API.
 - **One engine, any server.** Every model is a local OpenAI-compatible endpoint, reached over the Vercel AI SDK. Add as
   many servers as you like and switch models per chat; nothing leaves your machine. A new chat starts with the model you
   were just using, or with the one starred as the default.
-- **Several pages in one chat.** Right-click any page and choose **Add to chat**, click the extension's toolbar button,
-  or press **+** in the composer; with text selected, the menu item also quotes the passage and brings its page along.
-  Adding from the menu or the toolbar needs no site permission: the click itself lets the extension read that one page.
-  **+** asks first — Chrome's dialog grants permanent access to the whole site, so the box explains that and the
-  one-page alternative before anything is requested. Add as many as you need and they stay side by side: compare a
-  product across two shops, pull the FAQ answers of three documentation pages into one answer, draft something new from
-  several sources, or ground a conversation in more than one page. Each page appears in the chat with its title and URL;
-  click it to bring that tab back (the page is reopened if the tab is gone).
+- **Several pages in one chat.** Right-click any page and choose **Local Browser AI → Add to chat**, click the
+  extension's toolbar button, or press **+** in the composer; with text selected, the menu item also quotes the passage
+  and brings its page along. Adding from the menu or the toolbar needs no site permission: the click itself lets the
+  extension read that one page. **+** asks first — Chrome's dialog grants permanent access to the whole site, so the box
+  explains that and the one-page alternative before anything is requested. Add as many as you need and they stay side by
+  side: compare a product across two shops, pull the FAQ answers of three documentation pages into one answer, draft
+  something new from several sources, or ground a conversation in more than one page. Each page appears in the chat with
+  its title and URL; click it to bring that tab back (the page is reopened if the tab is gone).
 - **Ask from the address bar.** Type `lbai` and a question in the address bar and press Enter: a new chat opens with the
   page you were reading already attached, and the question is sent. Alt+Enter opens it in a tab instead of the sidebar.
+- **Convert to Markdown.** Right-click a page and choose **Convert to Markdown** to open the same capture the chat would
+  get as a document in its own tab: a **Rendered** view with the extension's own theme and a reading-width column, a
+  **Raw** view of the exact markdown, **Copy Markdown**, and **Print** for the browser's own print dialog. It is
+  read-only — the page is never added to a chat — and converting again opens a second tab, so two captures can sit side
+  by side.
 - **The same page, several versions.** Adding a page you already added captures it again as a new version with its own
   handle (`p1`, then `p2`), leaving the earlier one exactly as it was. Ask _what changed since last week_ and the model
   can compare the two captures — prices, changelogs, release notes, a news article as it develops — because both blocks
@@ -108,6 +113,9 @@ so a section it already read stays in the conversation.
 Extraction drops scripts, styles, navigation chrome, hidden nodes and tracking parameters, resolves relative URLs,
 follows open shadow roots and same-origin iframes, and keeps code-fence languages. There is no setting to send a page
 whole: the point of adding several pages is that none of them is paid for until the model asks.
+
+The same capture is what **Convert to Markdown** shows, in a tab of its own: the panel's extractor, run once more for a
+page you want as text rather than as context. Nothing about it is stored, and nothing is added to a chat.
 
 ## Privacy
 

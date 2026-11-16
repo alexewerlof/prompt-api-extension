@@ -1,7 +1,6 @@
 import { AppError, toAppError } from '../providers/errors'
 import { getChrome } from '../platform/chrome'
 import type { OmniboxPrompt } from '../core/omnibox'
-import { extractPageInPageContext } from './extract/inject'
 import { EVENT_FLAG, RPC_FLAG, type BackgroundRequest, type FocusPageResult, type TabInfo } from './protocol'
 
 const TIMEOUT_MS = 20_000
@@ -105,7 +104,7 @@ export async function getTabInfo(tabId?: number): Promise<TabInfo> {
 }
 
 export async function extractTab(tabId?: number) {
-	return (await callBackground({ type: 'tab.extract', tabId })) as import('./extract/inject').InjectResult
+	return (await callBackground({ type: 'tab.extract', tabId })) as import('./extract/inject/types').InjectResult
 }
 
 export async function getTabSelection(tabId?: number): Promise<string> {
@@ -151,5 +150,3 @@ export function onBackgroundEvent(listener: (event: import('./protocol').Backgro
 	chromeApi.runtime.onMessage.addListener(handler)
 	return () => chromeApi.runtime.onMessage.removeListener(handler)
 }
-
-export { extractPageInPageContext }

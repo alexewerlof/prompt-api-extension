@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { extractPageInPageContext } from './inject'
 
 function setup(html: string, base = 'https://example.com/docs/page'): void {
@@ -67,6 +67,74 @@ describe('extractPageInPageContext', () => {
 		expect(result.html).not.toContain('aria-hidden-marker')
 		expect(result.html).not.toContain('display-none-marker')
 		expect(result.html).not.toContain('visibility-marker')
+	})
+
+	/**
+	 * `checkVisibility()` answers false for an element that generates no box, which is what
+	 * `display: contents` is — and sites wrap a whole page's main column in it. jsdom has no
+	 * `checkVisibility`, so it is stubbed with Chromium's own rule: no box of its own, or any
+	 * ancestor with `display: none`, means "not visible".
+	 */
+	describe('checkVisibility, as Chromium answers it', () => {
+		const proto = Element.prototype as Element & { checkVisibility?: (options?: object) => boolean }
+
+		/** Chromium's rule: no box of its own, or any ancestor with `display: none`. */
+		function chromiumVisible(element: Element, checkCss: boolean): boolean {
+			const view = element.ownerDocument.defaultView
+			if (!checkCss || !view) return true
+			for (let node: Element | null = element; node; node = node.parentElement) {
+				if (view.getComputedStyle(node).display === 'none') return false
+			}
+			return view.getComputedStyle(element).display !== 'contents'
+		}
+
+		function stub(): void {
+			Reflect.set(proto, 'checkVisibility', function (this: Element, options?: { checkVisibilityCSS?: boolean }) {
+				return chromiumVisible(this, Boolean(options?.checkVisibilityCSS))
+			})
+		}
+
+		afterEach(() => {
+			Reflect.deleteProperty(proto, 'checkVisibility')
+		})
+
+		it('keeps the content of a display: contents wrapper', () => {
+			stub()
+			setup(`
+				<div role="main" style="display: contents">
+					<article><h1>Results</h1><p>contents-wrapper-marker</p></article>
+				</div>
+			`)
+			const result = extractPageInPageContext({ mode: 'page' })
+			expect(result.html).toContain('contents-wrapper-marker')
+			expect(result.aria).toContain('contents-wrapper-marker')
+		})
+
+		it('still drops a display: contents wrapper inside a hidden ancestor', () => {
+			stub()
+			setup(`
+				<div style="display: none">
+					<div style="display: contents"><p>nested-hidden-marker</p></div>
+				</div>
+			`)
+			const result = extractPageInPageContext({ mode: 'page' })
+			expect(result.html).not.toContain('nested-hidden-marker')
+		})
+
+		it('still drops an ordinary visible element it reports as hidden', () => {
+			// The control: `display: none` handed back by the API, not by the inline style.
+			stub()
+			setup(`
+				<article>
+					<p>kept-marker</p>
+					<div id="gone"><p>computed-hidden-marker</p></div>
+				</article>
+				<style>#gone { display: none }</style>
+			`)
+			const result = extractPageInPageContext({ mode: 'page' })
+			expect(result.html).toContain('kept-marker')
+			expect(result.html).not.toContain('computed-hidden-marker')
+		})
 	})
 
 	it('makes links and images absolute and keeps alt text', () => {

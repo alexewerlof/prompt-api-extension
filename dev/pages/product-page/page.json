@@ -1,0 +1,29 @@
+{
+	"version": 1,
+	"url": "https://shop.example.com/switches/harbour-8-port",
+	"title": "Harbour 8-Port Switch — Workshop Supply",
+	"lang": "en",
+	"description": "A compact eight-port switch with a steel case.",
+	"capturedAt": "2026-11-15T00:00:00.000Z",
+	"viewport": { "width": 1440, "height": 900 },
+	"userAgent": "fixture",
+	"visibleText": "",
+	"truncated": false,
+	"hidden": [],
+	"counts": { "elements": 0, "hidden": 0 },
+	"expect": {
+		"minCoverage": 0.9,
+		"representation": "text",
+		"mustInclude": [
+			"Eight gigabit ports, plug and play",
+			"Wall or rack mounting, screws included",
+			"External adapter, 5 V",
+			"- **Brand** — Harbour",
+			"- **Case material type** — Steel",
+			"Five years, handled by the manufacturer",
+			"the steel case is the reason i bought it"
+		],
+		"mustExclude": ["Autumn sale", "Customers also viewed", "<table", "<td"],
+		"why": "A shop's product page: the title, the bullets, the spec tables and the reviews are all content, and Readability used to keep only the longest review. The main column sits in a display: contents wrapper, as a framework renders a route, so this guards that shape too. Its specification tables have no heading row (role=list rows, an all-th label column), which GFM cannot express, so they used to arrive as raw `<table>` markup that the viewer showed as text; they must come out as key/value lines."
+	}
+}

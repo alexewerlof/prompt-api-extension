@@ -7,3 +7,5 @@ dev/e2e/.profile/
 dev/e2e/.profile-*/
 dev/e2e/.profile-debug/
 *.zip
+# Captures of pages we may read but must not commit (see dev/pages/README.md).
+dev/pages/local/

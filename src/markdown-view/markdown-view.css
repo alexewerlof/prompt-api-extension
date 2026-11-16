@@ -1,0 +1,294 @@
+/*
+ * The Markdown view: one captured page, read as a document.
+ *
+ * The colours, the type scale and the rendered markdown are the extension's own — this
+ * file only adds the document chrome (a bar, a reading measure, a source view and a
+ * printout). Swapping the theme later is a change to this file alone.
+ */
+
+body {
+	/* base.css hides overflow for the side panel; a document view has to scroll. */
+	overflow: auto;
+}
+
+/* #root is `height: 100%` in base.css, which would leave the content overflowing an
+   element that cannot grow. The viewer sizes itself instead. */
+#root {
+	height: auto;
+	min-height: 100%;
+}
+
+.markdown-view {
+	/* One reading measure for both views. Prose that runs the full width of a wide window
+	   is hard to follow, so the column stops here and the rest stays margin. It is in `ch`,
+	   so it follows the text size in Settings → Appearance. */
+	--viewer-measure: 74ch;
+
+	display: flex;
+	flex-direction: column;
+	min-height: 100%;
+	background: var(--bg);
+	color: var(--fg);
+}
+
+/* ------------------------------------------------------------------------ the bar */
+
+.markdown-view__bar {
+	position: sticky;
+	top: 0;
+	z-index: 5;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-4);
+	min-height: 40px;
+	padding: var(--space-3) var(--space-6);
+	background: var(--bg);
+	border-bottom: 1px solid var(--border);
+}
+
+.markdown-view__identity {
+	display: flex;
+	flex: 1 1 240px;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.markdown-view__title {
+	font-size: var(--text-sm);
+	font-weight: 500;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.markdown-view__summary {
+	font-size: var(--text-xs);
+	color: var(--fg-faint);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.markdown-view__actions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--space-2);
+	margin-left: auto;
+}
+
+/* A segmented control: two words, one of them current. */
+.markdown-view__switch {
+	display: inline-flex;
+	padding: 1px;
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius-pill);
+}
+
+.markdown-view__switch-item {
+	min-height: calc(var(--button-height) - 8px);
+	padding: 0 var(--space-4);
+	border-radius: var(--radius-pill);
+	font-size: var(--text-sm);
+	color: var(--fg-muted);
+}
+
+.markdown-view__switch-item:hover {
+	color: var(--fg);
+	background: var(--bg-hover);
+}
+
+.markdown-view__switch-item[aria-pressed='true'] {
+	background: var(--accent-soft);
+	color: var(--accent-strong);
+	font-weight: 500;
+}
+
+/* -------------------------------------------------------------------- the document */
+
+.markdown-view__content {
+	width: 100%;
+	max-width: var(--viewer-measure);
+	margin: 0 auto;
+	padding: var(--space-7) var(--space-6) var(--space-8);
+}
+
+/* The raw view is a source, not prose: no measure of its own, and its own integrity of
+   line breaks and indentation preserved. */
+.markdown-view__raw {
+	margin: 0;
+	padding: var(--space-5);
+	background: var(--code-bg);
+	border-radius: var(--radius-md);
+	font-family: var(--font-mono);
+	font-size: var(--text-sm);
+	line-height: 1.55;
+	white-space: pre-wrap;
+	overflow-wrap: break-word;
+	tab-size: 2;
+}
+
+/* A capture that hit the extraction limit says so, because "Copy Markdown" hands over a
+   partial document and the reader has to know that. */
+.markdown-view__notice {
+	width: 100%;
+	max-width: var(--viewer-measure);
+	margin: var(--space-5) auto 0;
+	padding: var(--space-3) var(--space-5);
+	border: 1px solid var(--border);
+	border-left: 2px solid var(--warning);
+	border-radius: var(--radius-sm);
+	background: var(--bg-sunken);
+	font-size: var(--text-sm);
+	color: var(--fg-muted);
+}
+
+/* ------------------------------------------------------------ loading and failure */
+
+.markdown-view__status {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--space-4);
+	width: 100%;
+	max-width: 46ch;
+	margin: 20vh auto 0;
+	padding: 0 var(--space-6);
+	color: var(--fg-muted);
+	font-size: var(--text-md);
+	text-align: center;
+}
+
+/* A failure has something to read and something to do, so it reads as a column of text. */
+.markdown-view__status--error {
+	align-items: flex-start;
+	text-align: left;
+}
+
+.markdown-view__status-title {
+	color: var(--fg);
+	font-size: var(--text-lg);
+	font-weight: 600;
+}
+
+.markdown-view__status-hint {
+	font-size: var(--text-sm);
+	color: var(--fg-faint);
+}
+
+/* Printed only, and hidden on screen: the browser puts its own header on paper, and that
+   header would name this tab rather than the page. */
+.markdown-view__print-head {
+	display: none;
+}
+
+/* --------------------------------------------------------------------------- print */
+
+@page {
+	margin: 16mm;
+}
+
+@media print {
+	/*
+	 * Paper is not a screen. The app's theme is a screen decision, so the printout is
+	 * always the light palette — a dark page costs ink and reads badly. The three
+	 * selectors match the specificity of the dark blocks in tokens.css (`:root` alone is
+	 * not enough), and this file is imported after it, so the light values win either way.
+	 */
+	:root,
+	:root[data-theme],
+	:root:not([data-theme='light']) {
+		color-scheme: light;
+		--bg: #fff;
+		--bg-raised: #fff;
+		--bg-sunken: #fff;
+		--bg-hover: #f2f2f2;
+		--bg-active: #e8e8e8;
+		--fg: #111;
+		--fg-muted: #333;
+		--fg-faint: #555;
+		--border: rgb(0 0 0 / 0.25);
+		--border-strong: rgb(0 0 0 / 0.4);
+		--separator: rgb(0 0 0 / 0.12);
+		--code-bg: #f2f2f2;
+		--accent: #0b57d0;
+		--accent-strong: #0842a0;
+		--accent-soft: rgb(11 87 208 / 0.08);
+		--warning: #b06000;
+		/* Highlighted code is meant to be read, so the palette follows too. */
+		--code-keyword: #7c3aed;
+		--code-string: #116329;
+		--code-number: #0550ae;
+		--code-comment: #5f6368;
+		--code-function: #953800;
+		--code-attribute: #0f766e;
+		--code-builtin: #953800;
+		--code-variable: #0550ae;
+	}
+
+	body {
+		height: auto;
+		overflow: visible;
+		background: #fff;
+	}
+
+	#root,
+	.markdown-view {
+		height: auto;
+		min-height: 0;
+	}
+
+	/* The bar is a screen tool; the truncation notice is not — a printout that silently
+	   stops mid-page has no other clue on it. */
+	.markdown-view__bar {
+		display: none;
+	}
+
+	.markdown-view__notice {
+		max-width: none;
+	}
+
+	.markdown-view__print-head {
+		display: block;
+		margin: 0 0 var(--space-6);
+	}
+
+	.markdown-view__print-head h1 {
+		font-size: var(--text-xl);
+		font-weight: 600;
+		line-height: 1.25;
+	}
+
+	.markdown-view__print-head p {
+		margin-top: var(--space-2);
+		color: var(--fg-muted);
+		font-size: var(--text-sm);
+	}
+
+	/* The printed page has its own margins, and its width is the paper's — a reading
+	   measure would only narrow the text again. */
+	.markdown-view__content {
+		max-width: none;
+		padding: 0;
+	}
+
+	.markdown-view__raw {
+		border-radius: 0;
+	}
+
+	/* A page break inside a code block or a table produces an illegible fragment. */
+	.markdown [data-streamdown='code-block'],
+	.markdown table,
+	.markdown pre,
+	.markdown blockquote {
+		break-inside: avoid;
+	}
+
+	.markdown h1,
+	.markdown h2,
+	.markdown h3,
+	.markdown h4 {
+		break-after: avoid;
+	}
+}

@@ -9,7 +9,7 @@ import { describe, it } from 'vitest'
 import { freezePage, renderPageBlock } from '../../src/core/context/page-block'
 import { renderPageIndex } from '../../src/core/context/page-index'
 import { estimateTokens } from '../../src/core/context/tokens'
-import { extractPageInPageContext } from '../../src/browser/extract/inject'
+import { extractPageInPageContext } from '../../src/browser/extract/inject/index'
 import { processExtraction } from '../../src/browser/extract/pipeline'
 import { findInAttachment } from '../../src/browser/extract/sections'
 

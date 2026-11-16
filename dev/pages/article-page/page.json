@@ -1,0 +1,21 @@
+{
+	"version": 1,
+	"url": "https://shop.example.com/notes/workshop-notebook",
+	"title": "Keeping a workshop notebook — Workshop Supply",
+	"lang": "en",
+	"description": "Why a paper notebook still earns its shelf space.",
+	"capturedAt": "2026-11-15T00:00:00.000Z",
+	"viewport": { "width": 1440, "height": 900 },
+	"userAgent": "fixture",
+	"visibleText": "",
+	"truncated": false,
+	"hidden": [],
+	"counts": { "elements": 0, "hidden": 0 },
+	"expect": {
+		"minCoverage": 0.8,
+		"representation": "article",
+		"mustInclude": ["Write the thing that surprised you", "the crossings out are the part"],
+		"mustExclude": ["Related notes", "orders, delivery and returns"],
+		"why": "The control: a real article on a page with a nav, a sidebar and a footer. Readability must be kept here — the fragment rules exist to catch product and search pages, and they must not turn every article into a full-page dump with the site's chrome around it."
+	}
+}

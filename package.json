@@ -13,6 +13,8 @@
 		"package": "npm run build && node scripts/package.js",
 		"test": "vitest run",
 		"test:watch": "vitest",
+		"pages": "node dev/pages/report.mjs",
+		"capture": "node dev/pages/capture.mjs",
 		"bench": "vitest run --config dev/bench/vitest.config.ts --reporter=verbose",
 		"typecheck": "tsc --noEmit",
 		"lint": "eslint .",

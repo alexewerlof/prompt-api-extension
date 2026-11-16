@@ -31,8 +31,10 @@ export default defineConfig(
 		// The e2e harness runs in two realms: the scenario body is Node, but every
 		// `page.evaluate()` callback is serialized into the page, where the DOM and the
 		// stubbed `chrome.*` surface exist. Declaring both here beats a `no-undef`
-		// disable on each of the ~120 callbacks spread across the scenarios.
-		files: ['dev/e2e/**/*.mjs'],
+		// disable on each of the ~120 callbacks spread across the scenarios. The page
+		// captures do the same thing with `capture-in-page.mjs`, which is serialized by
+		// `page.evaluate` and must stay self-contained.
+		files: ['dev/e2e/**/*.mjs', 'dev/pages/**/*.mjs'],
 		languageOptions: { globals: { ...globals.node, ...globals.browser, chrome: 'readonly' } },
 	},
 

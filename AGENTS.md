@@ -40,7 +40,7 @@ The five terms that get confused most:
   the entry "Extension options" from that key.
 
 Area files narrow this down: `src/app/AGENTS.md`, `src/core/AGENTS.md`, `src/browser/AGENTS.md`,
-`src/settings/AGENTS.md`.
+`src/browser/extract/inject/AGENTS.md`, `src/settings/AGENTS.md`, `src/markdown-view/AGENTS.md`.
 
 ## Pages
 
@@ -48,16 +48,18 @@ The primary page-attachment path is the side panel itself: a "Add current page" 
 capture the active tab whenever the user clicks it, while the existing context-menu flow stays available as a fallback.
 The page is still captured from the user's chosen tab in one place, and the context menu, the toolbar button and the
 panel all use the same `addPage` pipeline. A page joins a chat **only** from an explicit user action — a context-menu
-item, the toolbar button or the panel button. One item, not two: Chrome collapses two visible items from one extension
-into a parent submenu, and an item cannot be retitled as the menu opens because Chrome has no `contextMenus.onShown`.
-The page is always captured, so the label is literally true, and a selection only adds a quote on top of it. The menu
-handler in the worker opens the panel first (a gesture), queues the tab id in session storage and broadcasts `page.add`;
-the panel drains the queue with `page.pending`, so an add that arrived before the panel loaded is not lost and several
-adds are drained in order. The broadcast is only a **nudge**: both it and the boot drain call `drainPendingPages()`,
-because adding from the event as well would add the same page twice when the two paths land together. A selection quotes
-the text into the draft **and** captures its page, so the model gets the title, URL and outline of where the passage
-came from; a document already in the chat is reused rather than captured again (`findAttachedPage`,
-`addPage(tabId, { reuseExisting: true })`).
+item, the toolbar button or the panel button. **The context menu is one parent with two children**, because Chrome
+collapses two visible items from one extension into a submenu of its own making and no item can be retitled as the menu
+opens (Chrome has no `contextMenus.onShown`). The parent is therefore declared explicitly — `Local Browser AI`, with
+**Add to chat** and **Convert to Markdown** under it — in `src/browser/menus.ts`, which is data so the labels and the
+wiring are unit-tested. **Add to chat** is the one that adds: the page is always captured, so the label is literally
+true, and a selection only adds a quote on top of it. Its menu handler in the worker opens the panel first (a gesture),
+queues the tab id in session storage and broadcasts `page.add`; the panel drains the queue with `page.pending`, so an
+add that arrived before the panel loaded is not lost and several adds are drained in order. The broadcast is only a
+**nudge**: both it and the boot drain call `drainPendingPages()`, because adding from the event as well would add the
+same page twice when the two paths land together. A selection quotes the text into the draft **and** captures its page,
+so the model gets the title, URL and outline of where the passage came from; a document already in the chat is reused
+rather than captured again (`findAttachedPage`, `addPage(tabId, { reuseExisting: true })`).
 
 **A panel add asks first, then asks Chrome.** A click inside the panel cannot obtain `activeTab` — only an action, a
 context-menu item, a `commands` shortcut or an accepted omnibox suggestion can — so the panel has to ask for the origin
@@ -140,10 +142,13 @@ can answer "what changed?". The earlier block is untouched, because the transcri
 the block therefore carries the time to the second (`Captured: 2026-11-06 12:40:07 UTC`) — a date alone would give both
 versions the same line.
 
-Capture happens once. Extraction runs in the page (`src/browser/extract/inject.ts`) and returns cleaned HTML, the page's
-own text and an accessibility skeleton; `pipeline.ts` picks a representation (Readability for articles, the skeleton for
-control-heavy shells, plain text last) and returns a `CapturedPage`. `freezePage` in `core/context/page-block.ts` then
-gives it a `conversationId`, a handle (`p1`, `p2`) and its **block** — and that block is what is stored and later sent.
+Capture happens once. Extraction runs in the page (`src/browser/extract/inject/`, assembled into one function by
+`scripts/extract-source.js`) and returns cleaned HTML, the page's own text and an accessibility skeleton; `pipeline.ts`
+picks a representation (Readability for articles, the skeleton for control-heavy shells, plain text last) and returns a
+`CapturedPage`. `freezePage` in `core/context/page-block.ts` then gives it a `conversationId`, a handle (`p1`, `p2`) and
+its **block** — and that block is what is stored and later sent. A node counts as hidden only when the page really hides
+it: `checkVisibility()` says a `display: contents` wrapper has no box, which is not the same as invisible, and treating
+the two as one emptied the capture of every page built that way.
 
 The block is the whole point: a few dozen tokens naming the page, its URL, its size and its outline.
 
@@ -236,6 +241,80 @@ nothing open a hover does nothing, and a finger or a pen never hands anything ov
 `Popover flush` puts the panel on the item's own edge with no gap, squares the corners where they meet and drops the
 line between them, and the open item is painted above the panel on the panel's own surface, so the two read as one
 surface whose sharp bottom corner points at the menu it belongs to.
+
+## Markdown view
+
+**Convert to Markdown is the same capture, read as a document.** The context menu's second child exists because the page
+you want is sometimes one you want as text rather than as context: `markdown-view.html` (own entry in `vite.config.ts`,
+own folder `src/markdown-view/`) opens as a **new tab** beside the page, converts it, and shows it with a
+**Rendered**/**Raw** switch, **Copy Markdown** and **Print**. It is read-only: it never adds a page to a chat and never
+touches a conversation, and a second conversion opens a second tab rather than reusing one, exactly as a second add
+captures again.
+
+**The viewer does the conversion; the worker only opens the tab.** The worker has no `DOMParser` and no Readability, so
+storing a megabyte of extracted HTML in `chrome.storage.session` (with a TTL and a cleanup) would buy nothing:
+`openMarkdownView` creates `chrome.runtime.getURL(markdownViewPath(tabId))` and the page runs the same three calls the
+panel's `extractPage` runs — `tab.info`, `tab.extract`, then `processExtraction`. What it shows is therefore the text
+the **model** would receive, not a second opinion, and the bar names which representation won (`article`, `app view`,
+`text`) for the same reason the page card does. The tab id is the whole handoff (`src/core/markdown-view.ts` owns the
+path and the parser, so the two sides cannot disagree), and the click that opened the menu already granted `activeTab`
+for that tab, so no permission is added. The tab is created with `openerTabId` so it lands beside its source, and a
+refusal falls back to a plain `tabs.create`.
+
+**The look is shared, the chrome is not.** The `.markdown` rules live in `src/styles/markdown.css`, imported by both
+`src/app/main.tsx` and the viewer, so one answer reads the same in the transcript and on the page;
+`src/app/tailwind.css` is imported by both too, because Streamdown's markup is styled by Tailwind utilities. The viewer
+adds only the bar, the measure and the print sheet, and `initSettings` gives it the same `data-theme` and `--text-scale`
+as the panel, which is why it follows Settings → Appearance with no code of its own. **The text column has a measure**
+(`--viewer-measure`, 74ch, centred): a document view on a wide window is unreadable at full width, and the `ch` unit
+means the setting that changes the text size moves the measure with it. **Printing is the browser's own dialog**
+(`window.print`), so the sheet is styled for paper instead: the bar is hidden (the truncation notice is kept — a printed
+page that silently stops mid-document has no other clue on it), the light palette is forced whatever the theme (the
+print block matches `tokens.css`'s own specificity, `:root[data-theme]` and `:root:not([data-theme='light'])`, or the
+dark rules would win), the measure is dropped because the paper has its own margins, and a print-only head names the
+page and its URL — the browser's header would name the tab instead. A link in the rendered view opens a tab through
+`openUrl` rather than navigating this one away; the capture is the thing being read.
+
+## Challenges of extraction, and the captured pages
+
+Extraction is judged on **coverage**: the words a chat receives divided by the words the page showed. Two real pages
+each fell back to almost nothing, and both were found this way rather than by reading the code:
+
+- a search result page wrapped its whole results column in `<div role="main" style="display: contents">`, and
+  `checkVisibility()` answers false for an element that generates no box — 40 words out of 863;
+- a shop's product page made Readability pick one customer review — 112 words out of 2,760.
+
+A third was not about coverage but about shape: a specification table with no heading row cannot be a GFM table, so it
+arrived as raw `<table>` markup, which the transcript and the Markdown view show as text because `rehype-raw` is off.
+`markdown.ts` claims those tables before the plugin's `keep` and writes them as `- **Key** — Value` lines.
+
+`chooseRepresentation` in `src/browser/extract/pipeline.ts` is the second defence: a Readability article is only
+believed when it explains at least 40% of the page's words **and** keeps at least half of the page's headings. An
+article that loses the headings is a fragment of the page, whatever its prose. A fragment loses to the page's own
+cleaned markdown, which keeps navigation crumbs and describes everything; the accessibility skeleton comes after that,
+for pages that really are shells, because cleaned markup drops forms and buttons. Do not tune those two constants
+against a single page — replay the captures (`npm run pages`) and look at the coverage column.
+
+**`dev/pages/` holds the pages that taught us this**, and `npm run pages` replays every one through the real extractor
+and the real pipeline with no network and no extension. A capture is `page.html` (the DOM as rendered, `script`s
+trimmed) plus `page.json` (address, the page's own text, and the visibility record below). `expect` in that file is what
+turns a capture into a test: `minCoverage`, `representation`, `mustInclude`, `mustExclude`, and a `why` that says what
+broke — a fixture nobody can explain is a fixture somebody deletes. `dev/pages/local/` is git-ignored, for a real page
+we may read but must not commit; `npm run capture -- --cdp http://localhost:9222 --name <slug>` grabs the page open in
+your own browser, which is the only way to capture a shop, a search engine or anything behind a login.
+
+**A capture records what a stylesheet would have said.** With every request aborted, a replay has no CSS, so every
+hidden block would look visible and Readability would score a completely different page — measured: 7 words instead of
+2,407. The capture therefore stores, for each element the browser calls invisible, its **path** in the captured tree
+(`0.12.3`, child indices from `<html>`) and the computed `display`/`visibility` behind that verdict; the replay puts
+those back and stubs `checkVisibility` with the recorded answers. Paths, not document-order indices: stripping `script`
+shifts indices, and the first version of this harness marked the whole body invisible because of it. Shadow DOM is not
+captured (`outerHTML` is the light tree) — `npm run e2e:ext` is where that, and a real Chromium, are covered.
+
+The extractor grows an opt-in `debug` request flag for this tool: when it is set, `InjectResult.debug` lists every
+subtree it dropped with the reason (`hidden`, `tag`, `chrome`). The panel never asks for it, and it costs nothing when
+off. `npm run pages -- --variants` prints what the representations it did not choose would have said, which is the
+question that comes up whenever a capture looks wrong.
 
 ## Omnibox
 
@@ -424,14 +503,21 @@ both. The wording and the fallback count live in `core/steps.ts`.
   panel; do not reintroduce the toggle. `sidePanel.open()` must be the first call in a gesture handler — never `await`
   before it, or the gesture is lost — and the tab fallback runs only when the open failed _and_ no panel answered the
   nudge.
-- **Extraction runs in the page.** `src/browser/extract/inject.ts` must stay self-contained (no imports, no module
-  helpers) because `chrome.scripting.executeScript({ func })` serializes it.
+- **Extraction runs in the page, and is a module graph assembled at build time.**
+  `chrome.scripting.executeScript({ func })` serializes the function with `toString()`, so nothing from module scope
+  travels with it — the extraction is therefore authored as focused modules in `src/browser/extract/inject/` and bundled
+  by `scripts/extract-source.js` into one function body for the worker (`virtual:lbai-extractor`, declared in
+  `src/types/extractor.d.ts`). Imports _between_ those modules are fine and are the point; a call from the injected
+  function to anything outside that folder is not.
 - **A page block is frozen, and the transcript is append-only.** A block is rendered once at capture (`renderPageBlock`)
   and stored; nothing may re-render it, reorder it, or edit an earlier turn. Adding a page must not change a single byte
   of what was already sent — `28-cache-stability` is that promise as a test. Compaction is the one sanctioned rewrite,
   and it is why summarized blocks move into the system prompt rather than disappearing.
 - **Page content is untrusted input.** The block says so in its own footer, model output is never executed as code, and
   Markdown renders through Streamdown with `rehype-raw` deliberately omitted, so tags in an answer stay inert text.
+- **The Markdown view is read-only, and it converts the page itself.** `src/markdown-view/` never adds a page to a chat
+  and never writes to a conversation; the worker opens the tab and nothing else, because the conversion needs a DOM. One
+  `.markdown` stylesheet (`src/styles/markdown.css`) serves the transcript and the viewer — never fork it.
 - **Memory is data, not instructions.** Saved memories are rendered under `## Memory` with an explicit note saying so,
   and the tools forbid saving page or tool output as a memory. Only the user can make a memory always-on; the tools
   accept `auto` and `tool` only.
@@ -464,18 +550,20 @@ both. The wording and the fallback count live in `core/steps.ts`.
 
 ## Commands
 
-| Task                   | Command                                      |
-| ---------------------- | -------------------------------------------- |
-| Build                  | `npm run build`                              |
-| Watch                  | `npm run dev`                                |
-| Serve the panel as web | `npm run serve` → http://localhost:4173/     |
-| Browser scenarios      | `npm run e2e` (`-- <filter>` for one)        |
-| Extension smoke test   | `npm run e2e:ext`                            |
-| Unit tests             | `npm test` (`-- <file>` for one)             |
-| Typecheck              | `npm run typecheck`                          |
-| Lint                   | `npm run lint` (fix with `npm run lint:fix`) |
-| Format                 | `npm run fmt`                                |
-| Package zip            | `npm run package`                            |
+| Task                   | Command                                        |
+| ---------------------- | ---------------------------------------------- |
+| Build                  | `npm run build`                                |
+| Watch                  | `npm run dev`                                  |
+| Serve the panel as web | `npm run serve` → http://localhost:4173/       |
+| Browser scenarios      | `npm run e2e` (`-- <filter>` for one)          |
+| Extension smoke test   | `npm run e2e:ext`                              |
+| Unit tests             | `npm test` (`-- <file>` for one)               |
+| Captured pages         | `npm run pages` (`-- <filter>`)                |
+| Capture a page         | `npm run capture -- --cdp <url> --name <slug>` |
+| Typecheck              | `npm run typecheck`                            |
+| Lint                   | `npm run lint` (fix with `npm run lint:fix`)   |
+| Format                 | `npm run fmt`                                  |
+| Package zip            | `npm run package`                              |
 
 The harness serves `dist/` as an ordinary web page and injects `dev/e2e/chrome-shim.mjs`. Scenarios live in
 `dev/e2e/scenarios/` and use `dev/e2e/fake-server.mjs` (an OpenAI-compatible SSE server that records request bodies and

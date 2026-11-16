@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import type { InjectResult } from './inject'
-import { processExtraction } from './pipeline'
+import type { InjectResult } from './inject/types'
+import { chooseRepresentation, processExtraction, type RepresentationCandidates } from './pipeline'
 
 function result(overrides: Partial<InjectResult> = {}): InjectResult {
 	return {
@@ -72,6 +72,54 @@ describe('processExtraction', () => {
 		const attachment = processExtraction(result({ html: '<div></div>', aria: appAria, controls: 9 }))
 		expect(attachment.outline.map((entry) => entry.text)).toContain('Workspace settings')
 		expect(attachment.chunks.some((chunk) => chunk.text.includes('Audit logging'))).toBe(true)
+	})
+
+	/**
+	 * A shop's product page is the case that broke: Readability picked one customer review
+	 * out of a page that also held the title, the bullets, the spec table and a dozen other
+	 * reviews, and that one review was all the model got. The captured page is in
+	 * `dev/pages/`, and `npm run pages` replays it; this is the same decision in words.
+	 */
+	describe('the representation it keeps', () => {
+		const words = (count: number, word = 'word'): string => Array.from({ length: count }, () => word).join(' ')
+		const aria = `${'- button "Save" '.repeat(20)}`
+
+		const choose = (overrides: Partial<RepresentationCandidates>) =>
+			chooseRepresentation({
+				article: '',
+				page: '',
+				aria: '',
+				pageText: words(1000),
+				controls: 0,
+				...overrides,
+			})
+
+		it('keeps a Readability article that explains most of the page', () => {
+			const choice = choose({ article: words(800), page: words(1000) })
+			expect(choice.representation).toBe('article')
+			expect(choice.markdown).toBe(words(800))
+		})
+
+		it('drops an article that explains only a sliver of the page', () => {
+			// The Amazon shape: 112 words of article against 2,760 words of page.
+			const choice = choose({ article: words(100), page: words(900), aria, controls: 9 })
+			expect(choice.representation).toBe('text')
+			expect(choice.markdown).toBe(words(900))
+		})
+
+		it('still prefers the skeleton when the page markup is thin, as in a shell', () => {
+			// A dashboard: cleaned markup lost its forms and buttons, so only the skeleton
+			// describes it — even though the skeleton is not most of the page either.
+			const choice = choose({ article: words(50), page: words(100), aria, controls: 9 })
+			expect(choice.representation).toBe('app')
+			expect(choice.markdown).toBe(aria)
+		})
+
+		it('keeps the old order on a page too short to measure', () => {
+			const shortPage = { pageText: words(40), aria, controls: 9 }
+			expect(choose({ ...shortPage, article: words(30) }).representation).toBe('article')
+			expect(choose(shortPage).representation).toBe('app')
+		})
 	})
 
 	it('falls back to the page text when there is nothing else', () => {

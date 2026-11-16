@@ -6,6 +6,9 @@ import './tailwind.css'
 import '../styles/tokens.css'
 import '../styles/base.css'
 import './app.css'
+// Last, because the rendered markdown outranks the panel's own element defaults. It is
+// shared with the Markdown view, which is why it lives outside this folder.
+import '../styles/markdown.css'
 import { App } from './App'
 import { bootstrap } from '../state/bootstrap'
 

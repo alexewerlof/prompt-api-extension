@@ -33,6 +33,10 @@ const FIXTURE_HTML = `<!doctype html>
 </head>
 <body>
 <nav><a href="/nav">Navigation</a></nav>
+<!-- A real page wraps its main column like this, and checkVisibility() reports an
+     element with display: contents as invisible because it generates no box. The
+     article inside must survive that. -->
+<div role="main" style="display: contents">
 <article>
   <h1>Pricing</h1>
   <p>Starter costs <strong>10 EUR</strong> per month.</p>
@@ -43,6 +47,7 @@ const FIXTURE_HTML = `<!doctype html>
   <img src="/chart.png" alt="Chart">
   <div hidden>hidden-text-marker</div>
 </article>
+</div>
 <my-widget></my-widget>
 <iframe srcdoc="<p>iframe-content-text</p>"></iframe>
 <script>
@@ -162,6 +167,11 @@ async function main() {
 		//    needed and the injected function runs against a real page.
 		const fixtureTab = await context.newPage()
 		await fixtureTab.goto(fixture.url)
+		const fixtureTabId = await page.evaluate(async (url) => {
+			const tabs = await chrome.tabs.query({})
+			return tabs.find((tab) => tab.url === url)?.id ?? null
+		}, fixture.url)
+		assert.ok(fixtureTabId, 'the fixture tab should be scriptable without activeTab')
 		const extracted = await page.evaluate(async (url) => {
 			const tabs = await chrome.tabs.query({})
 			const target = tabs.find((tab) => tab.url === url)
@@ -171,7 +181,6 @@ async function main() {
 				request: { type: 'tab.extract', tabId: target.id },
 			})
 		}, fixture.url)
-		await fixtureTab.close()
 
 		assert.equal(extracted.ok, true, `extraction failed: ${JSON.stringify(extracted)}`)
 		const result = extracted.value
@@ -182,8 +191,11 @@ async function main() {
 		assert.match(result.canonicalUrl, /^http:\/\/127\.0\.0\.1:\d+\/canonical$/)
 		assert.match(result.faviconUrl, /^http:\/\/127\.0\.0\.1:\d+\/favicon\.ico$/)
 
-		// Content is kept; chrome, scripts and hidden nodes are dropped.
+		// Content is kept; chrome, scripts and hidden nodes are dropped. The article sits
+		// inside a `display: contents` main column, which real Chromium reports to
+		// `checkVisibility()` as invisible — the regression that emptied the capture.
 		assert.match(result.html, /Starter costs/)
+		assert.match(result.html, /Teams costs 25 EUR/)
 		assert.doesNotMatch(result.html, /tracking script/)
 		assert.doesNotMatch(result.html, /<nav/i)
 		assert.doesNotMatch(result.html, /hidden-text-marker/)
@@ -195,6 +207,26 @@ async function main() {
 		// Open shadow roots and same-origin frames are flattened into the page content.
 		assert.match(result.html, /shadow-content-text/)
 		assert.match(result.html, /iframe-content-text/)
+
+		// 4a. The Markdown view is an extension page of its own, and it runs the whole chain:
+		//     the worker reads the tab, the page turns it into markdown. Text that only the
+		//     real extractor keeps proves the conversion is the real one.
+		const markdownView = await context.newPage()
+		markdownView.on('pageerror', (error) => pageErrors.push(error.message))
+		await markdownView.goto(`chrome-extension://${extensionId}/markdown-view.html?tab=${fixtureTabId}`)
+		await markdownView.waitForSelector('.markdown', { timeout: 20000 })
+		assert.match(await markdownView.locator('.markdown-view__title').textContent(), /Fixture Pricing/)
+		assert.match(await markdownView.locator('.markdown').innerText(), /Starter costs 10 EUR/)
+		assert.match(await markdownView.locator('.markdown-view__summary').textContent(), /words/)
+		// Raw is the document the model would be given: markdown syntax, not rendered text.
+		await markdownView.getByRole('button', { name: 'Raw' }).click()
+		const raw = await markdownView.locator('.markdown-view__raw code').textContent()
+		assert.match(raw, /Teams/)
+		assert.match(raw, /\*\*10 EUR\*\*/)
+		// The tracking parameter was cleaned while the page became markdown.
+		assert.doesNotMatch(raw, /utm_source/)
+		await markdownView.close()
+		await fixtureTab.close()
 
 		// 5. The Settings page loads from the same manifest.
 		const settingsPage = await context.newPage()
