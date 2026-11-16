@@ -1,0 +1,60 @@
+/*
+ * Navigation: one column of rows. The Settings rail and the file tree are the same control at
+ * two densities — the rail is a menu (40px), the tree is a hierarchy whose depth is the point
+ * (26px) — so they share the fill, the foreground and the selected state.
+ *
+ * A row borrows Chrome's nav tokens as a *pair*: `--nav-bg-selected` and `--nav-fg-selected`
+ * are one decision. Taking only the foreground is what went wrong before — the fill it was
+ * given was a translucent wash, so a selected row was dark text on a dark row.
+ */
+
+.nav-row {
+	display: flex;
+	align-items: center;
+	border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+	color: var(--nav-fg);
+	/* A row is a control whatever element it is: a rail item is often a link, and the global
+	   `a:hover` underline would draw a line through a pill. */
+	text-decoration: none;
+	transition: background-color var(--duration-fast);
+}
+
+.nav-row:hover {
+	background: var(--nav-bg-hover);
+	color: var(--nav-fg-hover);
+	text-decoration: none;
+}
+
+.nav-row--selected,
+.nav-row--selected:hover {
+	background: var(--nav-bg-selected);
+	color: var(--nav-fg-selected);
+}
+
+/* A menu row: full-bleed left so its fill runs to the window edge the way Chrome's rails do,
+   one pill-height line, and the trailing edge rounded. */
+.nav-row--rail {
+	gap: var(--space-6);
+	width: 100%;
+	min-height: 40px;
+	/* Inline-start is the rail's old 8px padding plus 16px, so the icon and label keep the x
+	 * position they had before the fill went full-bleed. */
+	padding: 10px var(--space-6) 10px var(--space-7);
+	font-size: var(--text-title);
+	font-weight: 500;
+	line-height: 20px;
+	text-align: left;
+}
+
+/* A tree row: compact, because a level of depth is what it is for. */
+.nav-row--tree {
+	gap: var(--space-1);
+	min-height: 26px;
+	padding-inline-end: var(--space-3);
+}
+
+/* The row is a pill, so its focus ring has to sit inside it; the global ring is drawn outside. */
+.nav-row:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: -2px;
+}

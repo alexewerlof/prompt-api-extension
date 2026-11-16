@@ -94,7 +94,7 @@ export function HistoryPanel({
 							</button>
 							<button
 								type="button"
-								className="button button--ghost button--icon button--sm history__delete"
+								className="button button--ghost button--icon button--sm history__delete hover-action"
 								onClick={() => {
 									onDelete(item.id)
 									setItems((current) => current.filter((entry) => entry.id !== item.id))

@@ -126,7 +126,7 @@ export function SettingsApp() {
 	if (status !== 'ready') return <div className="boot">Loading settings…</div>
 
 	return (
-		<div className="settings">
+		<div className="page page--settings settings">
 			<nav className="settings__nav" aria-label="Settings sections">
 				<div className="settings__brand">
 					<img
@@ -144,7 +144,7 @@ export function SettingsApp() {
 						<button
 							key={entry.id}
 							type="button"
-							className={`settings__nav-item${section === entry.id ? ' settings__nav-item--active' : ''}`}
+							className={`nav-row nav-row--rail settings__nav-item${section === entry.id ? ' nav-row--selected' : ''}`}
 							aria-current={section === entry.id ? 'page' : undefined}
 							title={entry.label}
 							onClick={() => openSection(entry.id)}
@@ -163,7 +163,7 @@ export function SettingsApp() {
 						<button
 							key={link.label}
 							type="button"
-							className="settings__nav-action"
+							className="nav-row nav-row--rail settings__nav-action"
 							title={available ? link.label : RAIL_LINK_UNAVAILABLE}
 							aria-label={link.label}
 							disabled={!available}

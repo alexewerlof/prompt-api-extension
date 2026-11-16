@@ -37,8 +37,8 @@ export async function run(ctx) {
 
 		// The turn still completes with the built-in tools.
 		await page.waitForFunction(() => document.body.innerText.includes('Answer without remote tools.'))
-		await page.waitForSelector('.banner--warn')
-		const banner = await page.locator('.banner--warn').textContent()
+		await page.waitForSelector('.notice--warn')
+		const banner = await page.locator('.notice--warn').textContent()
 		assert.match(banner, /Broken server/)
 		assert.match(banner, /Could not reach/)
 

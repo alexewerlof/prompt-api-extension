@@ -1,0 +1,230 @@
+/*
+ * Feedback: the one message strip, the progress bar, the context meter and the working dots.
+ *
+ * A notice is a tone plus a shape. The tone (`--good`, `--bad`, `--warn`) says what it means;
+ * the shape says where it lives — a row inside a card, a strip above a region, or a line above
+ * a list. The panel's banners, Settings' notices and the file explorer's error line are all
+ * this one atom.
+ */
+
+.notice {
+	padding: 12px 20px;
+	background: var(--bg-sunken);
+	color: var(--fg-muted);
+	font-size: var(--text-md);
+	line-height: 1.5;
+}
+
+/* A strip above a region: it states something and offers the way out of it, so it is a row
+   with its own outline and gutter, pinned under whatever it belongs to. */
+.notice--strip {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--space-3);
+	margin: var(--space-3) var(--space-4) var(--space-2);
+	padding: var(--space-3) var(--space-4);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: var(--bg-raised);
+	font-size: var(--text-sm);
+	line-height: 1.5;
+}
+
+/* A short line above a list inside a pane: too small for a strip, too important to go. */
+.notice--inline {
+	flex: none;
+	margin: var(--space-3) var(--space-5) 0;
+	padding: var(--space-2) var(--space-4);
+	border-radius: var(--radius-sm);
+	font-size: var(--text-sm);
+}
+
+/* A standalone banner in a settings column keeps its own outline and radius. */
+.section > .notice {
+	padding: 12px 16px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+}
+
+.notice--good {
+	background: color-mix(in srgb, var(--success) 12%, transparent);
+	color: var(--success);
+}
+
+.notice--bad {
+	border-color: color-mix(in oklab, var(--danger) 40%, var(--border));
+	background: var(--danger-soft);
+	color: var(--danger-fg);
+}
+
+.notice--warn {
+	border-color: color-mix(in oklab, var(--warning) 40%, var(--border));
+	background: color-mix(in oklab, var(--warning) 10%, transparent);
+	color: var(--fg);
+}
+
+/* The sentence that says what to do about it, said a shade quieter than the message. */
+.notice em {
+	font-style: normal;
+	opacity: 0.8;
+}
+
+/* A number or word inside a notice that opens the control it comes from. */
+.notice__link {
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	color: inherit;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+	cursor: pointer;
+}
+
+.notice__link:hover {
+	text-decoration-thickness: 2px;
+}
+
+/* An undo offer: the sentence and the way back, on one line. */
+.notice--undo {
+	display: flex;
+	align-items: center;
+	gap: var(--space-4);
+}
+
+/* ------------------------------------------------------------------ progress */
+
+.progress-line {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	font-size: var(--text-md);
+	color: var(--fg-muted);
+}
+
+.progress-line > progress {
+	flex: 1;
+	accent-color: var(--accent);
+}
+
+/* A card row gets its own gutter, like every other row. */
+.card > .progress-line {
+	padding: 12px 20px;
+}
+
+/* -------------------------------------------------------------- context meter */
+
+.meter {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	flex: 1;
+	min-width: 0;
+}
+
+.meter__bar {
+	position: relative;
+	display: flex;
+	align-items: stretch;
+	gap: 1px;
+	height: 5px;
+	flex: 1;
+	min-width: 60px;
+	border-radius: var(--radius-pill);
+	background: var(--bg-active);
+	overflow: hidden;
+}
+
+.meter__segment {
+	height: 100%;
+	border-radius: 1px;
+	opacity: 0.9;
+}
+
+.meter__threshold {
+	position: absolute;
+	top: -1px;
+	bottom: -1px;
+	width: 1px;
+	background: var(--fg-faint);
+	opacity: 0.7;
+}
+
+.meter__label {
+	font-size: var(--text-xs);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	color: var(--fg-muted);
+}
+
+.meter__label--warn {
+	color: var(--warning);
+}
+
+.meter__label--danger {
+	color: var(--danger-fg);
+}
+
+/* One line of the meter's own breakdown, in the popover it opens. */
+.context-row {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	padding: var(--space-1) var(--space-3);
+	font-size: var(--text-sm);
+}
+
+.context-row__swatch {
+	width: 8px;
+	height: 8px;
+	border-radius: 2px;
+	flex: none;
+}
+
+.context-row__label {
+	flex: 1;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* --------------------------------------------------------------------- busy */
+
+/* Three dots while an answer is on its way. On a local model this is the screen for several
+   seconds, so it is the smallest honest signal rather than a spinner. */
+.typing {
+	display: inline-flex;
+	gap: 3px;
+	padding: var(--space-2) 0;
+	margin-top: var(--space-2);
+}
+
+.typing span {
+	width: 5px;
+	height: 5px;
+	border-radius: 50%;
+	background: var(--fg-faint);
+	animation: typing 1.2s infinite ease-in-out;
+}
+
+.typing span:nth-child(2) {
+	animation-delay: 0.15s;
+}
+
+.typing span:nth-child(3) {
+	animation-delay: 0.3s;
+}
+
+@keyframes typing {
+	0%,
+	60%,
+	100% {
+		opacity: 0.25;
+		transform: translateY(0);
+	}
+	30% {
+		opacity: 1;
+		transform: translateY(-2px);
+	}
+}

@@ -13,7 +13,7 @@ export async function run(ctx) {
 	const { page } = ctx
 
 	assert.equal(await page.locator('.settings__nav-item').count(), 7)
-	assert.equal(await page.locator('.settings__nav-item--active').textContent(), 'General')
+	assert.equal(await page.locator('.nav-row--selected').textContent(), 'General')
 
 	// The two leaving rows are the last items of the menu, right after the divider. The rail is
 	// brand + seven sections + divider + two rows, so the divider is third from the end.
@@ -60,5 +60,5 @@ export async function run(ctx) {
 
 	// Opening Chrome's pages leaves Settings where it was.
 	assert.equal(await page.evaluate(() => window.location.hash), '')
-	assert.equal(await page.locator('.settings__nav-item--active').textContent(), 'General')
+	assert.equal(await page.locator('.nav-row--selected').textContent(), 'General')
 }

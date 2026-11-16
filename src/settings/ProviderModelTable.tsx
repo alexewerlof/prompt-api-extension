@@ -15,7 +15,7 @@ import { Switch } from './fields'
 
 /** The modalities of one direction. Each icon is named in its tooltip and its aria-label. */
 function ModalityList({ values }: { values: ModelModality[] }) {
-	if (values.length === 0) return <span className="models-table__muted">—</span>
+	if (values.length === 0) return <span className="table__muted">—</span>
 	return (
 		<span className="models-table__modalities">
 			{values.map((value) => (
@@ -93,7 +93,7 @@ export function ProviderModelTable({
 		<div className="models">
 			{ids.length > 0 ? (
 				<div className="models__scroll">
-					<table className="models-table">
+					<table className="table table--fixed models-table">
 						<thead>
 							<tr>
 								<th className="models-table__col-use">
@@ -126,7 +126,7 @@ export function ProviderModelTable({
 					</table>
 				</div>
 			) : (
-				<p className="models__empty">Refresh to list the models this server offers, or add an id by hand.</p>
+				<p className="empty-text">Refresh to list the models this server offers, or add an id by hand.</p>
 			)}
 
 			<div className="models__add">
@@ -228,7 +228,7 @@ function ModelRow({
 					{!detail && (
 						<button
 							type="button"
-							className="button button--ghost button--icon button--sm models-table__remove"
+							className="button button--ghost button--icon button--sm models-table__remove hover-action"
 							title="Remove this id"
 							aria-label={`Remove ${id}`}
 							onClick={onRemove}
@@ -245,7 +245,7 @@ function ModelRow({
 				<ModalityList values={detail?.outputModalities ?? []} />
 			</td>
 			<td
-				className="models-table__num"
+				className="table__num"
 				title={
 					isContextWindowEstimated(provider, id)
 						? 'Estimated from the model catalog. Refresh for the server’s own figure.'
@@ -255,7 +255,7 @@ function ModelRow({
 				{isContextWindowEstimated(provider, id) ? `~${formatTokens(context)}` : formatTokens(context)}
 			</td>
 			<td
-				className="models-table__num"
+				className="table__num"
 				title={
 					isMaxOutputEstimated(provider, id)
 						? 'Estimated from the model catalog. Refresh for the server’s own figure.'
@@ -285,7 +285,7 @@ function ModelRow({
 						<ChevronDown className="select__chevron" size={14} />
 					</span>
 				) : (
-					<span className="models-table__muted" title="This model has no reasoning control">
+					<span className="table__muted" title="This model has no reasoning control">
 						—
 					</span>
 				)}

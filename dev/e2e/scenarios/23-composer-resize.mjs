@@ -57,20 +57,12 @@ async function reallyRun(ctx, server) {
 	const lineBox = await line.boundingBox()
 	assert.ok(lineBox, 'the resize line must exist')
 
-	// The strip is taller than the rule it paints, so the line is easy to catch.
-	assert.ok(lineBox.height >= 8, `grab area is ${lineBox.height}px tall`)
+	// The strip is taller than the rule it paints, so the line is easy to catch. Its cursor,
+	// the rule's thickness and the hover tint are the kit's paint and are asserted once, in
+	// `52-ui-gallery`; what belongs here is the gesture.
 	assert.equal(await line.getAttribute('role'), 'separator')
 	assert.equal(await line.getAttribute('aria-orientation'), 'horizontal')
 	assert.ok((await line.getAttribute('aria-label'))?.trim())
-
-	// The cursor is what says the line can be dragged.
-	const cursors = await page.evaluate(() => {
-		const resizer = document.querySelector('.composer__resizer')
-		const before = getComputedStyle(resizer, '::before')
-		return { line: getComputedStyle(resizer).cursor, thickness: before.height, painted: before.content }
-	})
-	assert.equal(cursors.line, 'ns-resize')
-	assert.equal(cursors.thickness, '2px', `the rule is ${cursors.thickness} thick`)
 
 	// The line replaced the toggle: no Expand/Shrink button is left anywhere.
 	assert.equal(await page.locator('button[aria-label="Expand"], button[aria-label="Shrink"]').count(), 0)
@@ -96,31 +88,19 @@ async function reallyRun(ctx, server) {
 		'a click on the line must not resize the composer',
 	)
 
-	// While the drag is in flight the pointer is told what it is doing: the rule turns
-	// accent, every cursor under it becomes a resize arrow, and the prompt does not select
-	// text under the pointer. Hovering already darkens the rule, so the line reads as
-	// grabbable before the button goes down. Both colours are read once their transition has
-	// settled — the rule animates, and a reading taken mid-fade says nothing.
+	// While the drag is in flight the pointer is told what it is doing: every cursor under it
+	// becomes a resize arrow and the prompt does not select text under the pointer. The colours
+	// the line takes while hovered or dragged are the kit's paint (`52-ui-gallery`).
 	await page.mouse.move(10, 10)
-	await page.waitForTimeout(250)
-	const resting = await page.evaluate(
-		() => getComputedStyle(document.querySelector('.composer__resizer'), '::before').backgroundColor,
-	)
 	const start = await page.locator('.composer__resizer').boundingBox()
 	const startX = start.x + start.width / 2
 	const startY = start.y + start.height / 2
 	await page.mouse.move(startX, startY)
-	await page.waitForTimeout(250)
-	const hovered = await page.evaluate(
-		() => getComputedStyle(document.querySelector('.composer__resizer'), '::before').backgroundColor,
-	)
 	await page.mouse.down()
 	await page.mouse.move(startX, startY - 120, { steps: 6 })
-	await page.waitForTimeout(250)
+	await page.waitForTimeout(100)
 	const during = await page.evaluate(() => ({
 		resizing: document.querySelector('.composer--resizing') !== null,
-		cursor: getComputedStyle(document.querySelector('.composer__input')).cursor,
-		rule: getComputedStyle(document.querySelector('.composer__resizer'), '::before').backgroundColor,
 		selection: String(window.getSelection()),
 	}))
 	// Back down to where the gesture started before letting go.
@@ -128,10 +108,7 @@ async function reallyRun(ctx, server) {
 	await page.mouse.up()
 	// Back where it started, so the next gesture begins from the natural height again.
 	assert.ok(Math.abs((await measure()).composer - natural.composer) < 3, 'the drag did not come back')
-	assert.notEqual(hovered, resting, 'hovering the line must darken it')
-	assert.notEqual(during.rule, hovered, 'the rule turns accent while the line is dragged')
 	assert.equal(during.resizing, true, 'the composer reports the drag')
-	assert.equal(during.cursor, 'ns-resize', 'the whole composer keeps the resize cursor during a drag')
 	assert.equal(during.selection, '', 'a drag must not select the prompt text')
 
 	// Dragging up grows the composer by the distance dragged.

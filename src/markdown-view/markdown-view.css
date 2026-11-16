@@ -1,34 +1,20 @@
 /*
  * The Markdown view: one captured page, read as a document.
  *
- * The colours, the type scale and the rendered markdown are the extension's own — this
- * file only adds the document chrome (a bar, a reading measure, a source view and a
- * printout). Swapping the theme later is a change to this file alone.
+ * The colours, the type scale, the rendered markdown and the controls are the extension's own
+ * — this file only adds the document chrome: a bar, a reading measure, a status line and a
+ * printout. The shell is `.page page--scroll`, the view switch is `.segmented`, the source
+ * view is `.code-block` and the truncation notice is `.notice`, all from `styles/kit/`.
  */
 
-body {
-	/* base.css hides overflow for the side panel; a document view has to scroll. */
-	overflow: auto;
-}
-
-/* #root is `height: 100%` in base.css, which would leave the content overflowing an
-   element that cannot grow. The viewer sizes itself instead. */
-#root {
-	height: auto;
-	min-height: 100%;
-}
-
 .markdown-view {
-	/* One reading measure for both views. Prose that runs the full width of a wide window
-	   is hard to follow, so the column stops here and the rest stays margin. It is in `ch`,
-	   so it follows the text size in Settings → Appearance. */
+	/* One reading measure for both views. Prose that runs the full width of a wide window is
+	   hard to follow, so the column stops here and the rest stays margin. It is in `ch`, so it
+	   follows the text size in Settings → Appearance. */
 	--viewer-measure: 74ch;
 
-	display: flex;
-	flex-direction: column;
+	/* The page scrolls (`.page--scroll`), so the bar can stick to its top edge. */
 	min-height: 100%;
-	background: var(--bg);
-	color: var(--fg);
 }
 
 /* ------------------------------------------------------------------------ the bar */
@@ -78,33 +64,6 @@ body {
 	margin-left: auto;
 }
 
-/* A segmented control: two words, one of them current. */
-.markdown-view__switch {
-	display: inline-flex;
-	padding: 1px;
-	border: 1px solid var(--border-strong);
-	border-radius: var(--radius-pill);
-}
-
-.markdown-view__switch-item {
-	min-height: calc(var(--button-height) - 8px);
-	padding: 0 var(--space-4);
-	border-radius: var(--radius-pill);
-	font-size: var(--text-sm);
-	color: var(--fg-muted);
-}
-
-.markdown-view__switch-item:hover {
-	color: var(--fg);
-	background: var(--bg-hover);
-}
-
-.markdown-view__switch-item[aria-pressed='true'] {
-	background: var(--accent-soft);
-	color: var(--accent-strong);
-	font-weight: 500;
-}
-
 /* -------------------------------------------------------------------- the document */
 
 .markdown-view__content {
@@ -114,34 +73,14 @@ body {
 	padding: var(--space-7) var(--space-6) var(--space-8);
 }
 
-/* The raw view is a source, not prose: no measure of its own, and its own integrity of
-   line breaks and indentation preserved. */
-.markdown-view__raw {
-	margin: 0;
-	padding: var(--space-5);
-	background: var(--code-bg);
-	border-radius: var(--radius-md);
-	font-family: var(--font-mono);
-	font-size: var(--text-sm);
-	line-height: 1.55;
-	white-space: pre-wrap;
-	overflow-wrap: break-word;
-	tab-size: 2;
-}
-
-/* A capture that hit the extraction limit says so, because "Copy Markdown" hands over a
-   partial document and the reader has to know that. */
+/* The truncation notice keeps the reading measure and marks itself with the warning edge: a
+   capture that hit the extraction limit says so, because "Copy Markdown" hands over a partial
+   document and the reader has to know that. */
 .markdown-view__notice {
 	width: 100%;
 	max-width: var(--viewer-measure);
-	margin: var(--space-5) auto 0;
-	padding: var(--space-3) var(--space-5);
-	border: 1px solid var(--border);
+	margin-inline: auto;
 	border-left: 2px solid var(--warning);
-	border-radius: var(--radius-sm);
-	background: var(--bg-sunken);
-	font-size: var(--text-sm);
-	color: var(--fg-muted);
 }
 
 /* ------------------------------------------------------------ loading and failure */
@@ -191,10 +130,10 @@ body {
 
 @media print {
 	/*
-	 * Paper is not a screen. The app's theme is a screen decision, so the printout is
-	 * always the light palette — a dark page costs ink and reads badly. The three
-	 * selectors match the specificity of the dark blocks in tokens.css (`:root` alone is
-	 * not enough), and this file is imported after it, so the light values win either way.
+	 * Paper is not a screen. The app's theme is a screen decision, so the printout is always
+	 * the light palette — a dark page costs ink and reads badly. The three selectors match the
+	 * specificity of the dark blocks in tokens.css (`:root` alone is not enough), and this file
+	 * is imported after it, so the light values win either way.
 	 */
 	:root,
 	:root[data-theme],
@@ -234,13 +173,14 @@ body {
 	}
 
 	#root,
-	.markdown-view {
+	.page.markdown-view {
 		height: auto;
 		min-height: 0;
+		overflow: visible;
 	}
 
-	/* The bar is a screen tool; the truncation notice is not — a printout that silently
-	   stops mid-page has no other clue on it. */
+	/* The bar is a screen tool; the truncation notice is not — a printout that silently stops
+	   mid-page has no other clue on it. */
 	.markdown-view__bar {
 		display: none;
 	}
@@ -266,14 +206,14 @@ body {
 		font-size: var(--text-sm);
 	}
 
-	/* The printed page has its own margins, and its width is the paper's — a reading
-	   measure would only narrow the text again. */
+	/* The printed page has its own margins, and its width is the paper's — a reading measure
+	   would only narrow the text again. */
 	.markdown-view__content {
 		max-width: none;
 		padding: 0;
 	}
 
-	.markdown-view__raw {
+	.code-block {
 		border-radius: 0;
 	}
 

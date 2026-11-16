@@ -79,11 +79,11 @@ export function App() {
 	const noModel = !modelRef
 
 	return (
-		<div className="app">
+		<div className="page app">
 			<Header conversation={conversation} onNew={() => newChat()} onHistory={() => setHistoryOpen(true)} />
 
 			{noModel && (
-				<div className="banner">
+				<div className="notice notice--strip">
 					<TriangleAlert size={14} />
 					<span>No model is configured yet. Add a provider to get started.</span>
 					<span className="spacer" />
@@ -103,7 +103,7 @@ export function App() {
 			/>
 
 			{run.error && (
-				<div className="banner banner--error">
+				<div className="notice notice--strip notice--bad">
 					<TriangleAlert size={14} />
 					<span>
 						{run.error.message}
@@ -136,13 +136,13 @@ export function App() {
 			)}
 
 			{stepLimit && (
-				<div className="banner banner--warn">
+				<div className="notice notice--strip notice--warn">
 					<TriangleAlert size={14} />
 					<span>
 						Reached the limit of{' '}
 						<button
 							type="button"
-							className="banner__link"
+							className="notice__link"
 							onClick={() => void openSettings('general')}
 							title="Change the tool-step limit in Settings"
 						>
@@ -165,7 +165,7 @@ export function App() {
 			)}
 
 			{mcpWarnings.map((warning) => (
-				<div key={warning.id} className="banner banner--warn">
+				<div key={warning.id} className="notice notice--strip notice--warn">
 					<TriangleAlert size={14} />
 					<span>{warning.message}</span>
 					<span className="spacer" />

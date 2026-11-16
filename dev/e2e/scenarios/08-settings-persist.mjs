@@ -14,13 +14,13 @@ export async function run(ctx) {
 	// General leads the rail, Appearance follows it, and General hosts the tool-step cap.
 	assert.equal(await page.locator('.settings__nav-item').first().textContent(), 'General')
 	assert.equal(await page.locator('.settings__nav-item').nth(1).textContent(), 'Appearance')
-	assert.equal(await page.locator('.settings__nav-item--active').textContent(), 'General')
+	assert.equal(await page.locator('.nav-row--selected').textContent(), 'General')
 	assert.equal(await page.locator('.settings__content >> text=Maximum tool steps per answer').count(), 1)
 
 	// The theme lives in Appearance; changing it still restyles the page and persists.
 	await page.locator('.settings__nav-item:has-text("Appearance")').click()
 	await page.waitForSelector('.settings__content >> text=Font size')
-	assert.equal(await page.locator('.settings__nav-item--active').textContent(), 'Appearance')
+	assert.equal(await page.locator('.nav-row--selected').textContent(), 'Appearance')
 	await page.locator('select').first().selectOption('dark')
 	await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
 	// Settings are persisted with a short debounce; wait for the write, not just the render.

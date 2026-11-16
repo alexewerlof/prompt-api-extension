@@ -104,9 +104,9 @@ export async function run(ctx) {
 
 	// Raw is the markdown itself — the same text the model would be given.
 	await page.getByRole('button', { name: 'Raw' }).click()
-	await page.waitForSelector('.markdown-view__raw')
+	await page.waitForSelector('.code-block')
 	assert.equal(await page.locator('.markdown').count(), 0)
-	const markdown = await page.locator('.markdown-view__raw code').textContent()
+	const markdown = await page.locator('.code-block code').textContent()
 	assert.match(markdown, /## Watering/)
 	assert.match(markdown, /\[Watering guide\]\(https:\/\/example\.com\/watering\)/)
 

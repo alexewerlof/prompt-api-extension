@@ -13,8 +13,8 @@
 # or pipeline stage gets a line here in the same change that adds it.
 
 meta:
-    version: 18
-    updated: 2026-11-14
+    version: 19
+    updated: 2026-11-16
     status: contract
     shipped: false
 
@@ -163,27 +163,36 @@ prompt-templates:
 agent-skills:
     agent-skill: a coding-agent package under .agents/skills, vendored and hash-locked or written here; code .agents/skills, skills-lock.json, slm-harness; not prompt template, product template
 
+# The shared look: one definition per component, and the page that shows them.
+style:
+    style-kit: the one definition of every component more than one surface draws, so a button, a card, a row, a notice or a table cannot exist twice; a surface file may position a kit component but never paint it, and a test enforces both; code src/styles/kit/index.css, layout.css, controls.css, fields.css, navigation.css, menus.css, feedback.css, data.css, kit.test.ts, base.css; not design system library, ui framework, theme, tailwind
+    page-shell: the element every surface roots at, which fills the viewport and owns its own scrolling so four stylesheets can share one document; the full-page surfaces grow Chrome's 36px controls with `--settings`; code page, page--scroll, page--settings, .boot; not layout wrapper, container, app frame
+    ui-gallery: a deployed but unlinked page that renders every kit component and all four shells from the real classes, one section per route chosen by the fragment, with a theme switch and Chrome's five text sizes in its bar; the samples are drawn by the classes the app uses, a group is the snapshot unit because it fits one screen, and it is also the scoping test because it loads all four surface stylesheets at once; code ui.html, src/ui, UiApp, SECTIONS, sections, fixtures.ts, showcase.tsx; ui Component gallery; not storybook, playground, demo app, styleguide
+    nav-row: one column-of-rows item, at menu density (a 40px pill flush left and rounded right, the Settings rail) or tree density (compact, with a disclosure toggle, the file tree); the fill and the foreground come from the nav token pair, because taking only one of them made a selected row unreadable; code nav-row, nav-row--rail, nav-row--tree, nav-row--selected, settings__nav-item, tree__row; not menu item, list item, sidebar entry
+    notice: the one message strip, in three shapes (a row inside a card, a strip above a region, a line above a list) and four tones; the panel's banner, Settings' notices and the file explorer's error line are this atom; code notice, notice--strip, notice--inline, notice--good, notice--bad, notice--warn, notice--undo, notice__link; not banner, alert, toast, callout
+    table: the one table frame, with a pinned head for a scrolling pane and a fixed layout for a column that must not eat the rest; the file listing, the model table and a rendered markdown table are its three adopters; code table, table--sticky, table--fixed, table__num, table__muted, table__mono, table__row--selected; not grid, datagrid, list
+
 # Every side-panel element, grouped by where it sits in the panel.
 ui:
     panel:
         side-panel: the Chrome side panel where chatting happens; code side-panel.html, src/app, App.tsx; ui Local Browser AI; not popup, sidebar, chat window
         header: the top bar with the chat title and three buttons; code Header, header__title; ui New chat, Chat history, Settings; not topbar, toolbar, app bar
-        banner: a full-width message above the transcript; code banner, banner--error, banner--warn; ui No model is configured yet., Set up a model, Retry, Dismiss; not toast, alert, notification
+        banner: a full-width message above the transcript, which is a `.notice--strip` like every other strip; code notice--strip, notice--warn, notice--bad, notice__link; ui No model is configured yet., Set up a model, Retry, Dismiss; not toast, alert, notification, callout
         transcript: the scrolling message list; code Transcript, transcript, transcript__spacer; not chat log, message list, feed, thread
         empty-state: the first-run screen before any message; code EmptyState, empty__title; ui What are you reading?, Download model; not welcome screen, onboarding, splash
         chats-drawer: the overlay listing saved chats; code HistoryPanel, drawer, drawer__panel, history; ui Chats, Chat history, Delete chat, No saved chats yet.; not history panel, sidebar, menu
     files:
         file-explorer: the page that shows the stored tree in three panes and lets the user delete what should not be there; it reads as the user, so it sees what the model cannot; code files.html, src/files, FilesApp, openFiles; ui Files, Tree, Contents, Refresh, This directory is empty., Pick a file to read it.; not file manager, browser, finder
-        file-tree: the pane that maps the directories from the root, one expandable level each; code FileTree, tree__row, tree__toggle; not sidebar, navigator, outline
-        file-listing: the pane that lists one directory as `ls -l`; code FileListing, listing, listing__mode, listing__name; not table, grid, list
+        file-tree: the pane that maps the directories from the root, one expandable level each; code FileTree, nav-row--tree, tree__row, tree__toggle; not sidebar, navigator, outline
+        file-listing: the pane that lists one directory as `ls -l`, which is a `.table--sticky`; code FileListing, table, table__mono, listing__name; not table, grid, list
         model-access-column: the listing column that says what the model may do with an entry, which is the only place the permission model is visible; code modelAccess, canRead, canWrite, LM_ACCESS; ui read, read/write, none, follows; not permissions column, acl
-        path-breadcrumb: the bar above the panes that names the directory being listed, one click per ancestor; code Breadcrumb, files__crumb, files__breadcrumb; not address bar, path bar, location
+        path-breadcrumb: the bar above the panes that names the directory being listed, one click per ancestor; code Breadcrumb, breadcrumb, breadcrumb__crumb, breadcrumb__sep; not address bar, path bar, location
     composer:
         composer: the whole input area at the bottom, spending the panel's full width with no gutter, border or radius; code Composer, composer, composer--sized, composer--resizing; ui Message; not prompt box, input bar, message box
         composer-box: the prompt band, flush under the menu bar and a shade darker than the panel, holding only the textarea and its 1px accent focus ring; code composer__box, composer__box::after, focusPrompt, composer__input:focus, bg-sunken; not input box, border
         composer-band: the stack of the menu bar and the prompt band, which the resize line measures against so a row that arrives above the prompt costs the transcript rather than the prompt; code composer__editor, composer__editor--streaming; not frame, wrapper, outline, surface
         composer-input: the auto-growing textarea; code composer__input, composer-input; ui Ask anything, or type / for a template, Queue another message…; not text field, editor
-        composer-menubar: the flat row of menu words above the prompt, in the order a window menu puts them, each item filling the bar's height, wrapping rather than clipping when the panel or the text size leaves it no room; one menu is open at a time, a click toggles it and a hover hands it to the item under the pointer once one is open; code composer__menubar, openMenuStore, useBarMenu, openMenu, toggleMenu, hoverMenu, closeMenu; ui Pages, Templates, Tools, Model, Thinking; not toolbar, button row, footer, action bar
+        composer-menubar: the flat row of menu words above the prompt, in the order a window menu puts them, each item filling the bar's height, wrapping rather than clipping when the panel or the text size leaves it no room; one menu is open at a time, a click toggles it and a hover hands it to the item under the pointer once one is open; code menubar, composer__menubar, openMenuStore, useBarMenu, openMenu, toggleMenu, hoverMenu, closeMenu; ui Pages, Templates, Tools, Model, Thinking; not toolbar, button row, footer, action bar
         composer-meta: the row under the prompt with the meter, the draft count and the actions at its trailing edge; code composer__meta, composer__count, composer__submit; ui Enter to submit, ⌘↵ to submit; not status bar, footer
         queue-row: one queued prompt above the menu bar; code composer__queue-item, composer__queue-text; ui Queued · N, Remove from queue and edit; not pending item, queued message
         menu-items:
@@ -222,7 +231,7 @@ ui:
 # The full-page configuration surface. Called Settings in code, UI and docs alike.
 settings:
     settings: the full-page surface opened from the header or a menu gear, optionally at a section; one tab, focused when already open; code src/settings, settings.html, SettingsApp, openSettings; ui Settings, Settings sections; not options, config, preferences
-    settings-section: one page of it, chosen from the rail; code SettingsSectionId, SETTINGS_SECTIONS, SECTION_ALIASES, settings__nav-item; ui General, Appearance, Model Providers, Templates, Tools, Memory, Context; not tab, panel
+    settings-section: one page of it, chosen from the rail; code SettingsSectionId, SETTINGS_SECTIONS, SECTION_ALIASES, nav-row--rail; ui General, Appearance, Model Providers, Templates, Tools, Memory, Context; not tab, panel
     settings-route: the fragment that names the open section, General the bare page; code parseSettingsHash, settingsSectionHash, settings.html#templates, SECTION_ALIASES; ui hash, settings.html#templates, #prompt-templates, #skills; not query string, path, tab
     settings-card: a titled group of related controls; code SettingsCard, group__title, group__head, group__actions, card, rows, field; ui Appearance, Rendering, System prompt, Tool Calls, Data, About, Compaction; not box, panel, widget
     settings-field: one labelled control row inside a card; code field__label, field__hint; ui Theme, Submit with, Font size, Math; not option, item, input

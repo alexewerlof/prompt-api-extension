@@ -7,6 +7,9 @@ Vocabulary lives in `ontology.yml` under `page` (`markdown-view`, `extraction`, 
 
 Local rules:
 
+- **The look is the kit's.** This file adds the document chrome only: the bar, the measure (`--viewer-measure`), the
+  status column and the print sheet. The view switch is `.segmented`, the source view is `.code-block` and the
+  truncation notice is `.notice`, all from `src/styles/kit/` and all shown in `ui.html` (`#containers`).
 - **Read-only.** Nothing here adds a page to a chat, touches a conversation or writes storage. It opens, converts and
   shows; every edit belongs to the panel or to Settings.
 - **The conversion is the chat's own.** `getTabInfo` → `extractTab` → `processExtraction` is the same three calls

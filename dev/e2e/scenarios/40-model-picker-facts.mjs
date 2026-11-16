@@ -87,23 +87,12 @@ export async function run(ctx) {
 	assert.equal(await estimated.locator('.popover__item-reasoning').getAttribute('aria-label'), 'Reasoning')
 	assert.equal(await estimated.locator('.popover__item-muted').textContent(), '—')
 
-	// The menu is the body of its bar item, exactly like the other four: flush with the item's
-	// own top edge, its bottom corners square where the two meet, and hanging from the item's
-	// own left edge rather than from the bar's trailing one.
+	// The menu's seam with its bar item — flush, square where they meet, on the item's left
+	// edge — is the kit's geometry, asserted once in `52-ui-gallery`. What belongs to this
+	// scenario is the clamping: a panel that would overflow is moved back inside the screen.
 	const menu = await page.locator('.popover').boundingBox()
-	const chip = await page.locator('.model-menu__trigger').boundingBox()
-	const menubar = await page.locator('.composer__menubar').boundingBox()
 	const viewport = page.viewportSize()
-	assert.ok(menu && chip && menubar && viewport)
-	assert.ok(
-		Math.abs(menu.y + menu.height - chip.y) <= 1,
-		`the menu is ${menu.y + menu.height - chip.y}px off its item`,
-	)
-	assert.ok(
-		Math.abs(menu.x - chip.x) <= 1,
-		`the menu must start on the item's left edge, not ${menu.x - chip.x}px away`,
-	)
-	assert.ok(menu.x >= menubar.x, 'the menu stays inside the composer')
+	assert.ok(menu && viewport)
 	assert.ok(menu.x + menu.width <= viewport.width, 'the menu stays inside the panel')
 	assert.ok(menu.width <= 320, 'the menu is no wider than the other bar menus')
 

@@ -41,8 +41,8 @@ export async function run(ctx) {
 		await page.locator('button[aria-label="Submit"]').click()
 
 		// Two steps were spent, so the cap is reached and the run stops without an answer.
-		await page.waitForSelector('.banner--warn')
-		const banner = await page.locator('.banner--warn').textContent()
+		await page.waitForSelector('.notice--warn')
+		const banner = await page.locator('.notice--warn').textContent()
 		assert.match(banner, /limit of 2 tool steps/)
 		// The cap is a question, not an ending: the steps stay on screen so the user can see
 		// what the two steps did before spending another budget.
@@ -52,14 +52,14 @@ export async function run(ctx) {
 		assert.equal(await page.locator('.tool[data-state="complete"]').count(), 2)
 
 		// The number in the sentence opens the Settings section that owns the control.
-		await page.locator('.banner__link').click()
+		await page.locator('.notice__link').click()
 		await page.waitForFunction(() => window.__LB_AI_TEST__.opened.some((url) => url.includes('settings.html')))
 
 		// Continue spends another budget over the same answer and gets the text.
-		await page.locator('.banner--warn button', { hasText: 'Continue' }).click()
+		await page.locator('.notice--warn button', { hasText: 'Continue' }).click()
 		await page.waitForFunction(() => document.body.innerText.includes('The page states it in the first paragraph.'))
 
-		assert.equal(await page.locator('.banner--warn').count(), 0)
+		assert.equal(await page.locator('.notice--warn').count(), 0)
 		// One bubble: the continuation adds to the answer that stopped, it does not open a
 		// second one with the same tool cards in it.
 		assert.equal(await page.locator('.message--assistant').count(), 1)

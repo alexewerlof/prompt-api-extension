@@ -1,0 +1,171 @@
+/*
+ * Fields: labels, hints and the four text controls, plus the `.field` row that pairs a label
+ * with its control. Settings and the panel render the same atoms at different metrics.
+ */
+
+.label {
+	font-size: var(--text-xs);
+	font-weight: 600;
+	color: var(--fg-muted);
+	letter-spacing: 0.01em;
+}
+
+/* Chrome's secondary text is its 13px base size; only the colour is muted. The base hint
+   stays 11px because the side panel is compact. */
+.hint {
+	font-size: var(--text-xs);
+	color: var(--fg-faint);
+}
+
+.page--settings .hint {
+	font-size: var(--text-md);
+	line-height: 1.5;
+	color: var(--fg-muted);
+}
+
+.input,
+.select,
+.textarea {
+	width: 100%;
+	background: var(--bg-sunken);
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius-md);
+	padding: 0 var(--space-5);
+	font-size: var(--text-md);
+	transition:
+		border-color var(--duration-fast),
+		background-color var(--duration-fast);
+}
+
+.input,
+.select {
+	min-height: var(--control-height);
+}
+
+.input:hover:not(:disabled),
+.select:hover:not(:disabled),
+.textarea:hover:not(:disabled) {
+	border-color: var(--fg-faint);
+}
+
+.input:focus,
+.select:focus,
+.textarea:focus {
+	border-color: var(--accent);
+	outline: 2px solid var(--accent);
+	outline-offset: -1px;
+}
+
+/* Chrome fields sit on the card surface rather than in a filled well. */
+.page--settings .input,
+.page--settings .select,
+.page--settings .textarea {
+	background-color: transparent;
+}
+
+/* A field whose own validation failed. It is the control's state, so it lives with the control
+   rather than in each form that shows it. */
+.input[aria-invalid='true'],
+.textarea[aria-invalid='true'] {
+	border-color: var(--danger-fg);
+}
+
+/* A search box inside a menu, which has no room for a 28px field. */
+.input--compact {
+	min-height: 28px;
+	padding: var(--space-1) var(--space-3);
+	font-size: var(--text-sm);
+}
+
+.select-wrap {
+	position: relative;
+	display: block;
+}
+
+.select {
+	appearance: none;
+	padding-inline-end: var(--space-7);
+	cursor: pointer;
+}
+
+/* The dropdown list is painted by the browser on its own surface, so items do not inherit
+   the control's transparent background; without explicit colours a dark theme renders light
+   text on the popup's white sheet. */
+.select option {
+	background-color: var(--bg-raised);
+	color: var(--fg);
+}
+
+.select__chevron {
+	position: absolute;
+	top: 50%;
+	right: var(--space-4);
+	transform: translateY(-50%);
+	pointer-events: none;
+	color: var(--fg-muted);
+}
+
+.textarea {
+	padding: var(--space-4) var(--space-5);
+	resize: vertical;
+	min-height: 72px;
+	line-height: 1.5;
+}
+
+/* ---------------------------------------------------------------------- rows */
+
+/* Label (and hint) on the left, control on the right, like Chrome's `.settings-box`. */
+.field {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: var(--space-6);
+}
+
+.field__text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--space-1);
+	min-width: 0;
+}
+
+.field__label {
+	font-size: var(--text-md);
+	font-weight: 400;
+	color: var(--fg);
+}
+
+.field__hint {
+	max-width: 52ch;
+	font-size: var(--text-md);
+	line-height: 1.5;
+	color: var(--fg-muted);
+}
+
+/* A control in a row keeps its designed width so a column of rows lines up; stacked and grid
+   fields fill their cell instead. */
+.field > .input,
+.field > .select,
+.field > .range {
+	flex: none;
+	width: 240px;
+}
+
+.field--stacked {
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--space-2);
+}
+
+.field--stacked > .input,
+.field--stacked > .select,
+.field--stacked > .range,
+.grid-2 > .field > .input,
+.grid-2 > .field > .select,
+.grid-2 > .field > .range,
+.grid-3 > .field > .input,
+.grid-3 > .field > .select,
+.grid-3 > .field > .range {
+	width: 100%;
+}

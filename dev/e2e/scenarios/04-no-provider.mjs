@@ -11,12 +11,12 @@ export async function run(ctx) {
 	const { page } = ctx
 
 	await page.waitForSelector('.app')
-	const banner = await page.locator('.banner').first().textContent()
+	const banner = await page.locator('.notice--strip').first().textContent()
 	assert.match(banner, /No model is configured yet/i)
 
 	// The setup button opens Settings at Providers, where a server and its models are added.
 	const before = await page.evaluate(() => window.__LB_AI_TEST__.opened.length)
-	await page.locator('.banner button:has-text("Set up a model")').click()
+	await page.locator('.notice--strip button:has-text("Set up a model")').click()
 	await page.waitForFunction((previous) => window.__LB_AI_TEST__.opened.length > previous, before)
 	const opened = await page.evaluate(() => window.__LB_AI_TEST__.opened.at(-1))
 	assert.equal(new URL(opened).hash, '#providers')

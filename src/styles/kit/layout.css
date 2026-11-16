@@ -1,0 +1,419 @@
+/*
+ * Layout: the page shell, sections, cards, rows and the small compositions every surface
+ * builds from. Nothing here looks at a specific page — a surface file only says where its
+ * own regions go.
+ */
+
+/* ------------------------------------------------------------------- the shell */
+
+/*
+ * One surface, one scroller.
+ *
+ * Every page fills the viewport and owns its scrolling, so no surface styles `body` or
+ * `#root`. That is what lets four stylesheets share a single document — the UI gallery
+ * renders all of them on one page — and it keeps a long transcript from scrolling the
+ * settings rail next to it.
+ *
+ * `overflow: hidden` is part of the promise, not an afterthought: a shell fills the viewport
+ * and its regions scroll, so anything that does not fit must be clipped here. Without it the
+ * content leaks past the shell into the document, which becomes a second, invisible scroller —
+ * `body` hides its overflow, so it is not reachable with a wheel but it does move, and a long
+ * page then jumps under the reader when something calls `scrollIntoView`.
+ */
+.page {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+	overflow: hidden;
+	background: var(--bg);
+	color: var(--fg);
+}
+
+/* A document that flows past the viewport (the Markdown view, the gallery) scrolls here. */
+.page--scroll {
+	overflow-y: auto;
+}
+
+/* Chrome's control metrics. The side panel keeps its compact 28px controls; a full-page
+   surface grows them to 36px, which is the one place a token is re-scoped per surface. */
+.page--settings {
+	--button-height: 36px;
+	--control-height: 36px;
+}
+
+/* First paint, before there is anything to show. */
+.boot {
+	display: grid;
+	place-items: center;
+	height: 100%;
+	font-size: var(--text-md);
+	color: var(--fg-muted);
+}
+
+/* ---------------------------------------------------------------- sections */
+
+.section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-7);
+}
+
+.section__intro {
+	max-width: 62ch;
+	font-size: var(--text-md);
+	line-height: 1.5;
+	color: var(--fg-muted);
+}
+
+/* An intro inside a card is a row, so it brings no padding of its own. */
+.card > .section__intro {
+	padding: 12px 20px;
+}
+
+.section__action {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-4);
+}
+
+/* A heading above a card: the title on its own, or a row when the group starts with a
+   checkbox and ends with controls. */
+.group {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.group__title {
+	padding: 0 0 var(--space-5);
+	font-size: var(--text-title);
+	font-weight: 400;
+	line-height: 20px;
+	letter-spacing: 0.25px;
+	color: var(--fg);
+}
+
+.group__head {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-3);
+	padding: 0 0 var(--space-5);
+}
+
+.group__head .group__title {
+	padding: 0;
+}
+
+.group__head > .checkbox {
+	margin-top: 2px;
+}
+
+.group__head-text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--space-1);
+	min-width: 0;
+}
+
+.group__head-title {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-3);
+	min-width: 0;
+}
+
+.group__hint {
+	font-size: var(--text-md);
+	line-height: 1.4;
+	color: var(--fg-muted);
+	overflow-wrap: anywhere;
+}
+
+.group__actions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--space-2);
+	margin-inline-start: auto;
+}
+
+/* A bulk control over the whole group: a tri-state checkbox, so a partly approved set shows
+   a dash instead of pretending to be either on or off. */
+.group__auto {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	font-size: var(--text-md);
+	color: var(--fg-muted);
+}
+
+/* ------------------------------------------------------------------- cards */
+
+/* A Chrome card: 8px radius, elevation-2 shadow, no outline. Rows are divided by hairlines
+   instead of each bringing its own border. */
+.card {
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	border: none;
+	border-radius: var(--radius-md);
+	background: var(--bg-raised);
+	box-shadow: var(--shadow-md);
+}
+
+.card > * + * {
+	border-top: 1px solid var(--separator);
+}
+
+/* Like Chrome's --cr-border-hcm: shadows do not render in forced colours. */
+@media (forced-colors: active) {
+	.card {
+		border: 1px solid;
+	}
+}
+
+/* An explanation inside a card that is not a control. */
+.card__note {
+	padding: 12px 20px;
+	font-size: var(--text-md);
+	line-height: 1.5;
+	color: var(--fg-muted);
+}
+
+/* A field row and an action row are the card's two densities: one control, or a pill with
+   Chrome's two lines of breathing room. */
+.card > .field {
+	min-height: 48px;
+	padding: 12px 20px;
+}
+
+.card > .row {
+	min-height: 48px;
+	padding: 16px 20px;
+}
+
+/* --------------------------------------------------------------------- rows */
+
+/* A stack of rows separated by hairlines, inside a card or a popover. */
+.rows {
+	display: flex;
+	flex-direction: column;
+}
+
+.rows > * + * {
+	border-top: 1px solid var(--separator);
+}
+
+/* A two-line row: title (and hint), then whatever control the row owns on the trailing edge. */
+.row-item {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-6);
+	padding: 16px 20px;
+}
+
+.row-item__text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--space-1);
+	min-width: 0;
+}
+
+.row-item__title {
+	display: flex;
+	align-items: center;
+	gap: var(--space-4);
+	font-size: var(--text-md);
+	font-weight: 400;
+}
+
+.row-item__desc {
+	font-size: var(--text-md);
+	line-height: 1.5;
+	color: var(--fg-muted);
+}
+
+/* A field nested in a row (a prompt template's prompt) draws no row padding of its own. */
+.row-item .field {
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--space-2);
+	min-height: 0;
+	padding: 0;
+}
+
+/* A row that leads with a checkbox and trails a switch, like one tool of a tool set. */
+.row-item--tool {
+	gap: var(--space-4);
+	padding: 12px 20px;
+}
+
+.row-item__main {
+	display: flex;
+	flex: 1;
+	align-items: flex-start;
+	gap: var(--space-4);
+	min-width: 0;
+}
+
+.row-item--tool > .row-item__main > .checkbox {
+	margin-top: 2px;
+}
+
+.row-item__control {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--space-3);
+	padding-top: 1px;
+}
+
+.row-item__caption {
+	font-size: var(--text-sm);
+	color: var(--fg-muted);
+}
+
+.divider {
+	height: 1px;
+	background: var(--border);
+	border: 0;
+	margin: var(--space-5) 0;
+}
+
+/* -------------------------------------------------------------------- grids */
+
+.grid-2,
+.grid-3 {
+	display: grid;
+	gap: var(--space-6);
+	padding: 16px 20px;
+}
+
+.grid-2 {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.grid-3 {
+	grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+
+/* Inside a grid the label stacks above the control. */
+.grid-2 > .field,
+.grid-3 > .field {
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--space-2);
+}
+
+@media (max-width: 640px) {
+	.grid-2 {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+/* ------------------------------------------------------------- empty states */
+
+/* The panel's empty state: a mark, a title and things to do. */
+.empty {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-4);
+	padding: var(--space-6) var(--space-2);
+}
+
+.empty__mark {
+	display: grid;
+	place-items: center;
+	width: 40px;
+	height: 40px;
+	border-radius: var(--radius-md);
+	background: var(--accent-soft);
+	color: var(--accent-strong);
+}
+
+.empty__title {
+	font-size: var(--text-xl);
+	font-weight: 650;
+	letter-spacing: -0.01em;
+	line-height: 1.2;
+}
+
+.empty__subtitle {
+	font-size: var(--text-sm);
+	color: var(--fg-muted);
+	max-width: 34ch;
+}
+
+.empty__examples {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	width: 100%;
+	margin-top: var(--space-2);
+}
+
+.empty__example {
+	text-align: left;
+	padding: var(--space-3) var(--space-4);
+	border-radius: var(--radius-md);
+	border: 1px solid var(--border);
+	background: var(--bg-raised);
+	color: var(--fg-muted);
+	font-size: var(--text-sm);
+	transition:
+		background var(--duration-fast),
+		color var(--duration-fast),
+		border-color var(--duration-fast);
+}
+
+.empty__example:hover {
+	background: var(--bg-hover);
+	color: var(--fg);
+	border-color: var(--border-strong);
+}
+
+/* The one-line form: a pane, a menu body or a list with nothing in it. */
+.empty-text {
+	padding: var(--space-5);
+	font-size: var(--text-sm);
+	color: var(--fg-faint);
+}
+
+/* ----------------------------------------------------------------- breadcrumb */
+
+.breadcrumb {
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+	min-width: 0;
+	font-size: var(--text-md);
+}
+
+.breadcrumb__crumb {
+	max-width: 24ch;
+	padding: var(--space-1) var(--space-3);
+	border-radius: var(--radius-sm);
+	color: var(--accent);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.breadcrumb__crumb:hover {
+	background: var(--bg-hover);
+}
+
+.breadcrumb__crumb--current {
+	color: var(--fg);
+	font-weight: 500;
+}
+
+.breadcrumb__sep {
+	flex: none;
+	color: var(--fg-faint);
+}

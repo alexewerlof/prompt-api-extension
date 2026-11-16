@@ -10,6 +10,10 @@ settings-field, switch, checkbox) plus the setting entries in their domain group
 
 Local rules:
 
+- **The look is the kit's.** `settings.css` here is the rail, the content column and the four cards whose content is
+  peculiar to this page (a provider, its model table, an MCP server's form, the memory list). The rail rows
+  (`.nav-row--rail`), cards, fields, notices, tables and switches are `src/styles/kit/` and all appear in `ui.html`
+  (`#controls`, `#containers`, `#data`); `src/styles/kit.test.ts` fails if this file repaints one.
 - Providers is one kind of endpoint: a local OpenAI-compatible server. "Add provider" opens the editor directly (there
   is no preset chooser), the editor's Base URL asks for the host grant on save, and every configured provider can be
   removed. A store with no provider is normal — the panel then shows "No model is configured yet" and points here.

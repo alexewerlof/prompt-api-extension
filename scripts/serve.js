@@ -75,4 +75,7 @@ const server = createServer((request, response) => {
 
 server.listen(port, '127.0.0.1', () => {
 	console.log(`Harness server: http://localhost:${port}/side-panel.html`)
+	// The component gallery: every shell and every kit component on one page, no model and no
+	// state. It is the fast visual loop — nothing to build, nothing to reload in Chrome.
+	console.log(`Component gallery: http://localhost:${port}/ui.html`)
 })

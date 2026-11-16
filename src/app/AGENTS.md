@@ -77,8 +77,8 @@ Local rules:
   `min-height` is a small button plus its own padding, so the send button appearing with the first character cannot move
   the prompt band by a couple of pixels.
 - **Add page** (`.pages-menu__add`, a ghost icon button with `Plus`) asks nothing of Chrome. It opens the grant box
-  above the composer — the same `.banner--warn` a parked tool uses — and that box's **Continue** is the click that
-  raises Chrome's modal. Both kinds are stored in `pageAccessStore` and worded by `describePageAccess` in
+  above the composer — the same `.notice--strip .notice--warn` a parked tool uses — and that box's **Continue** is the
+  click that raises Chrome's modal. Both kinds are stored in `pageAccessStore` and worded by `describePageAccess` in
   `src/core/page-access.ts`: the panel writes no part of that copy itself, and only a search gets `button--primary` on
   Continue, because only there is the permanent grant the recommended route.
 - A page row's stamp is absolute, never relative: the clock time to the second, the date only when the capture is on

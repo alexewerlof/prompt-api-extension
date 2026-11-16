@@ -43,7 +43,6 @@
 	--radius-pill: 100px;
 
 	--duration-fast: 120ms;
-	--duration-normal: 200ms;
 
 	/* Control sizing. The panel keeps compact controls; the Settings page raises both to
 	   Chrome's 36px in settings.css. */
@@ -173,6 +172,7 @@
 	--danger-fg: #f2b8b5;
 	--success: #81c995;
 	--warning: #fdd663;
+	--memory: #d7aefb;
 
 	--bg: #1f1f1f;
 	--bg-raised: #292a2d;

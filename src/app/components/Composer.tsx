@@ -445,7 +445,7 @@ export function Composer({
 			    puts them, then the prompt. Nothing is inset or bordered, so the composer uses
 			    the whole panel width and the prompt's darker surface is its only edge. */}
 			<div className={`composer__editor${streaming ? ' composer__editor--streaming' : ''}`}>
-				<div className="composer__menubar">
+				<div className="menubar composer__menubar">
 					<PagesMenu
 						pages={pages}
 						conversationId={conversation.id}

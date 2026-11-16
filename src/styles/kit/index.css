@@ -1,0 +1,17 @@
+/*
+ * The component kit: everything more than one surface draws.
+ *
+ * Order matters and is the cascade: layout first (the shell and the rows), then the atoms it
+ * holds, then menus (which are positioned against whatever opened them), then feedback, then
+ * data. A surface file imports this once and adds only where its own regions go.
+ *
+ * The rule the gallery enforces: if `ui.html` shows it, it lives here.
+ */
+
+@import './layout.css';
+@import './controls.css';
+@import './fields.css';
+@import './navigation.css';
+@import './menus.css';
+@import './feedback.css';
+@import './data.css';

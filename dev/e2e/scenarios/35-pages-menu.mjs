@@ -42,33 +42,15 @@ export async function run(ctx) {
 		assert.equal(await page.locator('.composer__box .page-list').count(), 0)
 
 		// A menu bar, not a row of buttons: the panel is the body of the item it belongs to.
-		// It sits on the item's own top edge with no gap, its bottom corners are square where
-		// the two meet, and the open item is square and joins it — one surface, one highlight.
-		const seam = await page.evaluate(() => {
-			const panel = document.querySelector('.popover')
-			const item = document.querySelector('.pages-menu__trigger')
-			if (!panel || !item) throw new Error('the menu must be open for this check')
-			const panelBox = panel.getBoundingClientRect()
-			const itemBox = item.getBoundingClientRect()
-			const panelStyle = getComputedStyle(panel)
-			const itemStyle = getComputedStyle(item)
-			return {
-				gap: panelBox.bottom - itemBox.top,
-				aligned: Math.abs(panelBox.left - itemBox.left),
-				radius: panelStyle.borderBottomLeftRadius,
-				edge: panelStyle.borderBottomWidth,
-				itemRadius: itemStyle.borderTopLeftRadius,
-				// The panel and the highlighted item must be the same surface, or the seam shows.
-				itemSurface: itemStyle.backgroundColor,
-				panelSurface: panelStyle.backgroundColor,
-			}
-		})
-		assert.ok(Math.abs(seam.gap) <= 1, `the panel is ${seam.gap}px off the item's edge`)
-		assert.ok(seam.aligned <= 1, 'the panel starts on the item’s own left edge')
-		assert.equal(seam.radius, '0px', 'no rounding where the panel meets the bar')
-		assert.equal(seam.edge, '0px', 'and no line between them')
-		assert.equal(seam.itemRadius, '0px', 'the open item drops the rounded corners')
-		assert.equal(seam.itemSurface, seam.panelSurface, 'the item is the top of the panel')
+		// Its seam, its square corners and its shared surface are the kit's geometry and are
+		// asserted once, in `52-ui-gallery`; what matters here is that this menu is that kind
+		// of menu and not a floating box.
+		assert.equal(await page.locator('.popover.popover--flush').count(), 1, 'the menu is flush with its item')
+		assert.equal(
+			await page.locator('.composer__menubar .menu-item[aria-expanded="true"]').count(),
+			1,
+			'the open item and the panel are one surface',
+		)
 
 		// Hovering another item hands the menu over, the way a window menu bar does.
 		await page.locator('.tools-menu__trigger').hover()
@@ -170,82 +152,11 @@ export async function run(ctx) {
 		assert.equal(await page.locator('.pages-menu__item--pending').count(), 0)
 		assert.equal(await page.locator('.pages-menu__remove').count(), 0, 'no trash once a turn carries it')
 
-		// The surface is full-bleed: no border or radius around the composer, the prompt band
-		// a shade darker than the panel, and the resize line flush with the menu bar.
+		// The composer's own surface — full bleed, the prompt band's token, the resize line flush
+		// with the bar, the ring belonging to the prompt alone — is kit geometry: it is asserted
+		// once in `52-ui-gallery`. This scenario only needs the menu to be shut.
 		await page.keyboard.press('Escape')
-		const surface = await page.evaluate(() => {
-			const composer = document.querySelector('.composer')
-			const menubar = document.querySelector('.composer__menubar')
-			const box = document.querySelector('.composer__box')
-			const resizer = document.querySelector('.composer__resizer')
-			const panel = document.querySelector('.app')
-			const probe = document.createElement('span')
-			probe.style.background = 'var(--bg-sunken)'
-			panel.append(probe)
-			const sunken = getComputedStyle(probe).backgroundColor
-			probe.style.background = 'var(--bg)'
-			const canvas = getComputedStyle(probe).backgroundColor
-			probe.remove()
-			const style = getComputedStyle(composer)
-			const bandStyle = getComputedStyle(box)
-			return {
-				padding: style.paddingTop,
-				border: style.borderTopWidth,
-				composerLeft: composer.getBoundingClientRect().left,
-				panelLeft: panel.getBoundingClientRect().left,
-				menubarTop: menubar.getBoundingClientRect().top,
-				resizerTop: resizer.getBoundingClientRect().top,
-				band: bandStyle.backgroundColor,
-				sunken,
-				canvas,
-			}
-		})
-		assert.equal(surface.padding, '0px', 'the composer owns no gutter')
-		assert.equal(surface.border, '0px', 'and no frame')
-		assert.ok(
-			Math.abs(surface.composerLeft - surface.panelLeft) <= 1,
-			'the composer is the full width of the panel',
-		)
-		// The grab strip overhangs the rule by 4px, so the line itself starts where the bar does.
-		assert.ok(
-			Math.abs(surface.menubarTop - surface.resizerTop) <= 5,
-			`the menu bar is flush with the resize line (${surface.menubarTop} vs ${surface.resizerTop})`,
-		)
-		assert.notEqual(surface.band, surface.canvas, 'the prompt band is a shade darker than the panel')
-		assert.equal(surface.band, surface.sunken, 'and that shade is the sunken surface token')
-
-		// The ring is the prompt's, and only the prompt's: the menu bar and the actions under
-		// it are outside the band, so focusing them cannot light it. Both readings wait for the
-		// fade, which is what the transition makes of an instantaneous state change.
-		const ring = () =>
-			page.evaluate(() => {
-				const overlay = getComputedStyle(document.querySelector('.composer__box'), '::after')
-				return { opacity: overlay.opacity, top: overlay.top, left: overlay.left }
-			})
-
-		await trigger.focus()
-		await page.waitForFunction(
-			() => getComputedStyle(document.querySelector('.composer__box'), '::after').opacity === '0',
-		)
-		const barFocused = await ring()
-		assert.equal(barFocused.opacity, '0', 'a menu must not claim the prompt is focused')
-
-		await page.locator('.composer__input').focus()
-		await page.waitForFunction(
-			() => getComputedStyle(document.querySelector('.composer__box'), '::after').opacity === '1',
-		)
-		const promptFocused = await ring()
-		assert.equal(promptFocused.opacity, '1', 'the prompt draws the ring')
-		// The ring wraps the band it belongs to, with no offset of its own.
-		assert.equal(promptFocused.top, '0px', 'the ring hugs the band')
-		assert.equal(promptFocused.left, '0px', 'and its full width')
-
-		// A button under the prompt is outside that band: focusing it must not draw the ring.
-		await page.locator('.composer__input').fill('draft')
-		await page.locator('[aria-label="Submit"]').focus()
-		await page.waitForFunction(
-			() => getComputedStyle(document.querySelector('.composer__box'), '::after').opacity === '0',
-		)
+		assert.equal(await page.locator('.popover').count(), 0)
 	} finally {
 		await server.close()
 	}

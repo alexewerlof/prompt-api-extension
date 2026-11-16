@@ -220,7 +220,7 @@ async function main() {
 		assert.match(await markdownView.locator('.markdown-view__summary').textContent(), /words/)
 		// Raw is the document the model would be given: markdown syntax, not rendered text.
 		await markdownView.getByRole('button', { name: 'Raw' }).click()
-		const raw = await markdownView.locator('.markdown-view__raw code').textContent()
+		const raw = await markdownView.locator('.code-block code').textContent()
 		assert.match(raw, /Teams/)
 		assert.match(raw, /\*\*10 EUR\*\*/)
 		// The tracking parameter was cleaned while the page became markdown.

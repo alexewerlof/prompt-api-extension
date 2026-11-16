@@ -141,9 +141,23 @@ function createContext(page, name) {
 		waitFor(fn, arg, options) {
 			return page.waitForFunction(fn, arg, { timeout: 15000, ...options })
 		},
-		async shot(label) {
+		/**
+		 * Leave a screenshot in `dev/e2e/artifacts`, for a visual pass.
+		 *
+		 * The viewport is the default: every surface owns its own scrolling (`body` hides its
+		 * overflow and the page inside it is one viewport tall), so a "full page" capture is the
+		 * same box with the content below the fold left blank. `selector` photographs one region
+		 * and `element` a region already in hand.
+		 *
+		 * **Keep the region under one viewport.** Chromium cannot stitch beyond the window, so a
+		 * capture of anything taller comes back with the tail blank — the image looks complete and
+		 * is not, which is worse than a small one.
+		 */
+		async shot(label, { selector, element } = {}) {
 			const path = join(ARTIFACTS, `${name.replace(/[^a-z0-9]+/gi, '-')}-${label}.png`)
-			await page.screenshot({ path, fullPage: true })
+			if (element) await element.screenshot({ path })
+			else if (selector) await page.locator(selector).screenshot({ path })
+			else await page.screenshot({ path })
 			return path
 		},
 		async clean() {

@@ -2,7 +2,13 @@
 /node_modules
 /vendor
 
-# Vendored agent skills: installed from upstream and hash-locked in skills-lock.json,
-# so reformatting them would desync the recorded hash (and Prettier mangles their
-# markdown tables, whose code spans contain pipes).
+# Vendored agent skills: installed from upstream and hash-locked in skills-lock.json, so
+# reformatting them would desync the recorded hash (and Prettier mangles their markdown
+# tables, whose code spans contain pipes).
 /.agents
+
+# Captured pages: `page.html` is the DOM exactly as it was rendered, and `page.json` records
+# the visibility verdicts taken against it. A formatter would rewrite the markup the capture
+# was measured on, so the replay would no longer be replaying the same page.
+/dev/pages/**/page.html
+/dev/pages/**/page.json

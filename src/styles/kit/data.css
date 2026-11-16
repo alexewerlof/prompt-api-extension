@@ -1,0 +1,115 @@
+/*
+ * Data: tables and source listings. The file explorer's `ls -l`, the provider's model table
+ * and a captured page's markdown table are three hundred-line problems; the frame is one.
+ */
+
+.table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: var(--text-sm);
+	/* A containing block for absolutely positioned cells. A `.sr-only` header (the label for an
+	   icon column) is positioned, so without a positioned ancestor it resolves against the
+	   initial containing block: its static position is this far down the document, which extends
+	   the *document's* scrollable overflow past the pane that was supposed to contain it — a
+	   phantom scrollbar and a page that jumps. A table cannot sensibly contain an absolutely
+	   positioned child of its own, so it is free to be that ancestor. */
+	position: relative;
+}
+
+.table th {
+	padding: var(--space-2) var(--space-3);
+	font-size: var(--text-xs);
+	font-weight: 500;
+	line-height: 1.25;
+	color: var(--fg-faint);
+	text-align: start;
+	white-space: nowrap;
+	border-bottom: 1px solid var(--separator);
+}
+
+.table td {
+	padding: var(--space-2) var(--space-3);
+	vertical-align: middle;
+}
+
+.table tbody tr + tr td {
+	border-top: 1px solid var(--separator);
+}
+
+.table tbody tr:hover {
+	background: var(--bg-hover);
+}
+
+.table__row--selected,
+.table__row--selected:hover {
+	background: var(--accent-soft);
+}
+
+/* Numbers line up under each other, or the column is unreadable. */
+.table__num {
+	text-align: end;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+
+.table__muted {
+	color: var(--fg-faint);
+}
+
+/* A value that is a machine word — a mode, an owner, an id. */
+.table__mono {
+	font-family: var(--font-mono);
+	font-size: var(--text-xs);
+	color: var(--fg-muted);
+	white-space: nowrap;
+}
+
+/* A head that stays while the body scrolls: the pane scrolls the table, not the page. */
+.table--sticky thead th {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	background: var(--bg);
+}
+
+/* Fixed columns, so the one flexible column wraps instead of pushing the numbers off. */
+.table--fixed {
+	table-layout: fixed;
+}
+
+/* -------------------------------------------------------------- code surfaces */
+
+/* Inline code outside a rendered document: a path, a header name, a slash command. */
+.inline-code {
+	padding: 1px var(--space-2);
+	border-radius: var(--radius-sm);
+	background: var(--code-bg);
+	font-family: var(--font-mono);
+	font-size: 0.92em;
+}
+
+/* A source listing: line breaks and indentation are the content, so they are preserved. */
+.code-block {
+	margin: 0;
+	padding: var(--space-5);
+	border-radius: var(--radius-md);
+	background: var(--code-bg);
+	font-family: var(--font-mono);
+	font-size: var(--text-sm);
+	line-height: 1.55;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	overflow: auto;
+	tab-size: 2;
+}
+
+/* A pane's own text fills the pane and scrolls inside it. */
+.code-block--fill {
+	flex: 1;
+	min-height: 0;
+}
+
+/* Denser, for a pane with many short lines. */
+.code-block--small {
+	font-size: var(--text-xs);
+}

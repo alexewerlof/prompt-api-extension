@@ -1,0 +1,386 @@
+/*
+ * The gallery's own chrome: the frame, the captions and the two state painters. Nothing here
+ * styles a component — a sample is drawn by the component's own class, which is the whole
+ * point of the page.
+ */
+
+.ui {
+	/* One scroller for the whole page: `.page--scroll` is it, so a section is normal document flow
+	   and a screenshot of an element is a screenshot of that element. The bar and the rail are the
+	   only things that stick, and `--ui-bar` is the one number that keeps the rail under the bar. */
+	--ui-bar: 48px;
+}
+
+.ui__bar {
+	position: sticky;
+	top: 0;
+	z-index: 10;
+	flex: none;
+	display: flex;
+	flex-wrap: nowrap;
+	align-items: center;
+	gap: var(--space-4);
+	/* A fixed height, so the rail can stick exactly under it. The hint is the part that goes when
+	   the window is narrow, which is what keeps the bar one row instead of two. */
+	height: var(--ui-bar);
+	padding: 0 var(--space-6);
+	border-bottom: 1px solid var(--border);
+	background: var(--bg);
+}
+
+.ui__brand {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--space-3);
+	font-size: var(--text-title);
+	font-weight: 500;
+	white-space: nowrap;
+}
+
+.ui__brand svg {
+	color: var(--accent);
+}
+
+.ui__hint {
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	font-size: var(--text-xs);
+	color: var(--fg-faint);
+}
+
+.ui__controls {
+	display: flex;
+	flex: none;
+	flex-wrap: nowrap;
+	align-items: center;
+	gap: var(--space-5);
+	margin-inline-start: auto;
+}
+
+.ui__control {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	font-size: var(--text-xs);
+	color: var(--fg-muted);
+}
+
+/* The index is the Settings rail at the gallery's own width: rows flush left, the current one
+   marked by `.nav-row--selected`. It sticks under the bar for as long as the section beside it
+   is being read, and it never scrolls on its own — the page is the only scroller. */
+.ui__layout {
+	display: grid;
+	grid-template-columns: 196px minmax(0, 1fr);
+	align-items: start;
+}
+
+.ui__rail {
+	position: sticky;
+	top: var(--ui-bar);
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	max-height: calc(100vh - var(--ui-bar));
+	padding: var(--space-4) var(--space-4) var(--space-5) 0;
+	overflow-y: auto;
+	border-inline-end: 1px solid var(--separator);
+}
+
+.ui__rail svg {
+	flex: none;
+	color: var(--nav-icon);
+}
+
+.ui__rail .nav-row:hover svg {
+	color: var(--nav-fg-hover);
+}
+
+.ui__rail .nav-row--selected svg,
+.ui__rail .nav-row--selected:hover svg {
+	color: var(--nav-icon-selected);
+}
+
+.ui__rail-label {
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+/* The theme switch is one line of three segments at the end of the bar, beside the text size:
+   the two controls that change a component's shape rather than its content. The words are
+   dropped on a narrow window and each segment keeps its glyph. */
+.ui__theme .segmented__item {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-1);
+	padding-inline: var(--space-3);
+	white-space: nowrap;
+}
+
+/* The section column. Normal flow, no scroller of its own: the page scrolls, so the scrollbar is
+   the window's and an element capture is a capture of that element. */
+.ui__body {
+	min-width: 0;
+	padding: var(--space-6) var(--space-6) var(--space-8);
+}
+
+/* A wide window keeps the samples on a readable measure instead of stretching them. */
+.ui__columns {
+	max-width: 1100px;
+	margin: 0 auto;
+}
+
+/* --------------------------------------------------------------------- sections */
+
+/* One section is the whole page, so it carries no rule above it and no anchor offset: the rail
+   switches sections instead of scrolling to one. */
+.ui__section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-5);
+}
+
+.ui__section-title {
+	font-size: var(--text-xl);
+	font-weight: 650;
+	letter-spacing: -0.01em;
+}
+
+.ui__section-note {
+	max-width: 72ch;
+	font-size: var(--text-md);
+	line-height: 1.5;
+	color: var(--fg-muted);
+}
+
+/* A group is one component: a name, the classes it is drawn by, and a sample. */
+.ui__group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+
+.ui__group-title {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--space-3);
+	font-size: var(--text-title);
+	font-weight: 500;
+}
+
+.ui__group-title code {
+	font-family: var(--font-mono);
+	font-size: var(--text-xs);
+	font-weight: 400;
+	color: var(--fg-faint);
+}
+
+.ui__sample {
+	padding: var(--space-5);
+	border: 1px dashed var(--border);
+	border-radius: var(--radius-md);
+	background: var(--bg-raised);
+}
+
+/* A sample holding a menu needs somewhere for it to hang, and a popover is positioned
+   against its anchor, so the frame must not clip. */
+.ui__sample--menu {
+	padding-block: var(--space-6);
+	overflow: visible;
+}
+
+/* A popover painted in place: this sample shows the body, while the live menu bar above shows
+   the geometry. */
+.ui__inline-popover .popover {
+	position: static;
+	max-height: none;
+}
+
+.ui__row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-4);
+}
+
+.ui__col {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+
+.ui__grid {
+	display: grid;
+	gap: var(--space-4);
+}
+
+.ui__grid--2 {
+	grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+
+.ui__grid--3 {
+	grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+
+/* --------------------------------------------------------------- foundations */
+
+.ui__swatches {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+	gap: var(--space-3);
+}
+
+.ui__swatch {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	min-width: 0;
+	font-size: var(--text-xs);
+	color: var(--fg-muted);
+}
+
+.ui__swatch-chip {
+	flex: none;
+	width: 28px;
+	height: 28px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-sm);
+	background: var(--swatch);
+}
+
+.ui__swatch-name {
+	font-family: var(--font-mono);
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+/* A type row: the token, a line at that size, and its resolved value. */
+.ui__type {
+	display: flex;
+	align-items: baseline;
+	gap: var(--space-4);
+}
+
+.ui__type-name {
+	flex: none;
+	width: 120px;
+	font-family: var(--font-mono);
+	font-size: var(--text-xs);
+	color: var(--fg-faint);
+}
+
+.ui__type-value {
+	flex: none;
+	font-family: var(--font-mono);
+	font-size: var(--text-xs);
+	color: var(--fg-faint);
+}
+
+.ui__space {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	font-size: var(--text-xs);
+	color: var(--fg-muted);
+	font-family: var(--font-mono);
+}
+
+.ui__space-bar {
+	height: 12px;
+	border-radius: 2px;
+	background: var(--accent);
+	opacity: 0.7;
+}
+
+.ui__radius {
+	width: 64px;
+	height: 48px;
+	border: 1px solid var(--border-strong);
+	background: var(--bg-sunken);
+}
+
+/* ------------------------------------------------------------------- surfaces */
+
+/* A whole surface at a panel-ish width, so the shells can be compared side by side. */
+.ui__frame {
+	overflow: hidden;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: var(--bg);
+}
+
+.ui__frame--panel {
+	display: flex;
+	flex-direction: column;
+	width: 380px;
+	height: 520px;
+}
+
+.ui__frame--settings {
+	width: 100%;
+	max-width: 660px;
+	height: 520px;
+}
+
+.ui__frame > .settings,
+.ui__frame > .page {
+	height: 100%;
+}
+
+/* --------------------------------------------------------------------- states */
+
+/* Hover and focus painted without a pointer: a screenshot cannot hover a row, and the two
+   states are exactly what a reviewer needs to see. They mirror the kit's own declarations,
+   never invent a look. */
+.ui__hover {
+	background: var(--nav-bg-hover);
+	color: var(--nav-fg-hover);
+}
+
+.ui__focus {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
+/* --------------------------------------------------------------- print & small */
+
+/* Below 900px the rail collapses to icons, exactly as Settings does: the labels go and each
+   row keeps its leading glyph, centred. */
+@media (max-width: 900px) {
+	.ui__layout {
+		grid-template-columns: 56px minmax(0, 1fr);
+	}
+
+	.ui__rail {
+		padding-inline-end: var(--space-2);
+	}
+
+	.ui__rail-label,
+	.ui__theme-label {
+		display: none;
+	}
+
+	.ui__rail .nav-row {
+		justify-content: center;
+		gap: 0;
+		padding-inline: 0;
+	}
+
+	/* The bar stays one row: the hint is the part that goes. */
+	.ui__hint {
+		display: none;
+	}
+}
+
+@media (width < 900px) {
+	.ui__body {
+		padding-inline: var(--space-4);
+	}
+}

@@ -41,9 +41,9 @@ export function FileContent({ path, revision }: { path: string | null; revision:
 		}
 	}, [path, revision])
 
-	if (!path) return <p className="files__empty">Pick a file to read it.</p>
-	if (error) return <p className="files__empty">{error}</p>
-	if (text === null) return <p className="files__empty">Reading…</p>
+	if (!path) return <p className="empty-text">Pick a file to read it.</p>
+	if (error) return <p className="empty-text">{error}</p>
+	if (text === null) return <p className="empty-text">Reading…</p>
 
 	const clipped = text.length > MAX_PREVIEW_CHARS
 	const body = clipped ? text.slice(0, MAX_PREVIEW_CHARS) : text
@@ -66,9 +66,9 @@ export function FileContent({ path, revision }: { path: string | null; revision:
 					{copied ? 'Copied' : 'Copy'}
 				</button>
 			</div>
-			<pre className="content__text">{body}</pre>
+			<pre className="code-block code-block--fill code-block--small">{body}</pre>
 			{clipped && (
-				<p className="files__empty">
+				<p className="empty-text">
 					Showing the first {formatBytes(MAX_PREVIEW_CHARS)} of {formatBytes(text.length)}.
 				</p>
 			)}

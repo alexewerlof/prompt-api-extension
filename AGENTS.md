@@ -11,6 +11,8 @@ conversations, the context budget, compaction, prompt templates and built-in too
 | ----------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
 | UI          | `src/app/`         | React side panel: transcript, composer, model/thinking pickers, context meter, history.                                               |
 | Settings UI | `src/settings/`    | Full-page providers, prompt templates, tools, memory, context, appearance and general.                                                |
+| Style kit   | `src/styles/kit/`  | The one definition of every shared component: shells, rows, controls, fields, menus, notices, tables.                                 |
+| Gallery     | `src/ui/`          | `ui.html`: every kit component and all four shells on one unlinked page, for a visual loop without a build-and-reload cycle.          |
 | Domain      | `src/core/`        | Types, settings schema, token budget, page blocks, context assembly, BM25, memory, compaction, omnibox prompt, filesystem vocabulary. |
 | Filesystem  | `src/core/fs/`     | Inodes, dents, paths, modes, POSIX errors, `ls -l` listing, frontmatter, the mount table. Pure.                                       |
 | Providers   | `src/providers/`   | The AI SDK adapter, model catalog (context windows, reasoning), discovery, error mapping.                                             |
@@ -20,8 +22,8 @@ conversations, the context budget, compaction, prompt templates and built-in too
 | Platform    | `src/platform/`    | `chrome.*` availability, storage abstraction, host permissions.                                                                       |
 
 Entry points: `side-panel.html` + `src/app/main.tsx`, `settings.html` + `src/settings/main.tsx`, `files.html` +
-`src/files/main.tsx` (the file explorer), and the service worker `src/browser/background.ts` (built separately to keep
-React and the AI SDK out of it).
+`src/files/main.tsx` (the file explorer), `ui.html` + `src/ui/main.tsx` (the component gallery, unlinked and reached by
+URL), and the service worker `src/browser/background.ts` (built separately to keep React and the AI SDK out of it).
 
 ## Ontology
 
@@ -553,6 +555,50 @@ settings land before the restore, and rendering then would flash the new chat's 
 saved one replaced them. `29-restore-chat` is the scenario (transcript, both page rows — the sent one still marked — and
 the next turn carrying both frozen blocks); `21-queue-persist` is the parking one.
 
+## The component kit and the gallery
+
+**One definition per concept, in `src/styles/kit/`.** `layout.css` (the `.page` shell, sections, cards, rows, grids,
+empty states, breadcrumb), `controls.css` (button, badge, segmented, checkbox, switch, range, hover action),
+`fields.css` (label, hint, input/select/textarea, `.field`), `navigation.css` (`.nav-row` at rail and tree density),
+`menus.css` (menu bar, `.popover` and its rows, the tool tree, the slash menu), `feedback.css` (`.notice` and its shapes
+and tones, progress, meter, typing, empty state), `data.css` (`.table`, `.code-block`, `.inline-code`). A surface file
+imports `kit/index.css` once and adds **only where its own regions go** — it may position an atom, never paint one.
+
+Three things used to exist two or three times and are now one: the message strip (`.banner` in the panel, `.notice` in
+Settings, `.files__error`, `.markdown-view__notice` → `.notice` with `--strip`/`--inline`/`--good`/`--bad`/`--warn`),
+the column of rows (`.settings__nav-item`, `.tree__row`, `.tool-tree__row` → `.nav-row` + `--rail`/`--tree`), and the
+table (`.listing`, `.models-table` → `.table` + `--sticky`/`--fixed`). Also folded into the kit: `.segmented` (was
+`.markdown-view__switch`), `.hover-action` (was `.history__delete` and `.models-table__remove`), `.empty-text`, `.boot`,
+`.breadcrumb`, and the `[aria-invalid]` input border that `settings.css` used to carry. `settings.css` no longer
+re-declares `.card`, `.field` or the `.settings .input` override that `base.css` already had — base.css is now reset and
+primitives only.
+
+**`src/styles/kit.test.ts` is the guard**, and it has no exceptions: a class may have its own rule (`.card { … }`) in
+one file; a surface may not repaint an atom; `src/ui/ui.css` may only style `.ui__*`. When it fails, the fix is to move
+the rule into the kit, not to add an allowlist entry.
+
+**Every shell is a `.page`.** `body` and `#root` do not scroll; each surface owns its viewport and its scrolling
+(`.page`, `--scroll`, `--settings`), and `.page` **clips** what does not fit — a shell whose regions scroll cannot let
+its content leak into the document, or `body`'s hidden overflow becomes a second, unreachable scroller that still moves
+the page. That is what lets four stylesheets share one document, which is what the gallery is, and it doubles as a
+scoping test.
+
+**`ui.html` is the feedback loop.** A deployed-but-unlinked page (`src/ui/`) that renders every kit component and all
+four shells from the real classes, **one section per route** (`ui.html#controls`), with a theme switch and Chrome's five
+text sizes in its bar. `npm run serve` prints its URL; `npm run e2e -- 52` asserts its anatomy once and leaves **one
+screenshot per component group** in `dev/e2e/artifacts` (`52-ui-gallery-controls-05-checkbox.png`), plus the shell in
+both themes. One section per view exists because a single 13,000 px page cannot be photographed, and the group is the
+snapshot unit because Chromium cannot stitch past the window — a taller capture looks complete with a blank tail. The
+rule that keeps it honest: **if the gallery shows it, it lives in the kit** — see `src/ui/AGENTS.md`.
+
+**Appearance belongs to `52-ui-gallery`, behaviour belongs to the page scenario.** The popover's seam with its bar item,
+the prompt band's token, the resize line's cursor and rule, the ring belonging to the prompt alone, and the `ch` measure
+growing with the text size are asserted once, in the gallery. A page scenario asserts that the state reaches the right
+element and that the click does what it says — `35-pages-menu` no longer re-derives the seam, `40-model-picker-facts`
+keeps only the clamping, `23-composer-resize` keeps only the gesture. Do not re-add a geometry check to a page scenario
+unless it needs that page's real container to hold at all (centring on a wide window, a menu inside a 340px panel); say
+why in the comment when it does.
+
 ## Rendering
 
 Assistant output is rendered by **Streamdown** (`src/app/components/Markdown.tsx`), not by a hand-rolled markdown-it
@@ -682,20 +728,21 @@ both. The wording and the fallback count live in `core/steps.ts`.
 
 ## Commands
 
-| Task                   | Command                                        |
-| ---------------------- | ---------------------------------------------- |
-| Build                  | `npm run build`                                |
-| Watch                  | `npm run dev`                                  |
-| Serve the panel as web | `npm run serve` → http://localhost:4173/       |
-| Browser scenarios      | `npm run e2e` (`-- <filter>` for one)          |
-| Extension smoke test   | `npm run e2e:ext`                              |
-| Unit tests             | `npm test` (`-- <file>` for one)               |
-| Captured pages         | `npm run pages` (`-- <filter>`)                |
-| Capture a page         | `npm run capture -- --cdp <url> --name <slug>` |
-| Typecheck              | `npm run typecheck`                            |
-| Lint                   | `npm run lint` (fix with `npm run lint:fix`)   |
-| Format                 | `npm run fmt`                                  |
-| Package zip            | `npm run package`                              |
+| Task                 | Command                                                           |
+| -------------------- | ----------------------------------------------------------------- |
+| Build                | `npm run build`                                                   |
+| Watch                | `npm run dev`                                                     |
+| Serve the UI as web  | `npm run serve` → http://localhost:4173/ (prints the gallery too) |
+| Component gallery    | `http://localhost:4173/ui.html`                                   |
+| Browser scenarios    | `npm run e2e` (`-- <filter>` for one)                             |
+| Extension smoke test | `npm run e2e:ext`                                                 |
+| Unit tests           | `npm test` (`-- <file>` for one)                                  |
+| Captured pages       | `npm run pages` (`-- <filter>`)                                   |
+| Capture a page       | `npm run capture -- --cdp <url> --name <slug>`                    |
+| Typecheck            | `npm run typecheck`                                               |
+| Lint                 | `npm run lint` (fix with `npm run lint:fix`)                      |
+| Format               | `npm run fmt`                                                     |
+| Package zip          | `npm run package`                                                 |
 
 The harness serves `dist/` as an ordinary web page and injects `dev/e2e/chrome-shim.mjs`. Scenarios live in
 `dev/e2e/scenarios/` and use `dev/e2e/fake-server.mjs` (an OpenAI-compatible SSE server that records request bodies and
@@ -718,6 +765,15 @@ CORS reply echoes the requested header names, because the `*` wildcard does not 
 `npm run e2e:ext` additionally exercises what the shim cannot: the real service worker, the injectable extractor against
 a localhost fixture page (localhost is in `host_permissions`, so no `activeTab` grant is needed) and the panel-behavior
 migration.
+
+**Which scenario owns a check.** `52-ui-gallery` owns the kit's appearance — the popover seam, the prompt band's token,
+the resize line's cursor and rule, the ring, the `ch` measure, the row densities, the table head — because it reaches
+all of it with no model, no reload and no state. A page scenario owns behaviour: that a setting reaches the element it
+should, that a click does what it says, that a request carries the right text. When a page scenario starts asserting
+computed styles, the question is whether it needs that page's real container (a wide window, a 340px panel); if it does
+not, the assertion belongs in `52`. Retiring a scenario is allowed when what it proved is now covered: `99-preview` was
+a screenshot-and-`console.log` pass over the MCP cards with no assertions, and `13-mcp-settings` already asserted the
+same server form, so the gallery absorbed the visual pass and the file went away.
 
 ## Dependencies
 

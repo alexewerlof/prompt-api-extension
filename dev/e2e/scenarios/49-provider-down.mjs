@@ -58,7 +58,7 @@ export async function run(ctx) {
 
 	// The failure is in the transcript once, and the retry offer is the footer's.
 	assert.equal(await page.locator('.message__error').count(), 1)
-	assert.equal(await page.locator('.banner--error').count(), 0)
+	assert.equal(await page.locator('.notice--bad').count(), 0)
 
 	// Nothing reached the console as an error: the SDK's own `console.error` is off.
 	assert.equal(

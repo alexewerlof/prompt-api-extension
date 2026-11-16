@@ -104,10 +104,10 @@ export function FilesApp() {
 		if (status === 'ready') refresh()
 	}, [status, refresh])
 
-	if (status !== 'ready') return <div className="files files--loading">Loading files…</div>
+	if (status !== 'ready') return <div className="page page--loading files">Loading files…</div>
 
 	return (
-		<div className="files">
+		<div className="page files">
 			<header className="files__bar">
 				<div className="files__brand">
 					<FolderTree size={16} />
@@ -167,8 +167,8 @@ export function FilesApp() {
 function Breadcrumb({ path, onOpen }: { path: string; onOpen: (path: string) => void }) {
 	const segments = path === ROOT ? [] : path.slice(1).split('/')
 	return (
-		<nav className="files__breadcrumb" aria-label="Current directory">
-			<button type="button" className="files__crumb" onClick={() => onOpen(ROOT)} title="Root">
+		<nav className="breadcrumb" aria-label="Current directory">
+			<button type="button" className="breadcrumb__crumb" onClick={() => onOpen(ROOT)} title="Root">
 				/
 			</button>
 			{segments.map((segment, index) => {
@@ -176,10 +176,10 @@ function Breadcrumb({ path, onOpen }: { path: string; onOpen: (path: string) => 
 				const current = index === segments.length - 1
 				return (
 					<Fragment key={target}>
-						<ChevronRight size={13} className="files__crumb-sep" aria-hidden="true" />
+						<ChevronRight size={13} className="breadcrumb__sep" aria-hidden="true" />
 						<button
 							type="button"
-							className={`files__crumb${current ? ' files__crumb--current' : ''}`}
+							className={`breadcrumb__crumb${current ? ' breadcrumb__crumb--current' : ''}`}
 							aria-current={current ? 'page' : undefined}
 							onClick={() => onOpen(target)}
 						>

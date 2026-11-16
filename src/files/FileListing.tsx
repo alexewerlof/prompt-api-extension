@@ -108,26 +108,26 @@ export function FileListing({ path, revision, selected, onOpen, onDeleted }: Lis
 		}
 	}
 
-	if (loadError) return <p className="files__empty">{loadError}</p>
-	if (entries.length === 0) return <p className="files__empty">This directory is empty.</p>
+	if (loadError) return <p className="empty-text">{loadError}</p>
+	if (entries.length === 0) return <p className="empty-text">This directory is empty.</p>
 
 	return (
 		<>
 			{actionError && (
-				<p className="files__error" role="alert">
+				<p className="notice notice--inline notice--bad" role="alert">
 					{actionError}
 				</p>
 			)}
 			{/* The table is flow content inside its own scroller: a table given the pane's height
 			    distributes the slack across its rows, which would leave one file per screen. */}
 			<div className="listing__scroll">
-				<table className="listing">
+				<table className="table table--sticky listing">
 					<thead>
 						<tr>
 							<th scope="col">Name</th>
 							<th scope="col">Mode</th>
 							<th scope="col">Owner</th>
-							<th scope="col" className="listing__num">
+							<th scope="col" className="table__num">
 								Size
 							</th>
 							<th scope="col">Modified</th>
@@ -145,7 +145,7 @@ export function FileListing({ path, revision, selected, onOpen, onDeleted }: Lis
 							return (
 								<tr
 									key={entry.path}
-									className={selected === entry.path ? 'listing__row--selected' : undefined}
+									className={selected === entry.path ? 'table__row--selected' : undefined}
 								>
 									<td>
 										<button
@@ -163,16 +163,16 @@ export function FileListing({ path, revision, selected, onOpen, onDeleted }: Lis
 										</button>
 									</td>
 									<td>
-										<code className="listing__mode">{modeString(entry.type, entry.mode)}</code>
+										<code className="table__mono">{modeString(entry.type, entry.mode)}</code>
 									</td>
-									<td className="listing__meta">
+									<td className="table__muted">
 										{entry.owner}:{entry.group}
 									</td>
-									<td className="listing__num">{formatBytes(entry.size)}</td>
-									<td className="listing__meta">
+									<td className="table__num">{formatBytes(entry.size)}</td>
+									<td className="table__muted">
 										{entry.type === 'symlink' ? '—' : formatTimestamp(entry.mtime)}
 									</td>
-									<td className="listing__meta">{modelAccess(entry)}</td>
+									<td className="table__muted">{modelAccess(entry)}</td>
 									<td className="listing__actions">
 										{isStructural(entry) ? null : confirming === entry.path ? (
 											<span className="listing__confirm">

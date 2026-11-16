@@ -63,18 +63,10 @@ export async function run(ctx) {
 	// The name is still the heading's text, so the mark costs the label nothing.
 	assert.equal(await network.locator('.popover__group-label').textContent(), 'Mac mini server')
 
-	// The mark leads the name, on the same line.
-	const mark = await network.locator('.popover__group-warning').boundingBox()
-	const label = await network.locator('.popover__group-name').boundingBox()
-	assert.ok(mark && label)
-	assert.ok(mark.x + mark.width <= label.x, 'the mark sits before the name')
-	assert.ok(mark.y < label.y + label.height && mark.y + mark.height > label.y, 'the mark shares the name line')
-
-	// A row's own line is unchanged by the heading's mark: name on top, facts under it.
-	const facts = await network.locator('.popover__item-facts').boundingBox()
-	const nameLine = await network.locator('.popover__item-main').boundingBox()
-	assert.ok(facts && nameLine)
-	assert.ok(Math.abs(facts.x - nameLine.x) <= 1, 'the facts line stays aligned with the name')
+	// The mark is the group's, not each row's: a row's own anatomy (name over facts, the glyph
+	// before the label) is the kit's, asserted once in `52-ui-gallery`.
+	assert.equal(await network.locator('.popover__group-warning').count(), 1, 'the mark belongs to the group')
+	assert.equal((await network.locator('.popover__item-facts').count()) > 0, true, 'the rows still carry their facts')
 
 	// Settings → Model Providers: the same warning under the address it is about, worded
 	// with what is at stake rather than only with what the protocol is — and without the

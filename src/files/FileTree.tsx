@@ -54,7 +54,7 @@ export function FileTree({ expanded, selected, revision, onToggle, onOpen }: Tre
 		}
 	}, [revision])
 
-	if (error) return <p className="files__empty">{error}</p>
+	if (error) return <p className="empty-text">{error}</p>
 
 	return (
 		<ul className="tree">
@@ -108,7 +108,10 @@ function TreeNode({ path, name, depth, expanded, selected, revision, onToggle, o
 
 	return (
 		<li className="tree__node">
-			<div className={`tree__row${selected === path ? ' tree__row--selected' : ''}`} style={indent}>
+			<div
+				className={`nav-row nav-row--tree tree__row${selected === path ? ' nav-row--selected' : ''}`}
+				style={indent}
+			>
 				<button
 					type="button"
 					className="tree__toggle"

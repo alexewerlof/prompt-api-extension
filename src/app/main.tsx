@@ -5,6 +5,8 @@ import { createRoot } from 'react-dom/client'
 import './tailwind.css'
 import '../styles/tokens.css'
 import '../styles/base.css'
+// Everything the panel shares with the other surfaces, before the panel's own layout.
+import '../styles/kit/index.css'
 import './app.css'
 // Last, because the rendered markdown outranks the panel's own element defaults. It is
 // shared with the Markdown view, which is why it lives outside this folder.

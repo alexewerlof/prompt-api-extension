@@ -8,6 +8,10 @@ working-directory, quarantine, page-library, rendered-file, transcript-file) plu
 
 Local rules:
 
+- **The look is the kit's.** `.files__*` here is the three-pane layout only: the bar, the breadcrumb, the tree rows
+  (`.nav-row--tree`), the `ls -l` table (`.table`) and the source pane (`.code-block`) are `src/styles/kit/` and all
+  appear in `ui.html` (`#containers`, `#data`). A rule that paints one of those belongs in the kit, and
+  `src/styles/kit.test.ts` enforces it.
 - The page reads as `user`, which is root, so it sees every entry including
   `~/.local/share/local-browser-ai/pages/.incoming`. The **Model** column is what makes it a diagnostic tool: it is the
   only place the permission model is visible, and it is why `listPath` takes `{ hidden: true }` here and never from a

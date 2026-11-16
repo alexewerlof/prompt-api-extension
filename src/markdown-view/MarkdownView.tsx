@@ -161,7 +161,7 @@ export function MarkdownView({ tabId }: { tabId: number | undefined }) {
 	}
 
 	return (
-		<main className="markdown-view">
+		<main className="page page--scroll markdown-view">
 			<header className="markdown-view__bar">
 				<div className="markdown-view__identity">
 					<span className="markdown-view__title" title={page.title}>
@@ -171,10 +171,10 @@ export function MarkdownView({ tabId }: { tabId: number | undefined }) {
 				</div>
 
 				<div className="markdown-view__actions">
-					<div className="markdown-view__switch" role="group" aria-label="View">
+					<div className="segmented" role="group" aria-label="View">
 						<button
 							type="button"
-							className="markdown-view__switch-item"
+							className="segmented__item"
 							aria-pressed={view === 'rendered'}
 							onClick={() => setView('rendered')}
 						>
@@ -182,7 +182,7 @@ export function MarkdownView({ tabId }: { tabId: number | undefined }) {
 						</button>
 						<button
 							type="button"
-							className="markdown-view__switch-item"
+							className="segmented__item"
 							aria-pressed={view === 'raw'}
 							onClick={() => setView('raw')}
 						>
@@ -219,7 +219,7 @@ export function MarkdownView({ tabId }: { tabId: number | undefined }) {
 			</div>
 
 			{page.truncated ? (
-				<p className="markdown-view__notice">
+				<p className="notice notice--inline markdown-view__notice">
 					The page was larger than the extraction limit, so this capture is cut short.
 				</p>
 			) : null}
@@ -228,7 +228,7 @@ export function MarkdownView({ tabId }: { tabId: number | undefined }) {
 				{view === 'rendered' ? (
 					<Markdown text={page.markdown} math={math} />
 				) : (
-					<pre className="markdown-view__raw">
+					<pre className="code-block">
 						<code>{page.markdown}</code>
 					</pre>
 				)}
