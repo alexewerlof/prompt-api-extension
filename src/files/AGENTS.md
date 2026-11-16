@@ -1,0 +1,38 @@
+# `src/files` — agent guide
+
+The file explorer: the stored tree as the user sees it. A full page of its own (`files.html`), opened from Settings →
+General → Data, and kept to one tab the way Settings is (`openFiles`).
+
+Vocabulary for this area lives in `ontology.yml` under `filesystem` (filesystem, mount, inode, dent, link, mode, owner,
+working-directory, quarantine, page-library, rendered-file, transcript-file) plus `ui` for the panes.
+
+Local rules:
+
+- The page reads as `user`, which is root, so it sees every entry including
+  `~/.local/share/local-browser-ai/pages/.incoming`. The **Model** column is what makes it a diagnostic tool: it is the
+  only place the permission model is visible, and it is why `listPath` takes `{ hidden: true }` here and never from a
+  tool.
+- Three panes, three scroll containers. Never make the window the scroll parent — the bar and the pane headings have to
+  stay put while a long transcript scrolls under them.
+- The tree is directories only. A file is reached from the listing, because a tree that mixes both has to be read
+  instead of scanned. Children load on first expand and reload on `revision`.
+- **A nested list has no indent of its own.** `.tree__children` must reset `padding: 0`, because the browser gives every
+  `ul` a 40px `padding-inline-start` and that is a whole column of jump per level. The row carries the indent, and the
+  step is `--tree-step` (folder glyph + the gap after it), so a child's **icon** starts exactly under its parent's
+  **label text** — measured: depth 0 text at 45px, depth 1 icon at 45px, depth 2 icon at 66px. The step lives in the
+  stylesheet rather than in `FileTree.tsx` so the icon size has one source of truth.
+- The breadcrumb names the middle pane, not the window, so it sits in the bar's middle grid track.
+- **A tree row uses the Settings rail's selection language**: `--nav-bg-selected` with `--nav-fg-selected`, and
+  `--nav-icon-selected` for the glyph, hover on the `--nav-bg-hover` pair. Take the pair, never one half — a previous
+  version used the rail's _foreground_ on a translucent `--accent-soft` fill, which is fine in light and unreadable in
+  dark (`--nav-fg-selected` is near-black there). Density is deliberately not shared: the rail's 40px row is a menu,
+  this is a tree, so the row stays 26px.
+- An entry's icon says what a click will do, so it follows the type and not the mode: a directory is
+  `Folder`/`FolderOpen`, a symlink is `Link2`, everything else is `FileText`. A folder drawn as a page makes the eye
+  re-read the mode column to find out where it is. The listing and the tree use the same pair for the same reason.
+- Deleting confirms in the row, never in a modal: the row is the object, and the app has no native dialogs anywhere. A
+  directory goes with its contents, so its button says `Delete folder`.
+- It never writes. There is no rename, no move, no create and no chmod: those are capabilities the model reaches through
+  tools and the user through Settings. This page exists to look and to remove.
+
+See `../AGENTS.md` for the filesystem itself and `../state/fs/` for the API it reads.

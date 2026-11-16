@@ -37,6 +37,55 @@ function readableTab(tab: chrome.tabs.Tab): TabInfo | null {
 	}
 }
 
+/** One row of the tab list `/proc/tabs` renders. URL, title and icon only — never content. */
+export interface OpenTab {
+	id: number
+	url: string
+	title: string
+	/** The tab the panel would capture if the add button were pressed now. */
+	active: boolean
+	/** The page's favicon address, when Chrome reported one. */
+	icon?: string
+}
+
+/**
+ * Every readable tab, in id order.
+ *
+ * The `tabs` permission carries the URL and the title and nothing else, which is exactly what
+ * a `/proc`-style listing may show: which pages are open is context a model can act on ("the
+ * user has the pricing page in another tab"), while the content still needs an attach.
+ */
+export const openTabsStore = new Store<OpenTab[]>([])
+
+export async function refreshOpenTabs(): Promise<OpenTab[]> {
+	const chromeApi = getChrome()
+	if (!chromeApi?.tabs?.query) {
+		openTabsStore.set([])
+		return []
+	}
+	try {
+		const tabs = await chromeApi.tabs.query({})
+		const open = tabs
+			.filter(
+				(tab): tab is chrome.tabs.Tab & { id: number; url: string } =>
+					tab.id !== undefined && isHttpUrl(tab.url),
+			)
+			.map((tab) => ({
+				id: tab.id,
+				url: tab.url,
+				title: tab.title || tab.url,
+				active: Boolean(tab.active),
+				icon: tab.favIconUrl || undefined,
+			}))
+			.sort((a, b) => a.id - b.id)
+		openTabsStore.set(open)
+		return open
+	} catch {
+		openTabsStore.set([])
+		return []
+	}
+}
+
 /**
  * Read the tab on screen now, and keep `activeTabStore` on it.
  *
@@ -75,15 +124,23 @@ export function initActiveTabTracking(): () => void {
 	const onUpdated = (_tabId: number, info: { url?: string; status?: string }) => {
 		if (info.url || info.status === 'complete') void refreshActiveTab()
 	}
+	// The list `/proc/tabs` renders has to follow tabs opening and closing, or a model that
+	// reads it would work from the set that existed when the panel booted.
+	const onTabListChanged = () => void refreshOpenTabs()
 
 	void refreshActiveTab()
+	void refreshOpenTabs()
 	chromeApi.tabs.onActivated?.addListener(onActivated)
 	chromeApi.tabs.onUpdated?.addListener(onUpdated)
+	chromeApi.tabs.onCreated?.addListener(onTabListChanged)
+	chromeApi.tabs.onRemoved?.addListener(onTabListChanged)
 	chromeApi.windows?.onFocusChanged?.addListener(onActivated)
 
 	return () => {
 		chromeApi.tabs.onActivated?.removeListener(onActivated)
 		chromeApi.tabs.onUpdated?.removeListener(onUpdated)
+		chromeApi.tabs.onCreated?.removeListener(onTabListChanged)
+		chromeApi.tabs.onRemoved?.removeListener(onTabListChanged)
 		chromeApi.windows?.onFocusChanged?.removeListener(onActivated)
 	}
 }

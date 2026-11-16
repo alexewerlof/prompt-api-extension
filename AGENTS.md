@@ -7,19 +7,21 @@ conversations, the context budget, compaction, prompt templates and built-in too
 
 ## Architecture
 
-| Layer       | Location           | Responsibility                                                                                                 |
-| ----------- | ------------------ | -------------------------------------------------------------------------------------------------------------- |
-| UI          | `src/app/`         | React side panel: transcript, composer, model/thinking pickers, context meter, history.                        |
-| Settings UI | `src/settings/`    | Full-page providers, prompt templates, tools, memory, context, appearance and general.                         |
-| Domain      | `src/core/`        | Types, settings schema, token budget, page blocks, context assembly, BM25, memory, compaction, omnibox prompt. |
-| Providers   | `src/providers/`   | The AI SDK adapter, model catalog (context windows, reasoning), discovery, error mapping.                      |
-| MCP         | `src/state/mcp.ts` | Streamable HTTP client, tool discovery cache, approval-wrapped MCP tools.                                      |
-| Browser     | `src/browser/`     | Service worker, typed RPC, injectable extraction, HTML→markdown, built-in tools, omnibox entry.                |
-| State       | `src/state/`       | Settings, conversation, run state, prompt queue, memory, pages, IndexedDB persistence.                         |
-| Platform    | `src/platform/`    | `chrome.*` availability, storage abstraction, host permissions.                                                |
+| Layer       | Location           | Responsibility                                                                                                                        |
+| ----------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| UI          | `src/app/`         | React side panel: transcript, composer, model/thinking pickers, context meter, history.                                               |
+| Settings UI | `src/settings/`    | Full-page providers, prompt templates, tools, memory, context, appearance and general.                                                |
+| Domain      | `src/core/`        | Types, settings schema, token budget, page blocks, context assembly, BM25, memory, compaction, omnibox prompt, filesystem vocabulary. |
+| Filesystem  | `src/core/fs/`     | Inodes, dents, paths, modes, POSIX errors, `ls -l` listing, frontmatter, the mount table. Pure.                                       |
+| Providers   | `src/providers/`   | The AI SDK adapter, model catalog (context windows, reasoning), discovery, error mapping.                                             |
+| MCP         | `src/state/mcp.ts` | Streamable HTTP client, tool discovery cache, approval-wrapped MCP tools.                                                             |
+| Browser     | `src/browser/`     | Service worker, typed RPC, injectable extraction, HTML→markdown, built-in tools, omnibox entry.                                       |
+| State       | `src/state/`       | Settings, conversation, run state, prompt queue, memory, pages, IndexedDB persistence, the stored filesystem.                         |
+| Platform    | `src/platform/`    | `chrome.*` availability, storage abstraction, host permissions.                                                                       |
 
-Entry points: `side-panel.html` + `src/app/main.tsx`, `settings.html` + `src/settings/main.tsx`, and the service worker
-`src/browser/background.ts` (built separately to keep React and the AI SDK out of it).
+Entry points: `side-panel.html` + `src/app/main.tsx`, `settings.html` + `src/settings/main.tsx`, `files.html` +
+`src/files/main.tsx` (the file explorer), and the service worker `src/browser/background.ts` (built separately to keep
+React and the AI SDK out of it).
 
 ## Ontology
 
@@ -40,7 +42,7 @@ The five terms that get confused most:
   the entry "Extension options" from that key.
 
 Area files narrow this down: `src/app/AGENTS.md`, `src/core/AGENTS.md`, `src/browser/AGENTS.md`,
-`src/browser/extract/inject/AGENTS.md`, `src/settings/AGENTS.md`, `src/markdown-view/AGENTS.md`.
+`src/browser/extract/inject/AGENTS.md`, `src/settings/AGENTS.md`, `src/files/AGENTS.md`, `src/markdown-view/AGENTS.md`.
 
 ## Pages
 
@@ -241,6 +243,136 @@ nothing open a hover does nothing, and a finger or a pen never hands anything ov
 `Popover flush` puts the panel on the item's own edge with no gap, squares the corners where they meet and drops the
 line between them, and the open item is painted above the panel on the panel's own surface, so the two read as one
 surface whose sharp bottom corner points at the menu it belongs to.
+
+## Filesystem
+
+**A POSIX-shaped tree the model works in, so a capability is a place rather than a tool.** The point is not nostalgia
+for Unix: an SLM has seen `ls -l`, `No such file or directory` and `drwxr-x---` millions of times, and one directory
+listing answers "what can I read here and may I write it" in a shape it does not have to be taught. Adding a capability
+then means adding a mount point or a file, not a schema.
+
+Two layers, in that order of dependency:
+
+- `src/core/fs/` is pure: `path.ts` (resolve, `~`, `..` clamped at the root, depth cap), `mode.ts` (triads,
+  `modeString`, the `MODE_*` constants), `errors.ts` (`FsError` with `ENOENT`/`EACCES`/`EISDIR`/`ENOTDIR`/`EEXIST`/
+  `ENOTEMPTY`/`ELOOP`/`EINVAL`/`ENOSPC` and the C library's own wording), `listing.ts` (`ls -l` with GNU's padded
+  columns and an ISO timestamp), `frontmatter.ts` (a `key: value` subset, not YAML — the repo has no YAML parser),
+  `mounts.ts` (the table below).
+- `src/state/fs/` stores it. `store.ts` holds the dent tree in memory and is the only writer; `fs.ts` is the API
+  (`stat`, `list`, `read`, `write`, `makeDirectory`, `createSymlink`, `createHardLink`, `removePath`); `providers.ts`
+  renders the mounts that are projections; `redact.ts` is the only place a settings string is built.
+
+**Three stores, DB v4.** `inodes` (keyPath `id`) holds content, owner and mode; `dents` (keyPath `[parent, name]`) holds
+names; `revisions` (keyPath `[inode, revision]`) is append-only undo history, 20 per inode. A path is a walk over dents,
+so a second name for a file is a second dent (a hard link), a file with no dents is unreachable and is collected, and
+`nlink` is `dentCount`. The dent tree is small enough to load once at boot and keep in memory; only content reads touch
+IndexedDB, which is what keeps this from being a resource hog. Writes go through one chain and are persisted before they
+are published.
+
+**A mount is a row.** `findMount` picks the most specific prefix; the row decides the mount point's mode, whether its
+contents are stored (`real`) or rendered (`provider`), and what a denied write does (`denied: 'fail' | 'ask'`). The
+roots carry one meaning each — how long will this still be here:
+
+```text
+/etc/local-browser-ai                         rendered from settings, secrets redacted, no write bits
+/home/user                                    ~  Documents, plus the XDG dot-directories
+/home/user/.config/local-browser-ai           the user's configuration
+/home/user/.local/share/local-browser-ai      memory/, skills/, pages/ — this extension's data
+/proc                                         tabs/<id>.json, mounts, version, cpuinfo — rendered
+/usr/share                                    what ships with the extension: the manual
+/tmp                                          scratch, emptied on every start
+/var/chats/<id>                               one chat: transcript.md, summary.md, pages/, memory/
+```
+
+**The user's data follows XDG.** Configuration lives under `~/.config/local-browser-ai`, app data under
+`~/.local/share/local-browser-ai`, because that is where Linux puts them and the point of the tree is that an SLM does
+not have to be taught it. Both are dot-directories, so `ls ~` does not show them — which is what POSIX does and why
+`/proc/mounts` exists: it is the file that states every full path, including the ones a listing hides. Do not "fix" the
+hiding by un-hiding dot entries; fix discovery by keeping `/proc/mounts` complete.
+
+**`/tmp` is emptied on every start**, because a browser session start is this app's boot and scratch that outlived a
+restart would be worse than scratch that vanished: the model and the user would both assume it was kept on purpose.
+Nothing a user expects to persist may live there — a chat's own files, memory and the page library all survive.
+
+**`/proc` holds only what the browser already tells a page.** `tabs/<id>.json` (the `tabs` permission), `mounts` (the
+table above), `version` (the manifest and the user agent) and `cpuinfo` (`navigator.hardwareConcurrency` and the
+platform). Nothing here may cost a permission: history, bookmarks and downloads would, and RAM or clock speed are not
+exposed to an extension at all, so `cpuinfo` names the fields it cannot report rather than inventing numbers.
+
+`/home`, `/var`, `/usr` and `/etc` are above the mounts and are not rows of their own: `findMount` falls back to
+`ROOT_MOUNT` (`dr-xr-x---`), so a directory between the root and a mount resolves and is read-only by construction.
+`isMountAncestor` is the other half — `removePath` refuses a directory that holds a mount, because deleting `/home`
+would take the user's data with it and the next boot would rebuild it empty.
+
+**The tab list is the one thing that comes free.** `activeTab` grants one page and only for a gesture, but the `tabs`
+permission already carries every open tab's URL, title and favicon, so `/proc/tabs/<id>.json` is a listing the model can
+read with no capture and no grant — enough to answer "you have the pricing page open in another tab". Content is still
+an attach; do not let the two blur when adding fields here.
+
+**A record is one file, not a folder.** A tab is `{ id, url, title, active, icon }` — one thing, so it is one JSON file:
+three files would cost three reads, three names and a path to remember for what the model wants whole. The same rule
+retired `/proc/tab`, which listed the one attached tab as `url` and `title` files: it duplicated what `/proc/tabs`
+already reports (`active: true`), so it was empty in practice and is now gone (`RETIRED_TREE` deletes it from an
+existing profile, only while it is empty).
+
+**Nothing under `/proc` is stored.** `runtimeEntries` renders every file on each read, so the listing has `virtual:`
+inodes and no row in `inodes` — the files disappear by themselves when a tab closes, because nothing has to be deleted
+to make that true. The facts behind them (`openTabsStore`, `readRuntimeFacts`) are pushed into `filesystemContext` at
+boot rather than read per listing; a storage estimate on every `ls` would be a cost with no benefit.
+
+**A capture is a record and a file, and they answer different questions.** The `pages` record keeps the frozen block the
+prompt carries and is never re-rendered; its markdown is _also_ written to
+`~/.local/share/local-browser-ai/pages/<host>-<slug>-<stamp>.md`, with `/var/chats/<id>/pages/<handle>` left as a
+symlink into it (`storePageFile` in `src/state/fs/pages.ts`, called from `appendPage`). The file is what makes a large
+page usable — `read_file` with an offset, `find_in_files`, two versions side by side — while the handle keeps the short
+name a block can print. A capture is never overwritten: the name carries the second, and a same-second collision gets
+`-2`. `removePage` unlinks the handle and leaves the document, because another chat may hold it too.
+
+**Their own modes, where POSIX puts them.** A mount's mode is the mode of the mount **point**; everything below carries
+its own mode on its inode. A chat directory is `drwxrwx---` because it was created that way, not because its mount says
+so — which is why there is no wildcard mount, and why `/var/chats` can render `index.md` and hold real chat directories
+at once.
+
+**A chat directory is named by its segment, not by its id.** The stored id keeps the `chat_` prefix `createId` adds, so
+a log or a console names a chat recognisably; the path segment drops it, because `/var/chats/` already says what the
+prefix would (`chatSegment`). Old and new chats therefore share one shape of path, and `initFilesystem` renames a
+directory written under the raw id — a rename is one dent pointing at the same inode, so the contents never move.
+
+**Modes describe the model, not the user.** `user` (the panel and Settings) is root and skips every check, because a
+mode must never be able to lock the user out of their own data. `lm` is the model, in group `agents`; a sub-agent will
+be another identity in that group. So the triad that applies is the group's for a file the user owns and the owner's for
+a file the model created, and the owner column of `ls -l` is provenance for free: anything owned by `lm` is a file the
+model wrote. Bits decide whether a write happens; `denied` only decides whether the refusal is silent or a question — so
+a mode can never be widened by answering a prompt, only by `chmod` (which is a user action, not a tool).
+
+**A provider renders, it does not store.** `/etc/providers.md` is built from the settings document on every read, and a
+chat's `transcript.md` from the conversation record, which is why `transcript.md` costs nothing to keep current while a
+run streams a token at a time — and why the model can re-read what compaction dropped. A provider may add files to a
+directory that also holds real ones (`/var/chats` renders `index.md` and holds the chat directories), so "has a
+provider" is not "is read-only": `assertWritable` checks the path, not the mount. Dot entries are hidden, which is what
+keeps `~/.local/share/local-browser-ai/pages/.incoming` out of a listing; that directory is `drwx------ user:user`, so
+the model has no bits at all and cannot read a capture before it is scrubbed.
+
+**Nothing here is wired into a tool yet.** `initFilesystem` runs from `bootstrap()` and creates the standard tree;
+`bind.ts` keeps the working directory, the transcript and the tab list current. The page tools still read
+`PageSnapshot`, and memory still lives in `memory.v1`. Moving them onto the tree, and the five file tools (`list_dir`,
+`read_file`, `write_file`, `edit_file`, `find_in_files`) that replace them, are the next steps.
+
+**Prompt templates are a UI concept and stay out of the tree.** A template is inserted into the composer, and the model
+receives its text as the prompt it was sent. A copy under `/usr/share` invited it to "read the templates" and quote one
+back instead of answering, so there is none; the only place a template exists is `settings.promptTemplates`. That is
+also what makes Reset possible: `templateDrifted` compares the stored copy with the one **this build** ships, so
+Settings shows a `changed` badge and a Reset only when the texts really differ — a version that changed nothing shows
+nothing — and a Reset restores the packaged copy rather than whatever the store happens to hold.
+
+**The file explorer is how the tree is verified.** `files.html` + `src/files/` is a page of its own (one tab, like
+Settings: `openFiles`) reached from Settings → General → Data. Three panes — the tree, that directory as `ls -l`, and
+the file — and a fourth column `ls` cannot know: what the model may do with each entry. It reads as `user`, which is
+root, so it shows `~/.local/share/local-browser-ai/pages/.incoming` and every file the model wrote; it passes
+`{ hidden: true }` to `listPath`, which is the one caller allowed to see dot entries. It never writes: no rename, no
+move, no create and no `chmod`, because those are capabilities the model reaches through tools and the user through
+Settings. Deleting asks in the row rather than in a modal — the row is the object — and a directory goes with its
+contents.
 
 ## Markdown view
 

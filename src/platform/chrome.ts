@@ -71,10 +71,38 @@ export async function openSettings(section?: SettingsSectionId): Promise<void> {
 	await chromeApi.tabs.create({ url })
 }
 
-/** Chrome's per-extension page, which owns the controls no extension can reproduce. */
-const PLATFORM_SETTINGS_BASE = 'chrome://extensions/?id='
+/**
+ * Open the file explorer, reusing the tab that is already open.
+ *
+ * Same rule as Settings: the page URL is the identity, so a second click focuses the tab rather
+ * than opening a copy of a page that shows the same tree.
+ */
+export async function openFiles(): Promise<void> {
+	const chromeApi = getChrome()
+	const url = extensionUrl('files.html')
+	if (!chromeApi?.tabs) {
+		window.open(url, '_blank', 'noopener,noreferrer')
+		return
+	}
+	try {
+		const existing = (await chromeApi.tabs.query({})).find((tab) => tab.url?.startsWith(url))
+		if (existing?.id !== undefined) {
+			if (existing.windowId !== undefined) {
+				await chromeApi.windows?.update(existing.windowId, { focused: true })
+			}
+			await chromeApi.tabs.update(existing.id, { active: true })
+			return
+		}
+	} catch (error) {
+		// Reusing the tab is best effort: a stale tab id must not lose the request.
+		console.warn('[lbai] could not focus the Files tab, opening a new one', error)
+	}
+	await chromeApi.tabs.create({ url })
+}
 
-/** Chrome's per-extension site settings: permissions, notifications and pop-ups for this origin. */
+/** Chrome's per-extension page, which owns the controls no extension can reproduce. */
+const PLATFORM_SETTINGS_BASE =
+	'chrome://extensions/?id=' /** Chrome's per-extension site settings: permissions, notifications and pop-ups for this origin. */
 const SITE_DETAILS_BASE = 'chrome://settings/content/siteDetails?site=chrome-extension://'
 
 /**

@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
+import { Plus, RotateCcw, Trash2 } from 'lucide-react'
 import type { AppSettings, PromptTemplate } from '../core/types'
-import { builtInPromptTemplates } from '../core/settings'
+import { shippedTemplate, templateDrifted } from '../core/settings'
 import { createId } from '../core/util'
 import { updateSettings } from '../state/settings'
 import { TextAreaField, TextField } from './fields'
@@ -34,13 +34,23 @@ export function PromptTemplatesSection({ settings }: { settings: AppSettings }) 
 			<SettingsCard title="Prompt templates">
 				<div className="rows">
 					{settings.promptTemplates.map((template) => {
-						const original = builtInPromptTemplates.find((entry) => entry.id === template.id)
+						// `true` only when the stored copy really differs from the one this build ships,
+						// which is what makes the notice worth reading: a build that changed nothing shows none.
+						const drifted = templateDrifted(template)
 						return (
 							<div key={template.id} className="row-item">
 								<div className="row-item__text">
 									<div className="row-item__title">
 										{template.name}
 										{template.builtIn && <span className="badge">built-in</span>}
+										{drifted && (
+											<span
+												className="badge badge--accent"
+												title="This text differs from the copy in the extension"
+											>
+												changed
+											</span>
+										)}
 									</div>
 									<TextAreaField
 										label="Prompt"
@@ -50,12 +60,17 @@ export function PromptTemplatesSection({ settings }: { settings: AppSettings }) 
 									/>
 								</div>
 								<div className="stack" style={{ gap: 'var(--space-2)' }}>
-									{original && template.prompt !== original.prompt && (
+									{drifted && (
 										<button
 											type="button"
 											className="button button--ghost button--sm"
-											onClick={() => updateTemplate({ ...template, prompt: original.prompt })}
+											title="Replace this with the copy that ships with this version"
+											onClick={() => {
+												const shipped = shippedTemplate(template.id)
+												if (shipped) updateTemplate(shipped)
+											}}
 										>
+											<RotateCcw size={13} />
 											Reset
 										</button>
 									)}

@@ -3,7 +3,7 @@ import type { AppSettings } from '../core/types'
 import { formatBytes } from '../core/util'
 import { clearConversations, storageEstimate } from '../state/database'
 import { updateSettings } from '../state/settings'
-import { getManifest } from '../platform/chrome'
+import { getManifest, openFiles } from '../platform/chrome'
 import { RangeField } from './fields'
 import { SettingsCard } from './SettingsCard'
 
@@ -52,6 +52,9 @@ export function GeneralSection({ settings }: { settings: AppSettings }) {
 					</div>
 				)}
 				<div className="row" style={{ gap: 'var(--space-3)' }}>
+					<button type="button" className="button" onClick={() => void openFiles()}>
+						Explore files
+					</button>
 					<button type="button" className="button button--danger" onClick={() => void deleteAllChats()}>
 						Delete all chats
 					</button>

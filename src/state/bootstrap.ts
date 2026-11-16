@@ -23,6 +23,7 @@ import {
 import { findAttachedPage, nextPageHandle, pagesStore } from './pages'
 import { initSettings, settingsStore } from './settings'
 import { initMemory, memoryStore } from './memory'
+import { initFilesystemState } from './fs/bind'
 import { Store } from '../core/store'
 import { enabledBuiltInTools, normalizeSettings } from '../core/settings'
 import { freezePage } from '../core/context/page-block'
@@ -516,6 +517,9 @@ async function startOmniboxChat(prompt: OmniboxPrompt): Promise<void> {
 export async function bootstrap(): Promise<void> {
 	await initSettings()
 	await initMemory()
+	// The filesystem exists before any chat does: a chat directory is created when the chat is
+	// opened, and the mounts themselves are the same on every boot.
+	await initFilesystemState()
 	// The add button needs to know which page it would capture before it can ask for
 	// access to that page's site, so tracking starts with the rest of the panel.
 	initActiveTabTracking()

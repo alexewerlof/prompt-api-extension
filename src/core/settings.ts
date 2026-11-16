@@ -474,6 +474,33 @@ export function normalizeSettings(input: unknown): AppSettings {
 }
 
 /**
+ * Whether a stored template no longer matches the copy this build ships.
+ *
+ * The extension's templates change between versions, so a user who never edited one still ends
+ * up holding the older text: it was copied into settings when it was first inserted. Comparing
+ * here is what lets Settings offer a Reset that means "take the one in this package", and what
+ * keeps the drift notice honest — it appears only when the texts really differ, not merely
+ * because the entry is built in.
+ *
+ * A user template has no shipped counterpart and is never drifted.
+ */
+export function templateDrifted(template: PromptTemplate): boolean {
+	const shipped = builtInPromptTemplates.find((entry) => entry.id === template.id)
+	if (!shipped) return false
+	return (
+		template.prompt !== shipped.prompt ||
+		template.name !== shipped.name ||
+		(template.description ?? '') !== (shipped.description ?? '')
+	)
+}
+
+/** The shipped copy of a template, for a Reset that follows the package rather than the store. */
+export function shippedTemplate(id: string): PromptTemplate | undefined {
+	const shipped = builtInPromptTemplates.find((entry) => entry.id === id)
+	return shipped ? { ...shipped } : undefined
+}
+
+/**
  * Built-in tool ids that may actually be offered this turn. Turning memory off has to
  * remove its tools, otherwise a disabled memory still costs two tool schemas per request.
  */

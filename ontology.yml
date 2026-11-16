@@ -85,6 +85,25 @@ page:
     markdown-view: one captured page shown as a document in a tab of its own, opened from the page context menu; it converts with the same extraction the chat runs, so it shows what the model would be given, and it is read-only — never added to a chat, never written to one, and a second conversion is a second tab; code markdown-view.html, src/markdown-view, MarkdownView, markdownViewPath, parseMarkdownTabId, openMarkdownView, MENU_MARKDOWN; ui Convert to Markdown, Rendered, Raw, Copy Markdown, Copied, Print, Converting the page…, This page could not be converted., This view was opened without a page to convert., Convert again; not preview, reader mode, export, save as markdown
     capture: one page frozen as a fixture so the extraction can be replayed without a browser tab, an extension or a network; it holds the rendered DOM, the page's own text and the browser's own visibility verdicts, because a replay has no stylesheets and would otherwise see every hidden block; `expect` in its file is what makes it a test; code dev/pages, capture.mjs, report.mjs, replay.mjs, page.html, page.json, CaptureVersion; ui (development only, never shipped); not snapshot, dump, recording, screenshot
 
+# The tree the model reads and writes, and the rules that decide what it may touch.
+filesystem:
+    filesystem: the POSIX-shaped tree the model works in, stored in IndexedDB; code src/core/fs, src/state/fs, filesystemContext, initFilesystem; not disk, storage, workspace, sandbox
+    mount: one row of the mount table, the prefix that decides a path's mode and what renders it; code MOUNTS, findMount, Mount, provider; not volume, drive, root
+    inode: one stored object with its content, owner and mode; code Inode, inodes store, ROOT_INODE; not file, record, node
+    dent: one name for one inode, which is what makes a second name a link and no names a collectable row; code Dent, dents store, dentKey; not entry, directory item, record
+    link: a dent that points at an existing inode; a hard link shares the content, a symlink holds a path and is followed on read; code createHardLink, createSymlink, DentType.symlink; not shortcut, alias, reference
+    mode: the permission bits, with the owner, group and other triads a model already knows; code modeString, canRead, canWrite, canExecute, MODE_DIR_SHARED; not permission, access level, rights
+    owner: the account a file belongs to, `user` for the panel and Settings and `lm` for the model; code FsIdentity, Permitted.owner, owner column; not author, creator, user
+    working-directory: the chat directory a relative path resolves against; code defaultCwd, chatDirectory, resolvePath; not cwd, current directory, home
+    quarantine: the directory a raw capture waits in until it is scrubbed, with no bits at all for the model; code .incoming, MODE_DIR_PRIVATE, capture; not inbox, staging, temp
+    page-library: the shared directory every chat's page handles point into; code ~/.local/share/local-browser-ai/pages, PAGE_LIBRARY, page capture path; not downloads, cache, archive
+    tab-file: one open tab as a single JSON file, because its four fields are one record; code /proc/tabs/<id>.json, runtimeEntries, renderTab, TabEntry; ui Tabs; not tab directory, tab folder
+    tab-list: every open tab, rendered on read, readable with no capture and no grant; code /proc/tabs, openTabsStore, refreshOpenTabs, OpenTab; ui Tabs; not tab panel, tab bar, open pages
+    xdg-root: the directory a Linux convention puts configuration or app data in, so the tree needs no teaching; code XDG_CONFIG, XDG_DATA, MEMORY_DIR, SKILLS_DIR; not app folder, data dir, dot dir
+    runtime-file: a `/proc` entry rendered from what the browser already reports, never stored; code /proc/mounts, /proc/version, /proc/cpuinfo, runtimeEntries, readRuntimeFacts; not system file, status file
+    rendered-file: a path a mount produces on read instead of storing, such as /etc/providers.md or a chat's transcript; code MountProvider, providerEntries, ProviderEntry; not virtual file, generated file, view
+    transcript-file: the chat so far, rendered from the conversation record so the model can re-read what compaction dropped; code transcript.md, renderTranscript, summary.md; not history, log, export
+
 # Durable notes that can enter the context.
 memory:
     memory: flat global notes that survive across chats; code settings.memory, memory.ts, memoryStore, memory.v1; ui Memory, Memories, Enable memory; not notes, knowledge base, profile
@@ -153,6 +172,12 @@ ui:
         transcript: the scrolling message list; code Transcript, transcript, transcript__spacer; not chat log, message list, feed, thread
         empty-state: the first-run screen before any message; code EmptyState, empty__title; ui What are you reading?, Download model; not welcome screen, onboarding, splash
         chats-drawer: the overlay listing saved chats; code HistoryPanel, drawer, drawer__panel, history; ui Chats, Chat history, Delete chat, No saved chats yet.; not history panel, sidebar, menu
+    files:
+        file-explorer: the page that shows the stored tree in three panes and lets the user delete what should not be there; it reads as the user, so it sees what the model cannot; code files.html, src/files, FilesApp, openFiles; ui Files, Tree, Contents, Refresh, This directory is empty., Pick a file to read it.; not file manager, browser, finder
+        file-tree: the pane that maps the directories from the root, one expandable level each; code FileTree, tree__row, tree__toggle; not sidebar, navigator, outline
+        file-listing: the pane that lists one directory as `ls -l`; code FileListing, listing, listing__mode, listing__name; not table, grid, list
+        model-access-column: the listing column that says what the model may do with an entry, which is the only place the permission model is visible; code modelAccess, canRead, canWrite, LM_ACCESS; ui read, read/write, none, follows; not permissions column, acl
+        path-breadcrumb: the bar above the panes that names the directory being listed, one click per ancestor; code Breadcrumb, files__crumb, files__breadcrumb; not address bar, path bar, location
     composer:
         composer: the whole input area at the bottom, spending the panel's full width with no gutter, border or radius; code Composer, composer, composer--sized, composer--resizing; ui Message; not prompt box, input bar, message box
         composer-box: the prompt band, flush under the menu bar and a shade darker than the panel, holding only the textarea and its 1px accent focus ring; code composer__box, composer__box::after, focusPrompt, composer__input:focus, bg-sunken; not input box, border

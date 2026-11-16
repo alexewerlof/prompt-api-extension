@@ -24,6 +24,7 @@ export default defineConfig({
 				'side-panel': fileURLToPath(new URL('side-panel.html', import.meta.url)),
 				settings: fileURLToPath(new URL('settings.html', import.meta.url)),
 				'markdown-view': fileURLToPath(new URL('markdown-view.html', import.meta.url)),
+				files: fileURLToPath(new URL('files.html', import.meta.url)),
 			},
 			output: {
 				entryFileNames: 'assets/[name]-[hash].js',

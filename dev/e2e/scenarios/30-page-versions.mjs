@@ -59,7 +59,9 @@ export async function run(ctx) {
 		await page.evaluate((extraction) => window.__LB_AI_TEST__.addPage(undefined, extraction), updatedExtraction)
 		await waitForPageCount(page, 2)
 		// The capture has finished, so the count sits still even though p2 waits for a turn.
-		assert.equal(await page.locator('.pages-menu__trigger .menu-item__count--busy').count(), 0)
+		// A capture now also writes its markdown into the filesystem, so "finished" means that
+		// write has landed too — the busy badge is what says so, and it must clear.
+		await page.waitForFunction(() => !document.querySelector('.pages-menu__trigger .menu-item__count--busy'))
 
 		// The capture opened the list; both versions are in it, and only the new one waits.
 		assert.equal(await page.locator('.pages-menu__item--pending').count(), 1)

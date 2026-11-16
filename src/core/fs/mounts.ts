@@ -1,0 +1,291 @@
+import { canWrite, LM_ACCESS, MODE_DIR, MODE_DIR_PRIVATE, MODE_DIR_SCRATCH, MODE_DIR_SHARED } from './mode'
+import { isWithinMount, pathSegments } from './path'
+import { FS_GROUP, type FsIdentity } from './types'
+
+/**
+ * The mount table.
+ *
+ * Mounts are data, not code: every capability the filesystem has is one row here plus, for a
+ * mount that renders files, one provider. That is what keeps "add a new capability" from
+ * meaning "add a new tool" — a new mount point is a new place the model can look, and the same
+ * five file tools already reach it.
+ *
+ * The roots encode what a model actually needs to know, which is *how long will this still be
+ * here*:
+ *
+ *   /etc        configuration, read-only, secrets redacted
+ *   /home/user  the user's durable data (~)
+ *   /proc       live and revocable: the attached tab
+ *   /usr/share  what ships with the extension
+ *   /tmp        scratch for this chat
+ *   /var/chats  the stored chats, one directory per chat
+ *
+ * A mount's mode is the mode of the **mount point**. Everything below it carries its own mode
+ * on its inode, which is where POSIX puts it — a chat directory is `drwxrwx---` because that
+ * is the mode it was created with, not because its mount says so.
+ */
+
+export type MountKind = 'real' | 'virtual'
+
+/** The providers a mount can name. Each is implemented in the state layer. */
+export type MountProviderId = 'settings' | 'system' | 'runtime' | 'chats'
+
+export interface Mount {
+	path: string
+	kind: MountKind
+	/**
+	 * Renders read-only entries for this mount. A `real` mount may have one too: `/var/chats`
+	 * holds real chat directories and one virtual `index.md`, a file the app would otherwise
+	 * have to rewrite every time a chat is saved.
+	 */
+	provider?: MountProviderId
+	owner: FsIdentity
+	group: string
+	mode: number
+	/**
+	 * What a denied write does: fail with `Permission denied`, or ask the user for a permanent
+	 * grant. The mode decides *whether* the model may write; this only decides the wording of
+	 * the refusal, which is why it cannot silently widen access.
+	 */
+	denied: 'fail' | 'ask'
+	/** One line `list_dir` shows for this mount point. */
+	note: string
+	/**
+	 * What `/proc/mounts` reports in its third column, when the derived one would be wrong.
+	 *
+	 * Derived by default: a mount whose contents are rendered is `render`, one that stores them is
+	 * `idb`. `/proc` names itself instead, the way the kernel's own entries do, and `/var/chats`
+	 * stays `idb` because it renders `index.md` *beside* real chat directories.
+	 */
+	fstype?: string
+}
+
+export const HOME = '/home/user'
+
+/**
+ * The XDG roots, which is where Linux puts exactly these things.
+ *
+ * `XDG_CONFIG_HOME` holds configuration a user changed; `XDG_DATA_HOME` holds the data that
+ * belongs to the application. Both are dot-directories, so `ls ~` does not show them — that is
+ * what POSIX does with a dot entry, and the model learns the paths from `/proc/mounts` and the
+ * manual rather than from a listing that would lie about the convention.
+ */
+export const XDG_CONFIG = `${HOME}/.config/local-browser-ai`
+export const XDG_DATA = `${HOME}/.local/share/local-browser-ai`
+export const MEMORY_DIR = `${XDG_DATA}/memory`
+export const SKILLS_DIR = `${XDG_DATA}/skills`
+export const PAGE_LIBRARY = `${XDG_DATA}/pages`
+export const CHAT_ROOT = '/var/chats'
+export const SCRATCH = '/tmp'
+
+export const MOUNTS: readonly Mount[] = [
+	{
+		path: '/etc/local-browser-ai',
+		kind: 'virtual',
+		provider: 'settings',
+		owner: 'user',
+		group: FS_GROUP,
+		mode: 0o550,
+		denied: 'fail',
+		note: 'The settings in force, read-only, with keys and tokens redacted.',
+	},
+	{
+		path: HOME,
+		kind: 'real',
+		owner: 'user',
+		group: FS_GROUP,
+		mode: MODE_DIR,
+		denied: 'ask',
+		note: 'Your home. Dot entries hold configuration and app data.',
+	},
+	{
+		path: `${HOME}/Documents`,
+		kind: 'real',
+		owner: 'user',
+		group: FS_GROUP,
+		mode: MODE_DIR,
+		denied: 'ask',
+		note: 'Files that belong to no single chat.',
+	},
+	{
+		path: XDG_CONFIG,
+		kind: 'real',
+		owner: 'user',
+		group: FS_GROUP,
+		mode: MODE_DIR,
+		denied: 'ask',
+		note: 'Your configuration for this extension.',
+	},
+	{
+		path: XDG_DATA,
+		kind: 'real',
+		owner: 'user',
+		group: FS_GROUP,
+		mode: MODE_DIR,
+		denied: 'ask',
+		note: 'This extension’s data: memory, skills and the page library.',
+	},
+	{
+		path: MEMORY_DIR,
+		kind: 'real',
+		owner: 'user',
+		group: FS_GROUP,
+		mode: MODE_DIR_SHARED,
+		denied: 'fail',
+		note: 'Memory shared by every chat. One file per memory.',
+	},
+	{
+		path: SKILLS_DIR,
+		kind: 'real',
+		owner: 'user',
+		group: FS_GROUP,
+		mode: MODE_DIR,
+		denied: 'ask',
+		note: 'Your skills. One directory per skill, with SKILL.md inside.',
+	},
+	{
+		path: PAGE_LIBRARY,
+		kind: 'real',
+		owner: 'user',
+		group: FS_GROUP,
+		mode: MODE_DIR,
+		denied: 'ask',
+		note: 'Captured pages shared by every chat.',
+	},
+	{
+		path: `${PAGE_LIBRARY}/.incoming`,
+		kind: 'real',
+		owner: 'user',
+		group: 'user',
+		mode: MODE_DIR_PRIVATE,
+		denied: 'fail',
+		note: 'Raw captures waiting to be scrubbed. Not readable by the model.',
+	},
+	{
+		path: '/proc',
+		kind: 'real',
+		provider: 'runtime',
+		owner: 'user',
+		group: FS_GROUP,
+		mode: 0o550,
+		denied: 'fail',
+		note: 'Live browser state: tabs, mounts, version, cpuinfo. Gone when the browser closes.',
+		fstype: 'proc',
+	},
+	{
+		path: '/usr/share',
+		kind: 'virtual',
+		provider: 'system',
+		owner: 'user',
+		group: FS_GROUP,
+		mode: 0o550,
+		denied: 'fail',
+		note: 'What ships with the extension: the manual.',
+	},
+	{
+		path: SCRATCH,
+		kind: 'real',
+		owner: 'user',
+		group: FS_GROUP,
+		mode: MODE_DIR_SCRATCH,
+		denied: 'fail',
+		note: 'Scratch, emptied on every browser start. Same directory as ./tmp.',
+	},
+	{
+		path: CHAT_ROOT,
+		kind: 'real',
+		provider: 'chats',
+		owner: 'user',
+		group: FS_GROUP,
+		mode: MODE_DIR,
+		denied: 'fail',
+		note: 'Stored chats. The open one is your working directory.',
+	},
+]
+
+/** The most specific mount covering a path, or the root mount when no row names it. */
+export function findMount(path: string): Mount | undefined {
+	let best: Mount | undefined
+	for (const mount of MOUNTS) {
+		if (!isWithinMount(path, mount.path)) continue
+		if (!best || pathSegments(mount.path).length > pathSegments(best.path).length) best = mount
+	}
+	return best ?? ROOT_MOUNT
+}
+
+/**
+ * The mount that covers everything no other row names.
+ *
+ * The tree has directories above the mounts — `/home`, `/var`, `/usr`, `/etc` — and a path has to
+ * resolve through them. Their contents are reachable only through the mounts below, so this row
+ * is read-only and renders nothing: it exists so `/home` is a real answer rather than a hole.
+ */
+export const ROOT_MOUNT: Mount = {
+	path: '/',
+	kind: 'real',
+	owner: 'user',
+	group: FS_GROUP,
+	mode: 0o550,
+	denied: 'fail',
+	note: 'The root of the filesystem.',
+}
+
+/**
+ * Whether a path is an ancestor of a mount point, and so must not be removed.
+ *
+ * `/home` holds `/home/user` and `/var` holds the chats: deleting one would take the mounts with
+ * it, and the tree would be rebuilt on the next boot with none of the user's data.
+ */
+export function isMountAncestor(path: string): boolean {
+	return MOUNTS.some((mount) => mount.path !== path && isWithinMount(mount.path, path))
+}
+
+/**
+ * The directory name for one chat.
+ *
+ * The stored id carries a `chat_` prefix so a debug log is readable; a path segment does not
+ * need it, because `/var/chats/` already says everything the prefix would. Dropping it here
+ * rather than changing the id keeps the storage key stable for chats saved before this rule
+ * existed, and gives old and new chats the same shape of path.
+ *
+ * Anything outside the character set a path segment can hold is replaced, so a stored id can
+ * never introduce a separator or a traversal.
+ */
+export function chatSegment(conversationId: string): string {
+	const bare = conversationId.replace(/^chat_/, '').replace(/[^A-Za-z0-9._-]/g, '-')
+	return bare === '' || bare === '.' || bare === '..' ? '_' : bare
+}
+
+/** The directory of one chat. Everything below it is that chat's alone. */
+export function chatDirectory(conversationId: string): string {
+	return `${CHAT_ROOT}/${chatSegment(conversationId)}`
+}
+
+/** Mount points, for `list_dir('/')`. */
+export function mountRoots(): string[] {
+	return MOUNTS.map((mount) => mount.path)
+}
+
+/**
+ * The table the tool description carries.
+ *
+ * Tool schemas are not counted by the context meter, so the layout can be stated once, where
+ * the model reads it before its first call, instead of being discovered one `ls` at a time.
+ */
+export function describeMounts(): string {
+	return MOUNTS.map(
+		(mount) => `${mount.path} (${isWritableMountPoint(mount.path) ? 'writable' : 'read-only'}) — ${mount.note}`,
+	).join('\n')
+}
+
+/**
+ * Whether the model may write at a mount point.
+ *
+ * Only answers for the mount itself: a directory below it carries its own mode on its inode
+ * (a chat directory is `drwxrwx---` because it was created that way), so a caller asking about
+ * a deeper path must `stat` it instead.
+ */
+export function isWritableMountPoint(path: string): boolean {
+	const mount = findMount(path)
+	return mount !== undefined && canWrite(mount, LM_ACCESS)
+}

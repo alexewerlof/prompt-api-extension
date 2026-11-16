@@ -26,8 +26,9 @@ export async function run(ctx) {
 		// Adding a page opens the list by itself, so both are on screen without a click.
 		await waitForPageCount(page, 2)
 		assert.equal(await page.locator('.pages-menu__list > li').count(), 2)
-		// Both captures are done, so the count is not animating any more.
-		assert.equal(await page.locator('.pages-menu__trigger .menu-item__count--busy').count(), 0)
+		// Both captures are done, so the count is not animating any more. A capture also writes its
+		// markdown into the filesystem, so "done" is when that badge clears, not a frame earlier.
+		await page.waitForFunction(() => !document.querySelector('.pages-menu__trigger .menu-item__count--busy'))
 
 		const titles = await page.locator('.page-chip__title').allTextContents()
 		assert.deepEqual(titles, ['Example Pricing', 'Standing desk — Garden'])
@@ -37,7 +38,7 @@ export async function run(ctx) {
 		await page.waitForFunction(() => document.body.innerText.includes('Both desks are similar.'))
 
 		// A completed turn is not work in progress, so the count stays still.
-		assert.equal(await page.locator('.pages-menu__trigger .menu-item__count--busy').count(), 0)
+		await page.waitForFunction(() => !document.querySelector('.pages-menu__trigger .menu-item__count--busy'))
 
 		// Both blocks are in the same user turn, each with its own handle.
 		const body = server.requests[0]

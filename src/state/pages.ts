@@ -2,6 +2,7 @@ import { Store } from '../core/store'
 import { pageHandle } from '../core/context/page-block'
 import type { PageSnapshot } from '../core/types'
 import { deletePages } from './database'
+import { forgetPageHandle } from './fs/pages'
 
 /**
  * Pages of the conversation on screen, in the order they were added.
@@ -62,6 +63,9 @@ export async function removePage(page: PageSnapshot): Promise<boolean> {
 	if (page.messageId) return false
 	await deletePages([page.id])
 	pagesStore.set(pagesStore.get().filter((entry) => entry.id !== page.id))
+	// The handle is a name; the capture in the library stays, because another chat may hold it
+	// too and the user asked to remove it from one conversation, not to delete the document.
+	await forgetPageHandle(page)
 	return true
 }
 

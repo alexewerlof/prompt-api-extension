@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict'
-import { deskExtraction, deskTab, exampleTab, localSettings, togglePagesMenu, waitForPageCount } from '../fixtures.mjs'
+import {
+	deskExtraction,
+	deskTab,
+	exampleTab,
+	localSettings,
+	togglePagesMenu,
+	waitForPageCount,
+	waitForRequests,
+} from '../fixtures.mjs'
 import { startFakeModelServer } from '../fake-server.mjs'
 
 export const name = '29-restore-chat'
@@ -60,7 +68,7 @@ export async function run(ctx) {
 		await page.locator('[aria-label="Submit"]').click()
 		await page.waitForFunction(() => document.querySelectorAll('.message--user').length === 2)
 
-		const second = server.requests.at(-1)
+		const second = await waitForRequests(server, 2)
 		const carried = second.messages.map((message) => message.content ?? '').join('\n')
 		assert.match(second.messages.at(-1).content, /## Page p2 — Standing desk — Garden/)
 		assert.match(second.messages.at(-1).content, /And what does the desk cost\?/)

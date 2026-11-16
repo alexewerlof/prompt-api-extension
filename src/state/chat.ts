@@ -54,6 +54,7 @@ import {
 	restorePromptFront,
 	takeNextQueuedPrompt,
 } from './queue'
+import { storePageFile } from './fs/pages'
 
 /* --------------------------------------------------------------------- state */
 
@@ -391,6 +392,10 @@ export async function appendPage(page: PageSnapshot): Promise<void> {
 	bindPages([...pagesStore.get(), page])
 	// A search result is captured for the model only, so it must not open the page list.
 	if (isPageReference(page)) lastPageAddedStore.set(page.id)
+	// The record is what the prompt reads, but the markdown is a document: it goes to the page
+	// library so the model can read a range of it instead of the whole thing, and so a handle
+	// (`pages/p1`) stops being the only way to name it. Best effort — the page is already in.
+	await storePageFile(page)
 	refreshContext()
 }
 

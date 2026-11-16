@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import type { ChatMessage, Conversation, PageSnapshot, QueuedPrompt } from '../core/types'
+import type { Dent, FsRevision, Inode } from '../core/fs/types'
 import { freezePage, pageHandle } from '../core/context/page-block'
 import { createId, now } from '../core/util'
 
@@ -31,6 +32,32 @@ interface PanelDatabase extends DBSchema {
 		value: PageSnapshot
 		indexes: { 'by-conversation': string }
 	}
+	/**
+	 * File content and permissions, keyed by inode id. The filesystem's identity: a name lives in
+	 * `dents`, so one inode can have several (a hard link) and none at all (collectable).
+	 */
+	inodes: {
+		key: string
+		value: Inode
+		indexes: { 'by-updated': number }
+	}
+	/** Names, keyed by the directory's inode id plus the entry name. */
+	dents: {
+		key: [string, string]
+		value: Dent
+		indexes: { 'by-inode': string }
+	}
+	/** Every write to every inode, append-only, so `diff` needs no new schema later. */
+	revisions: {
+		key: [string, number]
+		value: FsRevision
+		indexes: { 'by-inode': string }
+	}
+	/** Small keyed values: the root inode id and the schema stamp. */
+	meta: {
+		key: string
+		value: unknown
+	}
 }
 
 /**
@@ -43,7 +70,7 @@ type StoredConversation = Conversation & { attachments?: LegacyPage[] }
 type LegacyPage = Omit<PageSnapshot, 'conversationId' | 'handle' | 'block'>
 
 const DB_NAME = 'local-browser-ai'
-const DB_VERSION = 3
+const DB_VERSION = 4
 
 let databasePromise: Promise<IDBPDatabase<PanelDatabase>> | null = null
 /** Used when IndexedDB is unavailable (private mode, some test environments). */
@@ -67,10 +94,32 @@ function database(): Promise<IDBPDatabase<PanelDatabase>> | null {
 					const pages = db.createObjectStore('pages', { keyPath: 'id' })
 					pages.createIndex('by-conversation', 'conversationId')
 				}
+				// v4 is the filesystem: content and permissions in `inodes`, names in `dents`, write
+				// history in `revisions`. Nothing migrates out of `pages` yet — that store stays the
+				// source of truth until the capture path writes files.
+				if (oldVersion < 4) {
+					const inodes = db.createObjectStore('inodes', { keyPath: 'id' })
+					inodes.createIndex('by-updated', 'updatedAt')
+					const dents = db.createObjectStore('dents', { keyPath: ['parent', 'name'] })
+					dents.createIndex('by-inode', 'inode')
+					const revisions = db.createObjectStore('revisions', { keyPath: ['inode', 'revision'] })
+					revisions.createIndex('by-inode', 'inode')
+					db.createObjectStore('meta')
+				}
 			},
 		})
 	}
 	return databasePromise
+}
+
+/**
+ * The shared handle, for the filesystem's own stores.
+ *
+ * The filesystem opens nothing itself: a second `openDB` on the same name with a different
+ * upgrade function would race the first one and one of them would win with the wrong schema.
+ */
+export function panelDatabase(): Promise<IDBPDatabase<PanelDatabase>> | null {
+	return database()
 }
 
 export async function listConversations(): Promise<ConversationMeta[]> {
