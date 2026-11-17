@@ -96,6 +96,14 @@ async function reallyRun(ctx, server) {
 	await page.keyboard.press('Escape')
 	await page.waitForSelector('.popover', { state: 'detached' })
 
+	// The model's name is in the meta row and opens the same picker, so it is chrome too: a
+	// click on it belongs to that menu and never hands the caret to the prompt.
+	await page.locator('.composer__model').click()
+	await page.waitForSelector('.popover')
+	assert.equal(await focused(), false, 'the model name must not take the caret')
+	await page.keyboard.press('Escape')
+	await page.waitForSelector('.popover', { state: 'detached' })
+
 	// Sending from the button hands the caret back to the prompt: the next keystroke belongs
 	// there, and the focus ring is drawn for exactly that. Without this the button would keep
 	// focus after a send, the ring would go out, and typing would reach nothing.

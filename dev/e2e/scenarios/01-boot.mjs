@@ -19,8 +19,11 @@ export async function run(ctx) {
 	assert.equal(await page.locator('.empty__title').isVisible(), true)
 	assert.match(await page.locator('.empty__subtitle').textContent(), /Right-click any page/i)
 
-	// The model menu states the model in use, on the bar itself.
-	assert.match(await page.locator('.model-menu__trigger').textContent(), /fake-model/)
+	// The model in use is named in the row under the prompt, beside the context figures, and the
+	// bar keeps the word `Model` as the way into the picker.
+	assert.match(await page.locator('.composer__model').textContent(), /fake-model/)
+	assert.equal(await page.locator('.model-menu__trigger .menu-item__label').textContent(), 'Model')
+	assert.equal(await page.locator('.model-menu__trigger .menu-item__value').count(), 0)
 
 	// The composer's menu bar is there before anything is added: Pages says how many pages the
 	// chat holds, and its menu is where the add lives.

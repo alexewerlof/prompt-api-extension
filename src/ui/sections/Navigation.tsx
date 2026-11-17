@@ -253,7 +253,7 @@ export function Navigation() {
 							<MenuButton
 								block="model-menu__trigger"
 								label="Model"
-								value="fake-model"
+								title="Change model"
 								expanded={open === 'model'}
 								onClick={() => toggle('model')}
 							/>

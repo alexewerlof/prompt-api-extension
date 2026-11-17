@@ -35,9 +35,7 @@ export async function run(ctx) {
 	await page.locator('.model-menu__trigger').click()
 	await page.waitForSelector('.popover')
 	await page.locator('.popover__item--model', { hasText: 'beta-model' }).click()
-	await page.waitForFunction(() =>
-		document.querySelector('.model-menu__trigger')?.textContent?.includes('beta-model'),
-	)
+	await page.waitForFunction(() => document.querySelector('.composer__model')?.textContent?.includes('beta-model'))
 	assert.equal(await defaultInStorage(), 'alpha-model')
 
 	// The star is the default control, and it sits in the table next to the model.

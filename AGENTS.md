@@ -231,13 +231,15 @@ page like any other. Keep the rows out of `pagesStore`'s reach — the menu is a
 second copy.
 
 The composer itself draws no border, radius or gutter: the resize line, the menu bar, the prompt band and the meta row
-stack flush and spend the whole panel width. The prompt band is the one surface (`--bg-sunken`), and the focus ring is
-drawn on it alone (`.composer__box::after`, `inset: 0`, keyed to `.composer__input:focus`). No menu item or action
-button is inside that band — the actions moved to the meta row — so the ring can only ever mean "a keystroke lands
-here"; a menu can hold focus while typing reaches nothing, and a border that says "type here" then is worse than no
-border, which is why `submit` hands the caret back to the textarea after a send. `35-pages-menu` is that promise as a
-test, and `42-composer-focus` proves the band's padding still focuses the prompt while the bar and the meta row never
-do.
+stack flush and spend the whole panel width. The model that is in use is named first in the meta row, before the context
+figures, and it is the one thing there that gives way: a long id is cut with an ellipsis and keeps the full id as its
+tooltip, so the figures are never pushed off the row. The bar's Model item is the word alone and opens the same picker
+as the name does. The prompt band is the one surface (`--bg-sunken`), and the focus ring is drawn on it alone
+(`.composer__box::after`, `inset: 0`, keyed to `.composer__input:focus`). No menu item or action button is inside that
+band — the actions moved to the meta row — so the ring can only ever mean "a keystroke lands here"; a menu can hold
+focus while typing reaches nothing, and a border that says "type here" then is worse than no border, which is why
+`submit` hands the caret back to the textarea after a send. `35-pages-menu` is that promise as a test, and
+`42-composer-focus` proves the band's padding still focuses the prompt while the bar and the meta row never do.
 
 **The bar is a menu bar, not a row of buttons.** One menu is open at a time (`openMenuStore` in `src/app/menu-bar.ts`),
 and moving the pointer along the bar hands the open menu to the item it lands on, the way a window's menu bar does; with
@@ -905,11 +907,12 @@ it is the only `archiver` caller and `scripts/` is not typechecked.
   test). A menu is not a row: the popovers float over the transcript, so opening one moves nothing. The height is
   in-memory only — never a settings field — because a reopened panel should not open half full of prompt.
 - The composer is a **full-bleed stack** (`.composer__editor`): the menu bar on top, flush with the resize line, then
-  the prompt band, then the meta row with the meter and the actions. There is no border, radius or gutter anywhere, and
-  the prompt band's darker surface (`--bg-sunken`) is what divides it from the bar above and the actions below. Its
-  focus ring is an overlay on that band (`.composer__box::after`, `inset: 0`, shown by `:has(.composer__input:focus)`),
-  so it wraps the prompt alone — no menu item and no button is inside the band, which is why the actions moved to the
-  meta row. `submit` returns the caret to the textarea, so the ring is on exactly when a keystroke would land.
+  the prompt band, then the meta row with the model in use, the meter and the actions. There is no border, radius or
+  gutter anywhere, and the prompt band's darker surface (`--bg-sunken`) is what divides it from the bar above and the
+  actions below. Its focus ring is an overlay on that band (`.composer__box::after`, `inset: 0`, shown by
+  `:has(.composer__input:focus)`), so it wraps the prompt alone — no menu item and no button is inside the band, which
+  is why the actions moved to the meta row. `submit` returns the caret to the textarea, so the ring is on exactly when a
+  keystroke would land.
 - Errors are `AppError` with a machine-readable kind (`src/providers/errors.ts`); never surface raw provider text only.
   A handled provider failure is reported **once, in the transcript**, and never through `console.error`: `streamText`
   logs every failed call that way unless it is given an `onError`, and `chrome://extensions` → Errors lists a panel's

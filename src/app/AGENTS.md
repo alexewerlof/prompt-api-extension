@@ -29,7 +29,9 @@ Local rules:
   optional `menu-item__value`), so the five share a type size, a height and one highlight; an item fills the bar's
   height, as a title does in a window's menu bar, its own `__count`/`__value` shrinks before the word does, and the bar
   wraps rather than clipping an item on a narrow panel or a large text size. There are no glyphs on the bar — the
-  concept icons live in Settings, the slash menu and the transcript.
+  concept icons live in Settings, the slash menu and the transcript. **The Model item is the word alone**: the model
+  that is in use is named in the meta row, under the prompt, where the context figures are — the bar names the menus,
+  the row names what they are set to.
 - **One menu at a time, and a hover hands it over** (`src/app/menu-bar.ts`): `openMenuStore` holds the id of the open
   menu, and `useBarMenu(id)` gives each item `open`/`show`/`toggle`/`hover`/`close`. Clicking an item toggles it;
   entering another item with `pointerType === 'mouse'` while a menu is open moves the menu there, which is what a window
@@ -76,6 +78,12 @@ Local rules:
   primary), Stop (`Square`) while a run streams and Continue (`Play`) while a stopped queue is parked. The row's
   `min-height` is a small button plus its own padding, so the send button appearing with the first character cannot move
   the prompt band by a couple of pixels.
+- **The model in use leads the meta row** (`.composer__model`, `ModelName`): the row reads name, meter, actions. The
+  name starts on the prompt's own x (`padding-inline: 0`, at the meter's `--text-xs`) and shares its `MenuButton` with
+  the bar, so the same menu opens from either place. A name that does not fit is cut with the kit's `.menu-item__value`
+  ellipsis and carries the full id as its `title` — the pair the picker's own rows use. It gives way **before** the
+  meter (`flex: 0 100 auto`, against the meter's `flex: 1`), because the figures are short and finite while a server's
+  model id is neither: a long id must never push `1.8k / 66k · 3%` off the row.
 - **Add page** (`.pages-menu__add`, a ghost icon button with `Plus`) asks nothing of Chrome. It opens the grant box
   above the composer — the same `.notice--strip .notice--warn` a parked tool uses — and that box's **Continue** is the
   click that raises Chrome's modal. Both kinds are stored in `pageAccessStore` and worded by `describePageAccess` in
@@ -92,26 +100,30 @@ Local rules:
   goes after the existing text, since the click was not about placing it. The page header is outside the border, so none
   of its clicks reach this handler — that is the point of the split.
 - The model menu opens `ModelPicker` above the bar from its own left edge, like every other menu: `width={300}` is what
-  keeps it a menu rather than a sheet, so a long id ellipsizes in the bar and in a row, and `Popover` shifts the panel
-  left only when that width would leave the side panel. A row is a wrapper (`.popover__model`) holding the selecting
-  button and the star, because a button cannot hold a button; the wrapper carries the hover and the tint, so the two
-  still read as one row. The first line is the model's name and its state — `CircleCheck` when the server has it loaded,
-  and the trailing `Star`: filled and read-only for the default model, outlined and clickable on every other row, which
-  is the same pair Settings → Model Providers has, so the default is set in one click from the picker instead of only
-  from Settings. `onDefaultChange` moves `defaultModel` and nothing else: it does not touch this chat's model or close
-  the menu. The second line is the facts, left-aligned under the name — the `context / max output` figures, the
-  modalities as input glyphs `→` output glyphs, and a `MessageCircleMore` glyph after the output glyphs for a model that
-  reasons, drawn exactly like a modality glyph so the word is only its `aria-label`. The row's own accent tint is the
-  only "this is the one in use" mark; a tick beside the name said the same thing twice and read as a second state icon.
-  Each figure carries the catalog's `~` when it is a guess, as in Settings. Glyphs come from `ModalityIcon`, shared with
-  the Settings table; a model whose server reported nothing shows the same `—`, never a guess. **A provider reached over
+  keeps it a menu rather than a sheet, so a long id ellipsizes in the meta row and in a row, and `Popover` shifts the
+  panel left only when that width would leave the side panel. **Two triggers, one panel**: `ModelPicker` is the bar's
+  word and `ModelName` is the name in the meta row; both render `ModelMenu` (which owns the search, so it starts empty
+  every time `Popover` mounts it) with their own id in `openMenuStore`, and only the bar's is `flush`, because only it
+  is the body of a bar item. The name passes no `onHover`: it is not on the bar, so a menu opened there is never handed
+  to a hover under the prompt. A row is a wrapper (`.popover__model`) holding the selecting button and the star, because
+  a button cannot hold a button; the wrapper carries the hover and the tint, so the two still read as one row. The first
+  line is the model's name and its state — `CircleCheck` when the server has it loaded, and the trailing `Star`: filled
+  and read-only for the default model, outlined and clickable on every other row, which is the same pair Settings →
+  Model Providers has, so the default is set in one click from the picker instead of only from Settings.
+  `onDefaultChange` moves `defaultModel` and nothing else: it does not touch this chat's model or close the menu. The
+  second line is the facts, left-aligned under the name — the `context / max output` figures, the modalities as input
+  glyphs `→` output glyphs, and a `MessageCircleMore` glyph after the output glyphs for a model that reasons, drawn
+  exactly like a modality glyph so the word is only its `aria-label`. The row's own accent tint is the only "this is the
+  one in use" mark; a tick beside the name said the same thing twice and read as a second state icon. Each figure
+  carries the catalog's `~` when it is a guess, as in Settings. Glyphs come from `ModalityIcon`, shared with the
+  Settings table; a model whose server reported nothing shows the same `—`, never a guess. **A provider reached over
   plain HTTP carries one `TriangleAlert` before its name on the group heading** (`popover__group-warning`, `--warning`),
   tooltipped `Unencrypted traffic exposes your prompt and attached pages. Only use over VPN or trusted networks.` — the
   mark is the server's alone, because every model under that heading is reached the same way and a warning on each row
   would only repeat it down the list. A loopback address carries none, because its traffic does not leave the machine.
   **The sentence never names the host**: the address is already on screen in the row above it. It is
   `insecureEndpoint(provider.baseURL).summary` from `src/core/endpoint.ts`, the module that also words Settings → Model
-  Providers. The item's `value` states capability only — the effort stays in the Thinking item beside it.
+  Providers. The name is the model's own; the effort stays in the Thinking item beside it.
 - `StepsGroup` owns the transcript's steps: `ReasoningBlock` and `ToolCallCard` are rows inside it, flat (no card border
   or background), and the whole group folds into one `.steps__summary` line once the run ends — unless a row still needs
   the user. The rail in `.steps__list` is what makes the rows one flow; do not give a row its own surface again.

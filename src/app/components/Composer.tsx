@@ -29,7 +29,7 @@ import {
 import { ContextMeter } from './ContextMeter'
 import { PagesMenu } from './PagesMenu'
 import { PromptTemplateMenu, ToolsMenu } from './ComposerMenus'
-import { ModelPicker } from './ModelPicker'
+import { ModelName, ModelPicker } from './ModelPicker'
 import { ThinkingMenu } from './ThinkingMenu'
 import { useStore } from '../useStore'
 import type { TabInfo } from '../../browser/protocol'
@@ -124,6 +124,9 @@ export function Composer({
 	const provider = modelRef ? settings.providers.find((entry) => entry.id === modelRef.providerId) : undefined
 	const info = provider && modelRef ? getModelInfo(modelRef.modelId) : undefined
 	const draftTokens = useMemo(() => estimateTokens(draft), [draft])
+
+	/** The star in the model picker: the model new chats start with, and nothing else. */
+	const setDefaultModel = (ref: ModelRef) => updateSettings((current) => ({ ...current, defaultModel: ref }))
 
 	const slashQuery = draft.startsWith('/') && !draft.includes('\n') ? draft.slice(1).toLowerCase() : null
 	const slashMatches =
@@ -479,7 +482,7 @@ export function Composer({
 						settings={settings}
 						current={modelRef}
 						onSelect={onModelChange}
-						onDefaultChange={(ref) => updateSettings((settings) => ({ ...settings, defaultModel: ref }))}
+						onDefaultChange={setDefaultModel}
 					/>
 
 					{info && provider && modelRef && (
@@ -533,10 +536,16 @@ export function Composer({
 				</div>
 			</div>
 
-			{/* The row under the prompt: what the context costs, then the actions. The send
-			    button left the prompt band so the accent ring can wrap the prompt alone —
+			{/* The row under the prompt: the model in use, what the context costs, then the actions.
+			    The send button left the prompt band so the accent ring can wrap the prompt alone —
 			    a ring around a button says the button is where typing goes. */}
 			<div className="composer__meta">
+				<ModelName
+					settings={settings}
+					current={modelRef}
+					onSelect={onModelChange}
+					onDefaultChange={setDefaultModel}
+				/>
 				<ContextMeter snapshot={context} busy={busy} onCompact={onCompact} />
 				<span className="composer__count faint">
 					{draft

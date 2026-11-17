@@ -768,11 +768,29 @@
 }
 
 /* The meter hangs off a popover anchor, which shrink-wraps its trigger by default. In the meta
-   row it is the one flexible child, so let the anchor take the free space and the bar can run
-   the full width up to the count. */
+   row it is the child that takes the free space, and it never gives any back: `flex-shrink: 0`
+   with a content-sized basis is what keeps its own floor, so the bar shrinks to its 60px
+   minimum and the figures beside it are never cut off. */
 .composer__meta > .popover-anchor {
-	flex: 1;
+	flex: 1 0 auto;
 	min-width: 0;
+}
+
+/* The model's name is an anchor in the same row and must give way instead: it is sized by what
+   it says, it takes no free space, and it may shrink to nothing — so a long id is the one thing
+   that truncates and the figures keep their floor. (`min-width: 0` comes from the rule above,
+   which is what lets it shrink below the name it holds.) */
+.composer__meta > .popover-anchor:has(.composer__model) {
+	flex: 0 1 auto;
+}
+
+/* The name starts on the prompt's own x — the row's padding is the only inset it has — and
+   reads at the meter's size, so the model and the cost of its window are one quiet line. Its
+   colour is the kit's `.menu-item`, and the kit's `.menu-item__value` is what ellipsises it. */
+.composer__model {
+	max-width: 100%;
+	padding-inline: 0;
+	font-size: var(--text-xs);
 }
 
 /* Square, never squeezed by the count beside it. */

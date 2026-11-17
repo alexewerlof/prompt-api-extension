@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render } from '@testing-library/react'
 import type { AppSettings, ModelRef, ProviderSettings } from '../../core/types'
 import { insecureEndpoint } from '../../core/endpoint'
 import { defaultSettings } from '../../core/settings'
-import { ModelPicker } from './ModelPicker'
+import { ModelName, ModelPicker } from './ModelPicker'
 
 afterEach(cleanup)
 
@@ -207,5 +207,60 @@ describe('ModelPicker', () => {
 
 		// The heading says it once for the whole group: a mark on every row would repeat it.
 		expect(container.querySelector('.popover__item-warning')).toBeNull()
+	})
+})
+
+describe('the model name in the meta row', () => {
+	/** The meta row's trigger: the same panel, no word of its own, the model's id as its value. */
+	function showName(current: ModelRef | null) {
+		const settings: AppSettings = { ...defaultSettings(), providers: [provider()], defaultModel: null }
+		const onSelect = vi.fn()
+		const onDefaultChange = vi.fn()
+		const view = render(
+			<ModelName settings={settings} current={current} onSelect={onSelect} onDefaultChange={onDefaultChange} />,
+		)
+		return { ...view, onSelect, onDefaultChange }
+	}
+
+	it('shows the model id and no word beside it', () => {
+		const { container } = showName({ providerId: 'local', modelId: 'gemma-4-12B-it' })
+
+		const trigger = container.querySelector('.composer__model') as HTMLElement
+		expect(trigger.querySelector('.menu-item__label')).toBeNull()
+		expect(trigger.querySelector('.menu-item__value')?.textContent).toBe('gemma-4-12B-it')
+	})
+
+	it('carries the whole id as the tooltip, so a cut name can still be read', () => {
+		const { container } = showName({ providerId: 'local', modelId: 'Qwen3.6-27B-MTP-UD-Q4_K_XL' })
+
+		const trigger = container.querySelector('.composer__model') as HTMLElement
+		expect(trigger.getAttribute('title')).toBe('Qwen3.6-27B-MTP-UD-Q4_K_XL')
+	})
+
+	it('falls back to the picker’s own words when no model is chosen', () => {
+		const { container } = showName(null)
+
+		expect(container.querySelector('.composer__model .menu-item__value')?.textContent).toBe('Choose model')
+	})
+
+	it('opens the same panel as the bar, and picks a model', () => {
+		const ref = { providerId: 'local', modelId: 'gemma-4-12B-it' }
+		const { container, onSelect } = showName(null)
+
+		fireEvent.click(container.querySelector('.composer__model') as HTMLElement)
+		expect(container.querySelectorAll('.popover__model')).toHaveLength(1)
+		fireEvent.click(container.querySelector('.popover__item--model') as HTMLElement)
+		expect(onSelect).toHaveBeenCalledWith(ref)
+		expect(container.querySelector('.popover')).toBeNull()
+	})
+})
+
+describe('the bar item', () => {
+	it('is the word Model, and does not repeat the name beside it', () => {
+		const { container } = openPicker([provider()], { providerId: 'local', modelId: 'gemma-4-12B-it' })
+
+		const trigger = container.querySelector('.model-menu__trigger') as HTMLElement
+		expect(trigger.querySelector('.menu-item__label')?.textContent).toBe('Model')
+		expect(trigger.querySelector('.menu-item__value')).toBeNull()
 	})
 })

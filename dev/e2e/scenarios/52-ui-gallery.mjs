@@ -373,6 +373,29 @@ export async function run(ctx) {
 	)
 	assert.equal(await ring(), '0', 'a menu must not claim the prompt is focused')
 
+	// The model's name leads the meta row and is the item that gives way: a long id is cut with
+	// an ellipsis and keeps its full text as its tooltip, so the figures beside it never move.
+	const model = await page.evaluate((scope) => {
+		const meta = document.querySelector(`${scope} .composer__meta`)
+		const trigger = document.querySelector(`${scope} .composer__model`)
+		const value = trigger?.querySelector('.menu-item__value')
+		const meter = meta?.querySelector('.meter')
+		if (!meta || !trigger || !value || !meter) return null
+		return {
+			leads: meta.firstElementChild?.contains(trigger) === true,
+			before: trigger.getBoundingClientRect().right <= meter.getBoundingClientRect().left + 1,
+			title: trigger.getAttribute('title'),
+			cut: getComputedStyle(value).textOverflow,
+			truncated: value.scrollWidth > value.clientWidth,
+		}
+	}, CONTAINERS)
+	assert.ok(model)
+	assert.equal(model.leads, true, 'the model name is the meta row’s first item')
+	assert.equal(model.before, true, 'and it sits before the meter')
+	assert.equal(model.title, 'Qwen3.6-27B-MTP-UD-Q4_K_XL-131072-instruct', 'the full id is the tooltip')
+	assert.equal(model.cut, 'ellipsis', 'a long name is cut with an ellipsis')
+	assert.equal(model.truncated, true, 'and the name is what gives way')
+
 	// The four shells are built from the same kit: a rule that escaped one still lands here.
 	assert.equal((await page.locator('.page').count()) >= 4, true, 'the shells are side by side')
 	assert.equal((await page.locator('.settings').count()) >= 1, true, 'Settings renders inside its frame')

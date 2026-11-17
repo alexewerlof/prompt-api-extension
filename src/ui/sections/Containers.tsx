@@ -89,25 +89,39 @@ export function Containers() {
 									</button>
 									<button type="button" className="menu-item">
 										<span className="menu-item__label">Model</span>
-										<span className="menu-item__value">fake-model</span>
 									</button>
 								</div>
 								<div className="composer__box">
 									<textarea className="composer__input" placeholder="Ask about this page…" rows={2} />
 								</div>
 								<div className="composer__meta">
-									<span className="meter">
-										<span className="meter__bar" aria-hidden="true">
-											<span
-												className="meter__segment"
-												style={{ width: '18%', background: 'var(--accent)' }}
-											/>
-											<span
-												className="meter__segment"
-												style={{ width: '44%', background: 'var(--success)' }}
-											/>
+									{/* The model in use, first in the row: a long id is cut here, never beside
+									    it, and the meter takes the space that is left. */}
+									<span className="popover-anchor">
+										<button
+											type="button"
+											className="menu-item composer__model"
+											title="Qwen3.6-27B-MTP-UD-Q4_K_XL-131072-instruct"
+										>
+											<span className="menu-item__value">
+												Qwen3.6-27B-MTP-UD-Q4_K_XL-131072-instruct
+											</span>
+										</button>
+									</span>
+									<span className="popover-anchor">
+										<span className="meter">
+											<span className="meter__bar" aria-hidden="true">
+												<span
+													className="meter__segment"
+													style={{ width: '18%', background: 'var(--accent)' }}
+												/>
+												<span
+													className="meter__segment"
+													style={{ width: '44%', background: 'var(--success)' }}
+												/>
+											</span>
+											<span className="meter__label">6.1k / 32k</span>
 										</span>
-										<span className="meter__label">6.1k / 32k</span>
 									</span>
 									<span
 										className="button button--primary button--icon composer__submit"

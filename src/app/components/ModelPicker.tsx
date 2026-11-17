@@ -74,18 +74,35 @@ function ModalityPair({ input, output }: { input: ModelModality[]; output: Model
 	)
 }
 
-export function ModelPicker({
+/** The model's own name — what both triggers show, and what the picker falls back to. */
+function modelLabel(current: ModelRef | null): string {
+	return current ? current.modelId || 'Choose model' : 'Choose model'
+}
+
+/** The bar item's block class, which is also its id in `openMenuStore`. */
+const MODEL_MENU_ID = 'model-menu__trigger'
+
+/** The meta row's trigger, kept apart so the two items each own their `aria-expanded`. */
+const MODEL_NAME_ID = 'composer__model'
+
+/**
+ * The picker itself: a search box and one group per provider. Both triggers render this and
+ * `Popover` mounts it only while its menu is open, so the search starts empty on every open
+ * and the list is defined once rather than twice.
+ */
+function ModelMenu({
 	settings,
 	current,
 	onSelect,
 	onDefaultChange,
+	onClose,
 }: {
 	settings: AppSettings
 	current: ModelRef | null
 	onSelect: (ref: ModelRef) => void
 	onDefaultChange: (ref: ModelRef) => void
+	onClose: () => void
 }) {
-	const menu = useBarMenu('model-menu__trigger')
 	const [query, setQuery] = useState('')
 
 	const groups = useMemo(() => {
@@ -117,27 +134,8 @@ export function ModelPicker({
 			.filter((group) => group.models.length > 0)
 	}, [settings.providers, query])
 
-	const label = current ? current.modelId || 'Choose model' : 'Choose model'
-
 	return (
-		<Popover
-			open={menu.open}
-			onClose={menu.close}
-			align="start"
-			width={300}
-			flush
-			trigger={
-				<MenuButton
-					block="model-menu__trigger"
-					label="Model"
-					value={label}
-					title="Change model"
-					expanded={menu.open}
-					onClick={menu.toggle}
-					onHover={menu.hover}
-				/>
-			}
-		>
+		<>
 			<div className="popover__header">
 				<input
 					className="input input--compact"
@@ -146,7 +144,7 @@ export function ModelPicker({
 					onChange={(event) => setQuery(event.target.value)}
 					autoFocus
 				/>
-				<SettingsButton section="providers" label="Manage model providers" onClose={menu.close} />
+				<SettingsButton section="providers" label="Manage model providers" onClose={onClose} />
 			</div>
 			<div className="popover__list">
 				{groups.length === 0 && <p className="popover__empty">No models. Add a provider in Settings.</p>}
@@ -194,7 +192,7 @@ export function ModelPicker({
 											className="popover__item popover__item--model"
 											onClick={() => {
 												onSelect({ providerId: provider.id, modelId })
-												menu.close()
+												onClose()
 											}}
 										>
 											<span className="popover__item-row">
@@ -268,6 +266,103 @@ export function ModelPicker({
 					</div>
 				))}
 			</div>
+		</>
+	)
+}
+
+/**
+ * The bar's Model item: the word `Model`, which opens the picker. It used to carry the model's
+ * name as its value; the name now sits in the meta row beside the context meter, so the bar is
+ * a row of words and the name is stated once, with the numbers.
+ */
+export function ModelPicker({
+	settings,
+	current,
+	onSelect,
+	onDefaultChange,
+}: {
+	settings: AppSettings
+	current: ModelRef | null
+	onSelect: (ref: ModelRef) => void
+	onDefaultChange: (ref: ModelRef) => void
+}) {
+	const menu = useBarMenu(MODEL_MENU_ID)
+
+	return (
+		<Popover
+			open={menu.open}
+			onClose={menu.close}
+			align="start"
+			width={300}
+			flush
+			trigger={
+				<MenuButton
+					block={MODEL_MENU_ID}
+					label="Model"
+					title="Change model"
+					expanded={menu.open}
+					onClick={menu.toggle}
+					onHover={menu.hover}
+				/>
+			}
+		>
+			<ModelMenu
+				settings={settings}
+				current={current}
+				onSelect={onSelect}
+				onDefaultChange={onDefaultChange}
+				onClose={menu.close}
+			/>
+		</Popover>
+	)
+}
+
+/**
+ * The model in use, first in the composer's meta row: clicking the name opens the same picker
+ * as the bar's word, so the name is where the model is changed as well as where it is read.
+ *
+ * A long id ellipsises through the kit's `.menu-item__value` and carries the full id as its
+ * tooltip — the pair the picker's own rows already use, so a truncated name is never a
+ * mystery. The panel is not `flush` (it is not the body of a bar item) and it hangs from the
+ * name's own left edge, floating above the prompt band like the meter's breakdown beside it.
+ */
+export function ModelName({
+	settings,
+	current,
+	onSelect,
+	onDefaultChange,
+}: {
+	settings: AppSettings
+	current: ModelRef | null
+	onSelect: (ref: ModelRef) => void
+	onDefaultChange: (ref: ModelRef) => void
+}) {
+	const menu = useBarMenu(MODEL_NAME_ID)
+	const label = modelLabel(current)
+
+	return (
+		<Popover
+			open={menu.open}
+			onClose={menu.close}
+			align="start"
+			width={300}
+			trigger={
+				<MenuButton
+					block={MODEL_NAME_ID}
+					value={label}
+					title={label}
+					expanded={menu.open}
+					onClick={menu.toggle}
+				/>
+			}
+		>
+			<ModelMenu
+				settings={settings}
+				current={current}
+				onSelect={onSelect}
+				onDefaultChange={onDefaultChange}
+				onClose={menu.close}
+			/>
 		</Popover>
 	)
 }

@@ -5,9 +5,9 @@ export const name = '40-model-picker-facts'
 
 /**
  * The model picker shows what Settings → Model Providers shows about each model — modalities,
- * context / max output and reasoning — in two lines per row. The menu hangs above the model
- * chip with its trailing edge on the panel's, keeping a chip menu's width instead of
- * stretching across the composer box.
+ * context / max output and reasoning — in two lines per row. The menu hangs from the bar's
+ * Model word, and the model in use is stated in the composer's meta row, beside the figures
+ * for the context it fills.
  */
 export async function run(ctx) {
 	const settings = localSettings('http://127.0.0.1:1/v1', {
@@ -66,7 +66,7 @@ export async function run(ctx) {
 	)
 	// The default moved, the menu stayed open, and this chat's model did not change.
 	assert.equal(await page.locator('.popover').count(), 1)
-	assert.match(await page.locator('.model-menu__trigger').textContent(), /gemma-4-12B-it/)
+	assert.match(await page.locator('.composer__model').textContent(), /gemma-4-12B-it/)
 	assert.equal(await rows.filter({ hasText: 'gemma-4-12B-it' }).locator('button.popover__item-star').count(), 1)
 
 	// The model's name has the first line to itself; the figures start where it does, on the
@@ -96,10 +96,12 @@ export async function run(ctx) {
 	assert.ok(menu.x + menu.width <= viewport.width, 'the menu stays inside the panel')
 	assert.ok(menu.width <= 320, 'the menu is no wider than the other bar menus')
 
-	// Picking a model still closes the menu and updates the chip.
+	// Picking a model still closes the menu, and the name in the meta row is what changes —
+	// the bar item stays the word `Model`, with no value that would say it twice.
 	await rows.filter({ hasText: 'Qwen3.6-27B-MTP' }).locator('.popover__item--model').click()
 	assert.equal(await page.locator('.popover').count(), 0)
-	assert.match(await page.locator('.model-menu__trigger').textContent(), /Qwen3\.6-27B-MTP/)
+	assert.match(await page.locator('.composer__model').textContent(), /Qwen3\.6-27B-MTP/)
+	assert.equal(await page.locator('.model-menu__trigger .menu-item__value').count(), 0)
 
 	// On a side panel too narrow to hold the menu under the Model item, the panel is moved
 	// back inside the screen instead of running past it — it keeps its own left edge whenever
@@ -112,5 +114,27 @@ export async function run(ctx) {
 	assert.ok(narrow.x >= -1, `the menu starts at ${narrow.x}px, off the left edge`)
 	assert.ok(narrow.x + narrow.width <= 341, `the menu ends at ${narrow.x + narrow.width}px, past the panel`)
 	assert.equal(await page.locator('.popover').count(), 1)
-	await page.keyboard.press('Escape')
+
+	// A name that cannot fit gives way, and it gives way to the figures: the id is cut with an
+	// ellipsis and keeps its full text as the tooltip, while the context figures stay whole.
+	await rows.filter({ hasText: 'handy-computer/parakeet-unified-en-0.6' }).locator('.popover__item--model').click()
+	await page.waitForFunction(
+		() =>
+			document.querySelector('.composer__model')?.getAttribute('title') ===
+			'handy-computer/parakeet-unified-en-0.6',
+	)
+	const squeezed = await page.evaluate(() => {
+		const value = document.querySelector('.composer__model .menu-item__value')
+		const numbers = document.querySelector('.meter__label')
+		if (!value || !numbers) return null
+		return {
+			cut: getComputedStyle(value).textOverflow,
+			truncated: value.scrollWidth > value.clientWidth,
+			numbersWhole: numbers.scrollWidth <= numbers.clientWidth,
+		}
+	})
+	assert.ok(squeezed)
+	assert.equal(squeezed.cut, 'ellipsis', 'a long model name is cut, not wrapped')
+	assert.equal(squeezed.truncated, true, 'the long name really is truncated at 340px')
+	assert.equal(squeezed.numbersWhole, true, 'the context figures stay whole')
 }

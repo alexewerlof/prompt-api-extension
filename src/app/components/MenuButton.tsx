@@ -5,6 +5,10 @@
  * share one type size, one height and one highlight — a bar whose items each styled
  * themselves would drift apart the first time one of them gained a count.
  *
+ * A word is optional because the model's name is a second trigger for the model menu and
+ * carries no label: the name *is* the item, and repeating `Model` beside it would say the same
+ * thing twice.
+ *
  * The item is the trigger of a `Popover`, so it owns `aria-expanded`; `block` is the owning
  * component's class, which is what a test or a scenario reaches for when several items say
  * similar words.
@@ -26,7 +30,7 @@ export function MenuButton({
 	/** The owning block's own class, e.g. `tools-menu__trigger`. */
 	block: string
 	/** The word on the bar: `Pages`, `Templates`, `Tools`, `Model`, `Thinking`. */
-	label: string
+	label?: string
 	/** A live count shown in a pill, for menus whose content is a list that grows. */
 	count?: number
 	/** True while that list is being added to, which is what makes the pill pulse. */
@@ -69,7 +73,7 @@ export function MenuButton({
 					: undefined
 			}
 		>
-			<span className="menu-item__label">{label}</span>
+			{label !== undefined && <span className="menu-item__label">{label}</span>}
 			{count !== undefined && (
 				<span className={`menu-item__count${countBusy ? ' menu-item__count--busy' : ''}`}>{count}</span>
 			)}
