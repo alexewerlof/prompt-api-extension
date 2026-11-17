@@ -118,4 +118,8 @@ export const STORAGE_KEYS = {
 	 * be synced and exported on its own.
 	 */
 	memory: 'memory.v1',
+	/** The build that first ran, for `/proc/version`; see `platform/boot.ts`. */
+	install: 'install.v1',
+	/** When this browser session started, in the session area; see `platform/boot.ts`. */
+	sessionStart: 'session-start.v1',
 } as const

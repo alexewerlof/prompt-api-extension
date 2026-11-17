@@ -4,6 +4,7 @@ import type { OmniboxPrompt } from '../core/omnibox'
 import { markdownViewPath } from '../core/markdown-view'
 import { delay } from '../core/util'
 import { planSearch, readSearchTab, SEARCH_TABS_KEY, withSearchTab } from '../core/search'
+import { ensureInstallStamp, recordSessionStart } from '../platform/boot'
 import { CONTEXT_MENU_ITEMS, MENU_ADD, MENU_MARKDOWN } from './menus'
 import { extractPageInPageContext } from 'virtual:lbai-extractor'
 import type { InjectResult } from './extract/inject/types'
@@ -668,11 +669,16 @@ async function openMarkdownView(tabId: number): Promise<void> {
 
 chrome.runtime.onInstalled.addListener((details) => {
 	log('installed', details.reason, chrome.runtime.getManifest().version)
+	// The build that is running now arrived at this moment, which is what dates `/proc/version`
+	// and everything else that ships with it.
+	void ensureInstallStamp()
 	createMenus()
 	void ensureToolbarAddsPage()
 })
 chrome.runtime.onStartup.addListener(() => {
 	log('browser startup')
+	// The one event that knows the browser started: a later worker start does not.
+	void recordSessionStart()
 	createMenus()
 	void ensureToolbarAddsPage()
 })

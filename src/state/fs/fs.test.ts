@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { ACCOUNTS } from '../../core/fs/accounts'
 import { FsError } from '../../core/fs/errors'
 import { renderListing } from '../../core/fs/listing'
 import { LM_ACCESS, USER_ACCESS } from '../../core/fs/mode'
@@ -19,6 +20,7 @@ import {
 	writeText,
 } from './fs'
 import { setFilesystemContext } from './providers'
+import type { TabEntry } from './providers'
 import * as store from './store'
 
 const CHAT = 'c1'
@@ -38,6 +40,23 @@ function conversationWith(messages: Conversation['messages']): Conversation {
 		messages,
 		summary: null,
 		contextTokens: 0,
+	}
+}
+
+/** One open tab as `/proc/tabs` reports it: every key, because the record has no optional ones. */
+function tabEntry(overrides: Partial<TabEntry> & { id: number }): TabEntry {
+	return {
+		windowId: 1,
+		index: 0,
+		url: 'https://acme.com/pricing',
+		title: 'Pricing',
+		active: false,
+		status: 'complete',
+		groupId: null,
+		openerTabId: null,
+		icon: null,
+		lastAccessed: 0,
+		...overrides,
 	}
 }
 
@@ -298,6 +317,51 @@ describe('rendered mounts', () => {
 		expect(providers).not.toContain('Bearer nope')
 	})
 
+	it('names the accounts and groups the mode column uses', async () => {
+		setFilesystemContext({ conversationId: CHAT, installedAt: 1_700_000_000_000 })
+
+		const names = (await listPath('/etc')).map((entry) => entry.name)
+		expect(names).toEqual(['group', 'local-browser-ai', 'passwd'])
+
+		const passwd = (await readText('/etc/passwd')).trimEnd().split('\n')
+		expect(passwd).toHaveLength(ACCOUNTS.length)
+		// The seven fields `passwd` has, with the password never set and no interactive shell.
+		for (const line of passwd) expect(line.split(':')).toHaveLength(7)
+		expect(passwd[0]).toMatch(/^user:x:1000:\d+:.+:\/home\/user:\/usr\/sbin\/nologin$/)
+		expect(passwd.join('\n')).toContain(':The default agent')
+
+		const group = (await readText('/etc/group')).trimEnd().split('\n')
+		for (const line of group) expect(line.split(':')).toHaveLength(4)
+		expect(group.join('\n')).toContain('agents:x:1000:')
+
+		// Dated by the build, like everything else that ships with it, and rendered rather than
+		// stored, so there is nothing to write.
+		expect((await statPath('/etc/passwd')).mtime).toBe(1_700_000_000_000)
+		expect(await code(writeText('/etc/passwd', 'root:x:0:0'))).toBe('EACCES')
+	})
+
+	it('dates a rendered file by its source, and says so when it has no time', async () => {
+		const conversation = { ...conversationWith([]), updatedAt: 1_700_000_001_000 }
+		setFilesystemContext({
+			conversationId: CHAT,
+			conversation,
+			installedAt: 1_700_000_000_000,
+			startedAt: 1_700_000_000_500,
+		})
+
+		// A chat's transcript changed when the chat did, not when it was listed.
+		expect((await statPath('transcript.md')).mtime).toBe(1_700_000_001_000)
+		expect((await statPath('/proc/version')).mtime).toBe(1_700_000_000_000)
+		expect((await statPath('/proc/cpuinfo')).mtime).toBe(1_700_000_000_500)
+		// The mount table is generated from figures that carry no write time of their own.
+		expect((await statPath('/proc/mounts')).mtime).toBe(0)
+
+		const mountsLine = renderListing(await listPath('/proc'))
+			.split('\n')
+			.find((row) => row.endsWith(' mounts'))
+		expect(mountsLine?.endsWith(' - mounts')).toBe(true)
+	})
+
 	it('renders the chat transcript and its summary next to the stored files', async () => {
 		setFilesystemContext({
 			conversationId: CHAT,
@@ -338,14 +402,20 @@ describe('rendered mounts', () => {
 		setFilesystemContext({
 			conversationId: CHAT,
 			tabs: [
-				{ id: 7, url: 'https://acme.com/pricing', title: 'Pricing', active: false },
-				{
+				tabEntry({ id: 7 }),
+				tabEntry({
 					id: 9,
+					windowId: 2,
+					index: 3,
 					url: 'https://example.com',
 					title: 'Example',
 					active: true,
+					status: 'loading',
+					groupId: 12,
+					openerTabId: 7,
 					icon: 'https://example.com/f.png',
-				},
+					lastAccessed: 1_760_000_000_000,
+				}),
 			],
 		})
 
@@ -355,17 +425,32 @@ describe('rendered mounts', () => {
 		const tabs = (await listPath('/proc/tabs')).map((entry) => entry.name)
 		expect(tabs).toEqual(['7.json', '9.json'])
 
+		// Every key is written, `null` where Chrome reported nothing, so two reads differ only
+		// where the tab did.
 		const seven = JSON.parse(await readText('/proc/tabs/7.json')) as Record<string, unknown>
 		expect(seven).toEqual({
 			id: 7,
+			windowId: 1,
+			index: 0,
 			url: 'https://acme.com/pricing',
 			title: 'Pricing',
 			active: false,
+			status: 'complete',
+			groupId: null,
+			openerTabId: null,
 			icon: null,
 		})
 		const nine = JSON.parse(await readText('/proc/tabs/9.json')) as Record<string, unknown>
 		expect(nine.active).toBe(true)
+		expect(nine.status).toBe('loading')
+		expect(nine.groupId).toBe(12)
+		expect(nine.openerTabId).toBe(7)
 		expect(nine.icon).toBe('https://example.com/f.png')
+
+		// The tab's only write is an access, so `lastAccessed` is the file's mtime rather than a
+		// key inside the JSON — and a tab Chrome never timed reports no time at all.
+		expect((await statPath('/proc/tabs/9.json')).mtime).toBe(1_760_000_000_000)
+		expect((await statPath('/proc/tabs/7.json')).mtime).toBe(0)
 
 		// Rendered, not stored: the listing produced a `virtual:` inode and left no row behind.
 		const [entry] = await listPath('/proc/tabs')
@@ -453,7 +538,7 @@ describe('rendered mounts', () => {
 	it('refuses to write a tab, which the browser owns', async () => {
 		setFilesystemContext({
 			conversationId: CHAT,
-			tabs: [{ id: 7, url: 'https://acme.com', title: 'Acme', active: true }],
+			tabs: [tabEntry({ id: 7, url: 'https://acme.com', title: 'Acme', active: true })],
 		})
 		expect(await code(writeText('/proc/tabs/7.json', '{}'))).toBe('EACCES')
 		expect(await code(removePath('/proc/tabs/7.json', USER_ACCESS))).toBe('EACCES')

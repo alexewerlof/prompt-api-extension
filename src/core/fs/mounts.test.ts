@@ -39,8 +39,15 @@ describe('findMount', () => {
 		expect(findMount('/nowhere/x')?.path).toBe('/')
 		expect(findMount('/home')?.path).toBe('/')
 		expect(findMount('/var')?.path).toBe('/')
-		expect(findMount('/etc')?.path).toBe('/')
 		expect(canWrite(ROOT_MOUNT, LM_ACCESS)).toBe(false)
+	})
+
+	it('gives the accounts their own mount above the settings one', () => {
+		expect(findMount('/etc')?.path).toBe('/etc')
+		expect(findMount('/etc/passwd')?.path).toBe('/etc')
+		expect(findMount('/etc/group')?.path).toBe('/etc')
+		// A more specific row wins, so the settings stay beside the accounts.
+		expect(findMount('/etc/local-browser-ai/settings.md')?.path).toBe('/etc/local-browser-ai')
 	})
 })
 

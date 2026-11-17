@@ -1,10 +1,11 @@
 # `src/files` — agent guide
 
-The file explorer: the stored tree as the user sees it. A full page of its own (`files.html`), opened from Settings →
-General → Data, and kept to one tab the way Settings is (`openFiles`).
+The file explorer: the stored tree as the user sees it. A full page of its own (`files.html`), opened from the **Files**
+row at the foot of the Settings rail, from Settings → General → Data, and kept to one tab the way Settings is
+(`openFiles`).
 
 Vocabulary for this area lives in `ontology.yml` under `filesystem` (filesystem, mount, inode, dent, link, mode, owner,
-working-directory, quarantine, page-library, rendered-file, transcript-file) plus `ui` for the panes.
+account, working-directory, quarantine, page-library, rendered-file, transcript-file) plus `ui` for the panes.
 
 Local rules:
 
@@ -12,10 +13,15 @@ Local rules:
   (`.nav-row--tree`), the `ls -l` table (`.table`) and the source pane (`.code-block`) are `src/styles/kit/` and all
   appear in `ui.html` (`#containers`, `#data`). A rule that paints one of those belongs in the kit, and
   `src/styles/kit.test.ts` enforces it.
-- The page reads as `user`, which is root, so it sees every entry including
-  `~/.local/share/local-browser-ai/pages/.incoming`. The **Model** column is what makes it a diagnostic tool: it is the
-  only place the permission model is visible, and it is why `listPath` takes `{ hidden: true }` here and never from a
-  tool.
+- The page reads as `user`, the account that owns the browser, so it sees every entry including
+  `~/.local/share/local-browser-ai/pages/.incoming`, and it is why `listPath` takes `{ hidden: true }` here and never
+  from a tool.
+- **The columns are `ls -l`'s, and nothing else.** Access is not derived into a column of its own: the owner and the
+  mode bits already say what `lm` may do, `lm` is an ordinary account, and `/etc/passwd` says who it is. A "Model"
+  column was a second opinion of the same bits and read as if it named the language model in use.
+- **A timestamp of `-` is a fact, not a gap.** `formatTimestamp(0)` is `-`, which is what a symlink and a rendered file
+  whose source has no write time report. Never fall back to the read time: a listing whose rows all changed at the same
+  instant is wrong about every one of them.
 - Three panes, three scroll containers. Never make the window the scroll parent — the bar and the pane headings have to
   stay put while a long transcript scrolls under them.
 - The tree is directories only. A file is reached from the listing, because a tree that mixes both has to be read

@@ -12,6 +12,7 @@ import {
 import { processExtraction } from '../browser/extract/pipeline'
 import type { TabAttachment } from '../browser/tools'
 import type { TabInfo } from '../browser/protocol'
+import type { TabEntry } from './fs/providers'
 import { isHttpUrl } from '../core/util'
 import { getChrome } from '../platform/chrome'
 import { groupConversationTab } from './tab-group'
@@ -37,25 +38,21 @@ function readableTab(tab: chrome.tabs.Tab): TabInfo | null {
 	}
 }
 
-/** One row of the tab list `/proc/tabs` renders. URL, title and icon only — never content. */
-export interface OpenTab {
-	id: number
-	url: string
-	title: string
-	/** The tab the panel would capture if the add button were pressed now. */
-	active: boolean
-	/** The page's favicon address, when Chrome reported one. */
-	icon?: string
-}
+/** One row of the tab list `/proc/tabs` renders: metadata only, never page content. */
+export type OpenTab = TabEntry
 
 /**
  * Every readable tab, in id order.
  *
- * The `tabs` permission carries the URL and the title and nothing else, which is exactly what
- * a `/proc`-style listing may show: which pages are open is context a model can act on ("the
- * user has the pricing page in another tab"), while the content still needs an attach.
+ * The `tabs` permission carries all of this and no content, which is exactly what a `/proc`-style
+ * listing may show: which pages are open, in what order, and which one the user has in front is
+ * context a model can act on ("the user has the pricing page in another tab"), while the text of
+ * a page still needs an attach.
  */
 export const openTabsStore = new Store<OpenTab[]>([])
+
+/** `chrome.tabs.TAB_GROUP_ID_NONE`, spelled out so a shim without the constant still works. */
+const TAB_GROUP_NONE = -1
 
 export async function refreshOpenTabs(): Promise<OpenTab[]> {
 	const chromeApi = getChrome()
@@ -72,10 +69,19 @@ export async function refreshOpenTabs(): Promise<OpenTab[]> {
 			)
 			.map((tab) => ({
 				id: tab.id,
+				windowId: tab.windowId,
+				index: tab.index ?? 0,
 				url: tab.url,
 				title: tab.title || tab.url,
 				active: Boolean(tab.active),
-				icon: tab.favIconUrl || undefined,
+				status: tab.status ?? 'complete',
+				// A tab the user has not grouped is `-1`; the record says `null`, because an id of -1
+				// is a sentinel rather than a group that happens to exist.
+				groupId: tab.groupId === undefined || tab.groupId === TAB_GROUP_NONE ? null : tab.groupId,
+				openerTabId: tab.openerTabId ?? null,
+				icon: tab.favIconUrl || null,
+				// Chrome 121+ reports it; older builds, and the test shim, do not.
+				lastAccessed: tab.lastAccessed ?? 0,
 			}))
 			.sort((a, b) => a.id - b.id)
 		openTabsStore.set(open)
@@ -108,7 +114,7 @@ export async function refreshActiveTab(): Promise<TabInfo | null> {
 }
 
 /**
- * Keep `activeTabStore` on the tab on screen.
+ * Keep `activeTabStore` on the tab on screen, and the `/proc/tabs` list on the tabs that exist.
  *
  * Tab events only. The store is what the composer labels its add button with, while a
  * prompt reads the tab for itself at submit, so a store that is a moment behind can never
@@ -118,11 +124,18 @@ export function initActiveTabTracking(): () => void {
 	const chromeApi = getChrome()
 	if (!chromeApi?.tabs?.query) return () => {}
 
-	const onActivated = () => void refreshActiveTab()
+	const onActivated = () => {
+		void refreshActiveTab()
+		// `active` and the tab's `lastAccessed` are both decided by this event.
+		void refreshOpenTabs()
+	}
 	// A tab keeps its id across a navigation but changes the origin the add button asks
-	// access for, so both the new URL and the end of the load re-read it.
+	// access for, so both the new URL and the end of the load re-read it. The end of the load
+	// is also what turns `status` from `loading` into `complete`, which is the only moment a
+	// `/proc/tabs` read would still say `loading` for a page that is already readable.
 	const onUpdated = (_tabId: number, info: { url?: string; status?: string }) => {
 		if (info.url || info.status === 'complete') void refreshActiveTab()
+		if (info.status === 'complete') void refreshOpenTabs()
 	}
 	// The list `/proc/tabs` renders has to follow tabs opening and closing, or a model that
 	// reads it would work from the set that existed when the panel booted.

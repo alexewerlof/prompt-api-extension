@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
 	BookMarked,
 	CpuAi,
+	FolderTree,
 	MemoryStick,
 	Notebook,
 	Palette,
@@ -23,6 +24,7 @@ import {
 	extensionUrl,
 	getManifest,
 	openExtensionSiteDetails,
+	openFiles,
 	openPlatformSettings,
 	platformSettingsUrl,
 } from '../platform/chrome'
@@ -47,32 +49,46 @@ const SECTION_ICONS: Record<SettingsSectionId, LucideIcon> = {
 	context: Notebook,
 }
 
-/* Two rail rows leave Settings for Chrome's own pages: shortcuts, updates and site access live
- * there and cannot be reproduced here. Neither is a section — no hash, no `SETTINGS_SECTIONS`
- * entry — so they are labelled and rendered after the divider, as the last rows of the menu. */
+/* The rows after the divider leave the sections. Two of them leave the extension for Chrome's
+ * own pages — shortcuts, updates and site access live there and cannot be reproduced here, so
+ * they carry the trailing external-link glyph Chrome uses. The first one stays inside it: the
+ * file explorer is a page of this extension, and it belongs a click away from the settings that
+ * describe the tree, not behind a hand-edited URL. */
 const RAIL_LINK_UNAVAILABLE = 'Available in the installed extension.'
 
 interface RailLink {
 	label: string
 	/** The row's own icon, leading it like a section row's icon and never replaced. */
 	icon: LucideIcon
-	/** `null` on the plain-web dev page, which has no extension id to name. */
-	url: string | null
+	/** Whether the row can open anything here. A `chrome://` page needs an extension id to name. */
+	available: boolean
+	/** Whether the row leaves the extension, which is what the trailing glyph says. */
+	leaves: boolean
 	open: () => Promise<void>
 }
 
 function railLinks(): RailLink[] {
 	return [
 		{
+			label: 'Files',
+			icon: FolderTree,
+			// The explorer is this extension's own page, so it resolves everywhere.
+			available: true,
+			leaves: false,
+			open: openFiles,
+		},
+		{
 			label: 'Platform Settings…',
 			icon: Puzzle,
-			url: platformSettingsUrl(),
+			available: platformSettingsUrl() !== null,
+			leaves: true,
 			open: openPlatformSettings,
 		},
 		{
 			label: 'Privacy and security…',
 			icon: Shield,
-			url: extensionSiteDetailsUrl(),
+			available: extensionSiteDetailsUrl() !== null,
+			leaves: true,
 			open: openExtensionSiteDetails,
 		},
 	]
@@ -157,16 +173,14 @@ export function SettingsApp() {
 				<hr className="settings__divider" />
 				{railLinks().map((link) => {
 					const Icon = link.icon
-					// A row with no URL has no id to name, so it stays visible but inert.
-					const available = link.url !== null
 					return (
 						<button
 							key={link.label}
 							type="button"
 							className="nav-row nav-row--rail settings__nav-action"
-							title={available ? link.label : RAIL_LINK_UNAVAILABLE}
+							title={link.available ? link.label : RAIL_LINK_UNAVAILABLE}
 							aria-label={link.label}
-							disabled={!available}
+							disabled={!link.available}
 							onClick={() => void link.open()}
 						>
 							<Icon size={20} />
@@ -174,7 +188,9 @@ export function SettingsApp() {
 							{/* Leaving Settings for a Chrome page is said by a trailing external-link glyph,
 							 * the way Chrome marks its own Extensions row. It goes with the label when the
 							 * rail collapses to icons. */}
-							<SquareArrowOutUpRight size={16} className="settings__nav-icon--trailing" />
+							{link.leaves && (
+								<SquareArrowOutUpRight size={16} className="settings__nav-icon--trailing" />
+							)}
 						</button>
 					)
 				})}

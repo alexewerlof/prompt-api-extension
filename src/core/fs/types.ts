@@ -82,6 +82,15 @@ export interface ProviderEntry {
 	text?: string
 	/** Overrides the mount's mode when a single file is stricter than its directory. */
 	mode?: number
+	/**
+	 * When this file really last changed, for `ls -l` and `stat`.
+	 *
+	 * A rendered file has a modification time like any other — `/proc/version` changed when this
+	 * build arrived, a chat's `transcript.md` when the chat did — so it is stated here rather than
+	 * invented by the reader. Omitted (or `0`) means the file has no time to report, and the
+	 * timestamp column says so instead of showing the moment it was read.
+	 */
+	at?: number
 }
 
 /**

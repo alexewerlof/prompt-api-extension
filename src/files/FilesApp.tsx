@@ -15,9 +15,9 @@ import { FileTree } from './FileTree'
  *
  * A diagnostic surface, not a second editor: it shows the tree the model works in — modes,
  * owners, links and the files that are rendered rather than stored — and lets the user delete
- * what should not be there. It reads as `user`, which is root, so it can see the capture
- * quarantine and every file the model wrote; the **Model** column says what the model itself
- * may do with each entry.
+ * what should not be there. It reads as `user`, the account that owns the browser, so it can
+ * see the capture quarantine and every file the model wrote; the mode and owner columns are
+ * what say what the agent itself may do, and `/etc/passwd` says who `lm` is.
  */
 export function FilesApp() {
 	const status = useStore(settingsStatusStore)

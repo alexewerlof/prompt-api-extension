@@ -1,4 +1,5 @@
 import { chatSegment, describeMounts, HOME, MOUNTS, PAGE_LIBRARY, SCRATCH } from '../../core/fs/mounts'
+import { renderGroup, renderPasswd } from '../../core/fs/accounts'
 import { parseSettingsForDisplay } from './redact'
 import type { MountProviderId } from '../../core/fs/mounts'
 import type { ProviderEntry } from '../../core/fs/types'
@@ -9,26 +10,55 @@ import { settingsStore } from '../settings'
 /**
  * The files a mount renders instead of storing.
  *
- * A projection, not a copy: `/etc` is read out of the settings document on every read, and a
- * chat's transcript out of the conversation record. Nothing here is written back, which is why
- * these mounts can never drift from the thing they describe — and why `transcript.md` costs
- * nothing to keep current while a run streams a token at a time.
+ * A projection, not a copy: `/etc/local-browser-ai` is read out of the settings document and
+ * `/etc/passwd` out of the account table on every read, and a chat's transcript out of the
+ * conversation record. Nothing here is written back, which is why these mounts can never drift
+ * from the thing they describe — and why `transcript.md` costs nothing to keep current while a
+ * run streams a token at a time.
  */
+
+/**
+ * A tab's load state, in `chrome.tabs.Tab.status`'s own words.
+ *
+ * `unloaded` is Chrome having discarded the page to save memory, which a tab that is simply
+ * still loading never reports — and it is the one value that says a read would have to reload it.
+ */
+export type TabStatus = 'loading' | 'complete' | 'unloaded'
 
 /**
  * One open tab, as `/proc/tabs` reports it.
  *
- * URL, title and icon only — never content. That is exactly what the `tabs` permission carries,
- * so this claims nothing the app cannot already see.
+ * Metadata only — never content. Every field is either in the `tabs` permission the extension
+ * already holds or the page's own favicon address, so this claims nothing the app cannot see.
+ * The record is written with every key present (`null` where Chrome reported nothing) so two
+ * reads of the same directory differ only where something really changed.
  */
 export interface TabEntry {
+	/** Chrome's tab id, which is also the file name. */
 	id: number
+	/** The window the tab is in. A tab can move between windows; it never changes chat. */
+	windowId: number
+	/** Position in that window's strip, 0-based: the only field that states the tab order. */
+	index: number
 	url: string
 	title: string
-	/** The tab is the one open in its window. */
+	/** The tab is the one showing in its window. */
 	active: boolean
-	/** The page's favicon address, when Chrome reported one. */
-	icon?: string
+	/** Whether the page has loaded, is still loading, or was unloaded to save memory. */
+	status: TabStatus
+	/** The tab group the user put it in, or `null` when it is ungrouped. */
+	groupId: number | null
+	/** The tab that opened this one, or `null` when nothing did. */
+	openerTabId: number | null
+	/** The favicon address, or `null` when Chrome reported none. */
+	icon: string | null
+	/**
+	 * When the tab was last the visible one, in ms since the epoch; `0` when Chrome does not say.
+	 *
+	 * Also the file's own modification time: a tab's only write is an access, so the timestamp
+	 * column is where it belongs and the JSON does not repeat it.
+	 */
+	lastAccessed: number
 }
 
 export interface FilesystemContext {
@@ -38,7 +68,7 @@ export interface FilesystemContext {
 	conversation?: Conversation | null
 	/** Every stored chat, for the index. */
 	chats?: ConversationMeta[]
-	/** Every open tab, URL and title only, for `/proc/tabs`. */
+	/** Every open tab, metadata only, for `/proc/tabs`. */
 	tabs?: ReadonlyArray<TabEntry>
 	/** Storage figures for `/proc/mounts`: already formatted, because this layer renders strings. */
 	storage?: { used: string; available: string }
@@ -46,6 +76,10 @@ export interface FilesystemContext {
 	versions?: { extension: string; browser: string; platform: string }
 	/** Logical cores, for `/proc/cpuinfo`. A browser may report none. */
 	hardwareConcurrency?: number
+	/** When this build first ran: the age of every file that ships with it. `0` when unknown. */
+	installedAt?: number
+	/** When the browser session started, for `/proc/cpuinfo`. `0` when the worker never saw it. */
+	startedAt?: number
 	/** Overrides the settings document, for tests. */
 	settings?: AppSettings
 }
@@ -69,6 +103,8 @@ export async function providerEntries(provider: MountProviderId, dir: string): P
 	switch (provider) {
 		case 'settings':
 			return settingsEntries(dir)
+		case 'accounts':
+			return accountsEntries(dir)
 		case 'system':
 			return systemEntries(dir)
 		case 'runtime':
@@ -93,6 +129,24 @@ function settingsEntries(dir: string): ProviderEntry[] {
 	]
 }
 
+/* ------------------------------------------------------------------- accounts */
+
+/**
+ * `/etc/passwd` and `/etc/group`, rendered from the account table.
+ *
+ * Two files rather than a directory of cards, because this is the standard way to say who an
+ * owner name is and an SLM has read these two files a great many times. They are dated by the
+ * build: the accounts ship with it, and no user action changes them.
+ */
+function accountsEntries(dir: string): ProviderEntry[] {
+	if (dir !== '/etc') return []
+	const at = context.installedAt ?? 0
+	return [
+		{ name: 'passwd', kind: 'file', text: renderPasswd(), mode: 0o444, at },
+		{ name: 'group', kind: 'file', text: renderGroup(), mode: 0o444, at },
+	]
+}
+
 /* -------------------------------------------------------------------- system */
 
 /**
@@ -108,9 +162,11 @@ function systemEntries(dir: string): ProviderEntry[] {
 	if (dir === '/usr/share') return [{ name: 'doc', kind: 'dir' }]
 	if (dir === '/usr/share/doc') return [{ name: 'local-browser-ai', kind: 'dir' }]
 	if (dir === SYSTEM_DOC) {
+		// The manual is part of the build, so it changed when the build arrived.
+		const at = context.installedAt ?? 0
 		return [
-			{ name: 'filesystem.md', kind: 'file', text: FILESYSTEM_DOC, mode: 0o440 },
-			{ name: 'tools.md', kind: 'file', text: TOOLS_DOC, mode: 0o440 },
+			{ name: 'filesystem.md', kind: 'file', text: FILESYSTEM_DOC, mode: 0o440, at },
+			{ name: 'tools.md', kind: 'file', text: TOOLS_DOC, mode: 0o440, at },
 		]
 	}
 	return []
@@ -151,6 +207,10 @@ page's content still means attaching it.
 - \`/proc/version\` — the extension and browser versions.
 - \`/proc/cpuinfo\` — the logical processor count and the platform.
 
+\`/etc/passwd\` and \`/etc/group\` name the accounts and groups the mode column uses: \`user\` is
+the person whose browser this is, \`lm\` is you, and every agent shares the group \`agents\`. Read
+them rather than guessing when a mode needs explaining.
+
 \`/tmp\` is emptied every time the browser starts. Use it for scratch that you do not need back;
 anything worth keeping belongs in the chat directory or in \`$XDG_DATA\`.
 
@@ -190,12 +250,15 @@ const TAB_SUFFIX = '.json'
  * missing one — which is what the note at the end of `cpuinfo` says.
  */
 async function runtimeEntries(dir: string): Promise<ProviderEntry[]> {
+	const installedAt = context.installedAt ?? 0
 	if (dir === '/proc') {
 		return [
-			{ name: 'cpuinfo', kind: 'file', text: renderCpuinfo(), mode: 0o440 },
+			// `cpuinfo` describes the browser session, so it changed when the browser started;
+			// `version` describes the build, so it changed when the build arrived.
+			{ name: 'cpuinfo', kind: 'file', text: renderCpuinfo(), mode: 0o440, at: context.startedAt ?? 0 },
 			{ name: 'mounts', kind: 'file', text: renderMounts(), mode: 0o440 },
 			{ name: 'tabs', kind: 'dir' },
-			{ name: 'version', kind: 'file', text: renderVersion(), mode: 0o440 },
+			{ name: 'version', kind: 'file', text: renderVersion(), mode: 0o440, at: installedAt },
 		]
 	}
 	if (dir === TABS_DIR) {
@@ -204,15 +267,33 @@ async function runtimeEntries(dir: string): Promise<ProviderEntry[]> {
 			kind: 'file' as const,
 			text: renderTab(tab),
 			mode: 0o440,
+			// A tab's only write is an access, so this is the one honest time it has.
+			at: tab.lastAccessed,
 		}))
 	}
 	return []
 }
 
-/** One tab as JSON, pretty-printed so a reader can scan it and `find_in_files` can match a line. */
+/**
+ * One tab as JSON, pretty-printed so a reader can scan it and `find_in_files` can match a line.
+ *
+ * Key order is fixed, and a group or an opener Chrome never reported is `null` rather than
+ * absent: the file a model re-reads should differ only where the tab did.
+ */
 function renderTab(tab: TabEntry): string {
 	return `${JSON.stringify(
-		{ id: tab.id, url: tab.url, title: tab.title, active: tab.active, icon: tab.icon ?? null },
+		{
+			id: tab.id,
+			windowId: tab.windowId,
+			index: tab.index,
+			url: tab.url,
+			title: tab.title,
+			active: tab.active,
+			status: tab.status,
+			groupId: tab.groupId,
+			openerTabId: tab.openerTabId,
+			icon: tab.icon,
+		},
 		null,
 		2,
 	)}\n`
@@ -282,7 +363,9 @@ const CHAT_ROOT = '/var/chats'
 
 async function chatEntries(dir: string): Promise<ProviderEntry[]> {
 	if (dir === CHAT_ROOT) {
-		return [{ name: 'index.md', kind: 'file', text: chatIndex(), mode: 0o440 }]
+		// The index changed when the newest chat did.
+		const at = (context.chats ?? []).reduce((newest, chat) => Math.max(newest, chat.lastMessageAt), 0)
+		return [{ name: 'index.md', kind: 'file', text: chatIndex(), mode: 0o440, at }]
 	}
 	const segment = dir.slice(CHAT_ROOT.length + 1)
 	if (!dir.startsWith(`${CHAT_ROOT}/`) || segment.includes('/')) return []
@@ -291,11 +374,24 @@ async function chatEntries(dir: string): Promise<ProviderEntry[]> {
 
 	const conversation = context.conversation
 	if (!conversation) return []
+	// Both files are views of the conversation record, so they changed when it did.
 	const entries: ProviderEntry[] = [
-		{ name: 'transcript.md', kind: 'file', text: renderTranscript(conversation), mode: 0o440 },
+		{
+			name: 'transcript.md',
+			kind: 'file',
+			text: renderTranscript(conversation),
+			mode: 0o440,
+			at: conversation.updatedAt,
+		},
 	]
 	if (conversation.summary) {
-		entries.push({ name: 'summary.md', kind: 'file', text: conversation.summary.text, mode: 0o440 })
+		entries.push({
+			name: 'summary.md',
+			kind: 'file',
+			text: conversation.summary.text,
+			mode: 0o440,
+			at: conversation.summary.createdAt,
+		})
 	}
 	return entries
 }

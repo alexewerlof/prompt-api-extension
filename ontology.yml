@@ -94,10 +94,11 @@ filesystem:
     link: a dent that points at an existing inode; a hard link shares the content, a symlink holds a path and is followed on read; code createHardLink, createSymlink, DentType.symlink; not shortcut, alias, reference
     mode: the permission bits, with the owner, group and other triads a model already knows; code modeString, canRead, canWrite, canExecute, MODE_DIR_SHARED; not permission, access level, rights
     owner: the account a file belongs to, `user` for the panel and Settings and `lm` for the model; code FsIdentity, Permitted.owner, owner column; not author, creator, user
+    account: one named identity a file can belong to, with a uid and a primary group, written in the two files that say who an owner name is; nothing in it grants access, because the modes do that; code Account, GroupAccount, ACCOUNTS, GROUPS, renderPasswd, renderGroup, accountOf, /etc/passwd, /etc/group; ui (read in the Files page and by the model); not login, credential, principal, identity
     working-directory: the chat directory a relative path resolves against; code defaultCwd, chatDirectory, resolvePath; not cwd, current directory, home
     quarantine: the directory a raw capture waits in until it is scrubbed, with no bits at all for the model; code .incoming, MODE_DIR_PRIVATE, capture; not inbox, staging, temp
     page-library: the shared directory every chat's page handles point into; code ~/.local/share/local-browser-ai/pages, PAGE_LIBRARY, page capture path; not downloads, cache, archive
-    tab-file: one open tab as a single JSON file, because its four fields are one record; code /proc/tabs/<id>.json, runtimeEntries, renderTab, TabEntry; ui Tabs; not tab directory, tab folder
+    tab-file: one open tab as a single JSON file, because its fields are one record; it names the tab, its window, its position in that window's strip, its url, title and load status, its group and opener, and its favicon, while the file's own mtime is when the tab was last the visible one; code /proc/tabs/<id>.json, runtimeEntries, renderTab, TabEntry, TabStatus; ui Tabs; not tab directory, tab folder, tab record
     tab-list: every open tab, rendered on read, readable with no capture and no grant; code /proc/tabs, openTabsStore, refreshOpenTabs, OpenTab; ui Tabs; not tab panel, tab bar, open pages
     xdg-root: the directory a Linux convention puts configuration or app data in, so the tree needs no teaching; code XDG_CONFIG, XDG_DATA, MEMORY_DIR, SKILLS_DIR; not app folder, data dir, dot dir
     runtime-file: a `/proc` entry rendered from what the browser already reports, never stored; code /proc/mounts, /proc/version, /proc/cpuinfo, runtimeEntries, readRuntimeFacts; not system file, status file
@@ -185,7 +186,6 @@ ui:
         file-explorer: the page that shows the stored tree in three panes and lets the user delete what should not be there; it reads as the user, so it sees what the model cannot; code files.html, src/files, FilesApp, openFiles; ui Files, Tree, Contents, Refresh, This directory is empty., Pick a file to read it.; not file manager, browser, finder
         file-tree: the pane that maps the directories from the root, one expandable level each; code FileTree, nav-row--tree, tree__row, tree__toggle; not sidebar, navigator, outline
         file-listing: the pane that lists one directory as `ls -l`, which is a `.table--sticky`; code FileListing, table, table__mono, listing__name; not table, grid, list
-        model-access-column: the listing column that says what the model may do with an entry, which is the only place the permission model is visible; code modelAccess, canRead, canWrite, LM_ACCESS; ui read, read/write, none, follows; not permissions column, acl
         path-breadcrumb: the bar above the panes that names the directory being listed, one click per ancestor; code Breadcrumb, breadcrumb, breadcrumb__crumb, breadcrumb__sep; not address bar, path bar, location
     composer:
         composer: the whole input area at the bottom, spending the panel's full width with no gutter, border or radius; code Composer, composer, composer--sized, composer--resizing; ui Message; not prompt box, input bar, message box
@@ -232,6 +232,7 @@ ui:
 settings:
     settings: the full-page surface opened from the header or a menu gear, optionally at a section; one tab, focused when already open; code src/settings, settings.html, SettingsApp, openSettings; ui Settings, Settings sections; not options, config, preferences
     settings-section: one page of it, chosen from the rail; code SettingsSectionId, SETTINGS_SECTIONS, SECTION_ALIASES, nav-row--rail; ui General, Appearance, Model Providers, Templates, Tools, Memory, Context; not tab, panel
+    settings-rail-action: a row at the foot of the rail that opens a page instead of a section, carrying the trailing external-link glyph only when it leaves the extension; code railLinks, settings__nav-action, settings__nav-icon--trailing, openFiles, openPlatformSettings, openExtensionSiteDetails; ui Files, Platform Settings…, Privacy and security…; not footer link, tab, external link
     settings-route: the fragment that names the open section, General the bare page; code parseSettingsHash, settingsSectionHash, settings.html#templates, SECTION_ALIASES; ui hash, settings.html#templates, #prompt-templates, #skills; not query string, path, tab
     settings-card: a titled group of related controls; code SettingsCard, group__title, group__head, group__actions, card, rows, field; ui Appearance, Rendering, System prompt, Tool Calls, Data, About, Compaction; not box, panel, widget
     settings-field: one labelled control row inside a card; code field__label, field__hint; ui Theme, Submit with, Font size, Math; not option, item, input

@@ -30,7 +30,6 @@ export function Data() {
 									Size
 								</th>
 								<th scope="col">Modified</th>
-								<th scope="col">Model</th>
 								<th scope="col">
 									<span className="sr-only">Delete</span>
 								</th>
@@ -50,7 +49,6 @@ export function Data() {
 								<td className="table__muted">user:user</td>
 								<td className="table__num">4.0K</td>
 								<td className="table__muted">2026-11-16 12:40</td>
-								<td className="table__muted">read</td>
 								<td className="listing__actions" />
 							</tr>
 							<tr className="table__row--selected">
@@ -66,7 +64,6 @@ export function Data() {
 								<td className="table__muted">user:user</td>
 								<td className="table__num">1.2K</td>
 								<td className="table__muted">2026-11-16 11:02</td>
-								<td className="table__muted">read / write</td>
 								<td className="listing__actions">
 									<button
 										type="button"
@@ -91,7 +88,6 @@ export function Data() {
 								<td className="table__muted">user:user</td>
 								<td className="table__num">—</td>
 								<td className="table__muted">—</td>
-								<td className="table__muted">follows</td>
 								<td className="listing__actions" />
 							</tr>
 						</tbody>

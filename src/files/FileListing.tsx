@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { FileText, Folder, Link2, Trash2 } from 'lucide-react'
 import { fsMessage } from '../core/fs/errors'
 import { formatTimestamp } from '../core/fs/listing'
-import { canRead, canWrite, LM_ACCESS, modeString, USER_ACCESS } from '../core/fs/mode'
+import { modeString, USER_ACCESS } from '../core/fs/mode'
 import { isMountAncestor, MOUNTS } from '../core/fs/mounts'
 import { ROOT } from '../core/fs/path'
 import type { FsStat } from '../core/fs/types'
@@ -15,22 +15,6 @@ interface ListingProps {
 	selected: string | null
 	onOpen: (entry: FsStat) => void
 	onDeleted: (path: string) => void
-}
-
-/**
- * What the model may do here, in one phrase — the reason the mode column is worth showing.
- *
- * The panel and Settings act as the user, who is root, so a mode only ever describes the
- * model. This column is where that stops being an implementation detail.
- */
-function modelAccess(entry: FsStat): string {
-	if (entry.type === 'symlink') return 'follows'
-	const read = canRead(entry, LM_ACCESS)
-	const write = canWrite(entry, LM_ACCESS)
-	if (read && write) return 'read/write'
-	if (read) return 'read'
-	if (write) return 'write'
-	return 'none'
 }
 
 /**
@@ -62,7 +46,12 @@ function isStructural(entry: FsStat): boolean {
 }
 
 /**
- * `ls -l`, plus the one column `ls` cannot know: what the model may do.
+ * `ls -l`, with the delete action each row earns.
+ *
+ * The columns are the ones `ls -l` prints and nothing more: the owner and the mode already say
+ * what the agent may do with an entry, because `lm` is an ordinary account in the group `agents`
+ * and `/etc/passwd` says so. A derived "model access" column was a second opinion of the same
+ * bits, and it read as if "Model" meant the language model in use.
  *
  * Deleting asks in place rather than through a modal: the row is the thing being removed, so
  * the confirmation belongs on it, and a native dialog would be the only one in the app.
@@ -131,9 +120,6 @@ export function FileListing({ path, revision, selected, onOpen, onDeleted }: Lis
 								Size
 							</th>
 							<th scope="col">Modified</th>
-							<th scope="col" title="What the model may do with this entry">
-								Model
-							</th>
 							<th scope="col">
 								<span className="sr-only">Delete</span>
 							</th>
@@ -169,10 +155,9 @@ export function FileListing({ path, revision, selected, onOpen, onDeleted }: Lis
 										{entry.owner}:{entry.group}
 									</td>
 									<td className="table__num">{formatBytes(entry.size)}</td>
-									<td className="table__muted">
-										{entry.type === 'symlink' ? '—' : formatTimestamp(entry.mtime)}
-									</td>
-									<td className="table__muted">{modelAccess(entry)}</td>
+									{/* `-` is the timestamp of an entry with no time of its own: a symlink, or a
+									    rendered file whose source carries none. */}
+									<td className="table__muted">{formatTimestamp(entry.mtime)}</td>
 									<td className="listing__actions">
 										{isStructural(entry) ? null : confirming === entry.path ? (
 											<span className="listing__confirm">

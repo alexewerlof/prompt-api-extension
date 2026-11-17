@@ -276,6 +276,7 @@ contents are stored (`real`) or rendered (`provider`), and what a denied write d
 roots carry one meaning each — how long will this still be here:
 
 ```text
+/etc                                          passwd, group — who the mode column names, rendered
 /etc/local-browser-ai                         rendered from settings, secrets redacted, no write bits
 /home/user                                    ~  Documents, plus the XDG dot-directories
 /home/user/.config/local-browser-ai           the user's configuration
@@ -301,26 +302,49 @@ table above), `version` (the manifest and the user agent) and `cpuinfo` (`naviga
 platform). Nothing here may cost a permission: history, bookmarks and downloads would, and RAM or clock speed are not
 exposed to an extension at all, so `cpuinfo` names the fields it cannot report rather than inventing numbers.
 
-`/home`, `/var`, `/usr` and `/etc` are above the mounts and are not rows of their own: `findMount` falls back to
-`ROOT_MOUNT` (`dr-xr-x---`), so a directory between the root and a mount resolves and is read-only by construction.
-`isMountAncestor` is the other half — `removePath` refuses a directory that holds a mount, because deleting `/home`
-would take the user's data with it and the next boot would rebuild it empty.
+`/home`, `/var` and `/usr` are above the mounts and are not rows of their own: `findMount` falls back to `ROOT_MOUNT`
+(`dr-xr-x---`), so a directory between the root and a mount resolves and is read-only by construction. `/etc` **is** a
+row — it renders `/etc/passwd` and `/etc/group` — and `/etc/local-browser-ai` is a more specific row beside it, which is
+the same nesting `/var/chats` uses (a mount that renders a file next to stored directories). `isMountAncestor` is the
+other half — `removePath` refuses a directory that holds a mount, because deleting `/home` would take the user's data
+with it and the next boot would rebuild it empty.
+
+**The accounts are `/etc/passwd` and `/etc/group`.** A mode names an owner and a group, so the two files that say what
+those names are belong at the standard path (`src/core/fs/accounts.ts` renders both, `accountsEntries` serves them).
+`user` is uid 1000 in group `user`; `lm` is uid 1001 in group `agents`, and its GECOS line says it is the default agent.
+No uid 0 row is written: `user` is the browser's own surface and is never checked against a mode, so a `root` row would
+claim a privilege the sandbox does not have. The files grant nothing — the modes do — and they are the answer to "who
+else can reach this" that the owner column alone cannot give.
 
 **The tab list is the one thing that comes free.** `activeTab` grants one page and only for a gesture, but the `tabs`
-permission already carries every open tab's URL, title and favicon, so `/proc/tabs/<id>.json` is a listing the model can
-read with no capture and no grant — enough to answer "you have the pricing page open in another tab". Content is still
-an attach; do not let the two blur when adding fields here.
+permission already carries every open tab's URL, title, favicon, window, position, load status, group and opener, so
+`/proc/tabs/<id>.json` is a listing the model can read with no capture and no grant — enough to answer "you have the
+pricing page open in another tab". Content is still an attach; do not let the two blur when adding fields here. **No
+creation or load time exists in that API.** `lastAccessed` (Chrome 121+) is when the tab was last the visible one, and
+it is the file's mtime rather than a key inside the JSON; `status` says `loading`/`complete`/`unloaded` but carries no
+clock. Real load timings need `webNavigation`, `history` or an injected `performance` entry, and every one of those is a
+permission or an attach — which is why they are absent and are not to be faked from a worker start.
 
-**A record is one file, not a folder.** A tab is `{ id, url, title, active, icon }` — one thing, so it is one JSON file:
-three files would cost three reads, three names and a path to remember for what the model wants whole. The same rule
-retired `/proc/tab`, which listed the one attached tab as `url` and `title` files: it duplicated what `/proc/tabs`
-already reports (`active: true`), so it was empty in practice and is now gone (`RETIRED_TREE` deletes it from an
-existing profile, only while it is empty).
+**A record is one file, not a folder.** A tab is one JSON object — `id`, `windowId`, `index`, `url`, `title`, `active`,
+`status`, `groupId`, `openerTabId`, `icon` — so it is one file: three files would cost three reads, three names and a
+path to remember for what the model wants whole. Every key is written, `null` when Chrome reported nothing, so two reads
+differ only where the tab did. The same rule retired `/proc/tab`, which listed the one attached tab as `url` and `title`
+files: it duplicated what `/proc/tabs` already reports (`active: true`), so it was empty in practice and is now gone
+(`RETIRED_TREE` deletes it from an existing profile, only while it is empty).
 
 **Nothing under `/proc` is stored.** `runtimeEntries` renders every file on each read, so the listing has `virtual:`
 inodes and no row in `inodes` — the files disappear by themselves when a tab closes, because nothing has to be deleted
 to make that true. The facts behind them (`openTabsStore`, `readRuntimeFacts`) are pushed into `filesystemContext` at
 boot rather than read per listing; a storage estimate on every `ls` would be a cost with no benefit.
+
+**A rendered file is dated by its source, or it says `-`.** `ProviderEntry.at` is the modification time a provider
+reports and `statOfProvider` never substitutes the read time — a listing whose rows all claimed to have changed at the
+same instant told the model nothing and was wrong about every one of them. So a tab's file is dated by `lastAccessed`, a
+chat's `transcript.md` by `conversation.updatedAt`, `index.md` by its newest chat, and `/proc/version`, `/etc/passwd`,
+`/etc/group` and the shipped docs by the build's install stamp (the manifest version, stamped when it first ran —
+`src/platform/boot.ts`). `/proc/cpuinfo` is the one file dated by a session, and the session stamp is written only by
+`runtime.onStartup`: a worker that woke later cannot know when the browser started, so it does not claim to.
+`/proc/mounts` and `/etc/local-browser-ai/*.md` have no time of their own and show `-`.
 
 **A capture is a record and a file, and they answer different questions.** The `pages` record keeps the frozen block the
 prompt carries and is never re-rendered; its markdown is _also_ written to
@@ -368,13 +392,14 @@ Settings shows a `changed` badge and a Reset only when the texts really differ �
 nothing — and a Reset restores the packaged copy rather than whatever the store happens to hold.
 
 **The file explorer is how the tree is verified.** `files.html` + `src/files/` is a page of its own (one tab, like
-Settings: `openFiles`) reached from Settings → General → Data. Three panes — the tree, that directory as `ls -l`, and
-the file — and a fourth column `ls` cannot know: what the model may do with each entry. It reads as `user`, which is
-root, so it shows `~/.local/share/local-browser-ai/pages/.incoming` and every file the model wrote; it passes
-`{ hidden: true }` to `listPath`, which is the one caller allowed to see dot entries. It never writes: no rename, no
-move, no create and no `chmod`, because those are capabilities the model reaches through tools and the user through
-Settings. Deleting asks in the row rather than in a modal — the row is the object — and a directory goes with its
-contents.
+Settings: `openFiles`), reached from the **Files** row at the foot of the Settings rail and from Settings → General →
+Data. Three panes — the tree, that directory as `ls -l`, and the file — and no derived column: the mode and owner are
+the answer to what the agent may do, because `lm` is an ordinary account and `/etc/passwd` says so. It reads as `user`,
+the account that owns the browser, so it shows `~/.local/share/local-browser-ai/pages/.incoming` and every file the
+model wrote; it passes `{ hidden: true }` to `listPath`, which is the one caller allowed to see dot entries. It never
+writes: no rename, no move, no create and no `chmod`, because those are capabilities the model reaches through tools and
+the user through Settings. Deleting asks in the row rather than in a modal — the row is the object — and a directory
+goes with its contents.
 
 ## Markdown view
 

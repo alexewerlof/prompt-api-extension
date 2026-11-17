@@ -13,7 +13,7 @@ import { FS_GROUP, type FsIdentity } from './types'
  * The roots encode what a model actually needs to know, which is *how long will this still be
  * here*:
  *
- *   /etc        configuration, read-only, secrets redacted
+ *   /etc        who the accounts are, and this extension's configuration
  *   /home/user  the user's durable data (~)
  *   /proc       live and revocable: the attached tab
  *   /usr/share  what ships with the extension
@@ -28,7 +28,7 @@ import { FS_GROUP, type FsIdentity } from './types'
 export type MountKind = 'real' | 'virtual'
 
 /** The providers a mount can name. Each is implemented in the state layer. */
-export type MountProviderId = 'settings' | 'system' | 'runtime' | 'chats'
+export type MountProviderId = 'settings' | 'system' | 'runtime' | 'chats' | 'accounts'
 
 export interface Mount {
 	path: string
@@ -79,6 +79,16 @@ export const CHAT_ROOT = '/var/chats'
 export const SCRATCH = '/tmp'
 
 export const MOUNTS: readonly Mount[] = [
+	{
+		path: '/etc',
+		kind: 'virtual',
+		provider: 'accounts',
+		owner: 'user',
+		group: FS_GROUP,
+		mode: 0o550,
+		denied: 'fail',
+		note: 'Who the accounts and groups in the mode column are.',
+	},
 	{
 		path: '/etc/local-browser-ai',
 		kind: 'virtual',

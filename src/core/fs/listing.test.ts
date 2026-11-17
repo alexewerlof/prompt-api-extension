@@ -63,4 +63,9 @@ describe('formatTimestamp', () => {
 	it('survives an unusable timestamp instead of printing NaN', () => {
 		expect(formatTimestamp(Number.NaN)).toBe('0000-00-00 00:00')
 	})
+
+	it('says a file has no time rather than printing the epoch', () => {
+		// A symlink is a name, and a rendered file can carry no write time; GNU would print 1970.
+		expect(formatTimestamp(0)).toBe('-')
+	})
 })

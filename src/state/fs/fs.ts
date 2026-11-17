@@ -176,7 +176,10 @@ function statOfProvider(mount: Mount, path: string, entry: ProviderEntry): FsSta
 		owner: mount.owner,
 		group: mount.group,
 		size: entry.text?.length ?? 0,
-		mtime: now(),
+		// The entry's own time, never the moment of the read: a rendered file that is stamped
+		// with `now()` on every listing reports a change that did not happen, and two files
+		// rendered in one listing would claim to have changed at the same instant.
+		mtime: entry.at ?? 0,
 		nlink: 1,
 	}
 }

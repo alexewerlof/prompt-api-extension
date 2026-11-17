@@ -1,5 +1,6 @@
 import { formatBytes } from '../../core/util'
 import { getManifest } from '../../platform/chrome'
+import { readBootStamps } from '../../platform/boot'
 import { storageEstimate } from '../database'
 
 /**
@@ -17,6 +18,10 @@ export interface RuntimeFacts {
 	storage?: { used: string; available: string }
 	versions?: { extension: string; browser: string; platform: string }
 	hardwareConcurrency?: number
+	/** When this build first ran, for `/proc/version` and the shipped files. `0` when unknown. */
+	installedAt?: number
+	/** When the browser session started, for `/proc/cpuinfo`. `0` when the worker never saw the start. */
+	startedAt?: number
 }
 
 /** A coarse browser name and version from the user agent: enough to name a bug report. */
@@ -51,12 +56,15 @@ function describePlatform(userAgent: string): string {
 export async function readRuntimeFacts(): Promise<RuntimeFacts> {
 	const userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent
 	const estimate = await storageEstimate()
+	const boot = await readBootStamps()
 	const facts: RuntimeFacts = {
 		versions: {
 			extension: getManifest().version,
 			browser: describeBrowser(userAgent),
 			platform: describePlatform(userAgent),
 		},
+		installedAt: boot.installedAt,
+		startedAt: boot.startedAt,
 	}
 	if (typeof navigator !== 'undefined' && typeof navigator.hardwareConcurrency === 'number') {
 		facts.hardwareConcurrency = navigator.hardwareConcurrency

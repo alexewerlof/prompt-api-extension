@@ -17,8 +17,16 @@ export interface ListingWidths {
 	size: number
 }
 
-/** Local time, to the minute, in a shape that sorts. */
+/**
+ * Local time, to the minute, in a shape that sorts.
+ *
+ * `0` is the one value that means "no time": an entry the filesystem cannot date — a symlink,
+ * which is a name rather than a stored file, or a rendered file whose source carries no write
+ * time. GNU prints an epoch date there, which would read as a real one; `-` says the same thing
+ * without inviting a model to subtract 1970 from anything.
+ */
 export function formatTimestamp(ms: number): string {
+	if (ms <= 0) return '-'
 	const date = new Date(ms)
 	if (Number.isNaN(date.getTime())) return '0000-00-00 00:00'
 	const pad = (value: number) => String(value).padStart(2, '0')

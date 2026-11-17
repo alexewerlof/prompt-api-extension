@@ -26,9 +26,16 @@ export function getManifest(): ManifestInfo {
 	return injected ?? { name: 'Local Browser AI', version: '3.0.0-dev', manifest_version: 3 }
 }
 
+/**
+ * The URL of a page this extension ships, relative in a plain web page.
+ *
+ * A browser that is not Chrome still has a `chrome` namespace with a `runtime` object on an
+ * ordinary page, and `runtime.getURL` is not part of it — checking the function rather than the
+ * namespace is what keeps the preview harness from throwing on a page that only needs a link.
+ */
 export function extensionUrl(path: string): string {
 	const chromeApi = getChrome()
-	if (chromeApi) return chromeApi.runtime.getURL(path)
+	if (chromeApi && typeof chromeApi.runtime.getURL === 'function') return chromeApi.runtime.getURL(path)
 	return new URL(path, document.baseURI).toString()
 }
 
