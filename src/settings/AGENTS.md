@@ -21,8 +21,8 @@ Local rules:
   section. A new section is a new rail item and a new ontology entry for each card title it adds. The order lives in
   `SETTINGS_SECTIONS` (`src/core/settings-routes.ts`); the rail renders it and `SECTION_ICONS` maps each id to its icon.
   There is deliberately **no Models section**: the model list, its facts and its reasoning select all live in the
-  provider editor, and the old `#models` fragment is an alias onto `#providers`. The Templates page was called
-  **Skills**, then **Prompt templates**, so `#skills` and `#prompt-templates` are aliases onto `#templates`.
+  provider editor. An unknown fragment (a hand-typed URL, a stale bookmark) lands on General — the router matches the
+  seven ids and nothing else.
 - Ownership follows the domain, not the page a card happened to start on. General keeps the tool-step cap, Data and
   About; Appearance owns everything about how the app looks and renders (theme, submit key, font size, Math, Code
   highlighting); Context owns the system prompt and compaction, because both are what the assembled prompt is made of.

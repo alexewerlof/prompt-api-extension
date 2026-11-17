@@ -10,7 +10,7 @@ import { startMockMcpServer } from './mock-mcp-server.mjs'
 /**
  * Loads the real unpacked extension into Chromium and checks the pieces the plain-page
  * harness cannot reach: the service worker, the typed RPC transport, the Settings page,
- * extension-only asset URLs, the page extractor, and the side panel behavior migration.
+ * extension-only asset URLs, the page extractor, and the side panel toolbar behavior.
  *
  * Branded Google Chrome refuses `--load-extension`, so this must run on Playwright's
  * bundled Chromium.
@@ -390,14 +390,15 @@ async function main() {
 		assert.deepEqual(failures, [])
 		await context.close()
 
-		// 6. Migration: a profile left with the v3 behavior (the toolbar button toggling the
-		//    panel) must be brought to the current one on start, whatever it was set to.
-		console.log('simulating a legacy profile…')
+		// 6. The toolbar click belongs to the worker: Chrome persists `openPanelOnActionClick`
+		//    per profile, and while it is on `action.onClicked` never fires. Whatever set it, the
+		//    worker resets it on every start, so a panel that only toggled is brought back.
+		console.log('a profile with the panel-toggle flag on…')
 		;({ context, extensionId } = await launch(profile))
-		const legacy = await context.newPage()
-		await legacy.goto(`chrome-extension://${extensionId}/side-panel.html`)
-		await legacy.waitForSelector('.app', { timeout: 20000 })
-		await legacy.evaluate(() => chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }))
+		const toggling = await context.newPage()
+		await toggling.goto(`chrome-extension://${extensionId}/side-panel.html`)
+		await toggling.waitForSelector('.app', { timeout: 20000 })
+		await toggling.evaluate(() => chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }))
 		await context.close()
 		;({ context, extensionId } = await launch(profile))
 		const repaired = await context.newPage()
@@ -412,7 +413,7 @@ async function main() {
 		assert.equal(current.openPanelOnActionClick, false, 'the worker should take over the toolbar click')
 		await context.close()
 
-		console.log('✔ extension: service worker, RPC, panel, Settings, extraction, behavior migration')
+		console.log('✔ extension: service worker, RPC, panel, Settings, extraction, toolbar behavior')
 	} catch (error) {
 		console.error(`✖ extension smoke test failed\n${error.stack ?? error}`)
 		process.exitCode = 1

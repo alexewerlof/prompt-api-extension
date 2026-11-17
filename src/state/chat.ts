@@ -31,6 +31,7 @@ import { AppError, toAppError } from '../providers/errors'
 import { buildProviderOptions, createLanguageModel } from '../providers/registry'
 import { settingsStore } from './settings'
 import { requestApproval, recordToolTab, attachTabForTool, refreshActiveTab } from './browser'
+import { runShellCommand } from './fs/shell'
 import { groupConversationTab } from './tab-group'
 import { memoryAccess, memoryStore } from './memory'
 import { buildMcpTools, enabledMcpServers, mcpWarningsStore, type McpToolBundle } from './mcp'
@@ -423,6 +424,7 @@ const toolContext: ToolContext = {
 	requestApproval,
 	onToolTab: recordToolTab,
 	attachTab: attachTabForTool,
+	runShell: runShellCommand,
 }
 
 interface RunOptions {

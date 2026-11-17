@@ -1,10 +1,10 @@
 import {
 	BookOpen,
-	Clock,
 	Database,
 	MemoryStick,
 	PocketKnife,
 	Search,
+	SquareTerminal,
 	TextSelect,
 	Wrench,
 	type LucideIcon,
@@ -19,7 +19,7 @@ import type { ToolCallPart, ToolCallState } from '../core/types'
 export const TOOL_LABELS: Record<string, string> = {
 	read_page: 'Reading page',
 	get_selection: 'Reading selection',
-	get_current_datetime: 'Checking the clock',
+	shell: 'Using the shell',
 	search_web: 'Searching the web',
 	remember: 'Saving to memory',
 	recall: 'Searching memory',
@@ -37,7 +37,7 @@ export const TOOL_STATE_LABELS: Record<ToolCallState, string> = {
 const TOOL_ICONS: Record<string, LucideIcon> = {
 	read_page: BookOpen,
 	get_selection: TextSelect,
-	get_current_datetime: Clock,
+	shell: SquareTerminal,
 	search_web: Search,
 	remember: MemoryStick,
 	recall: Database,

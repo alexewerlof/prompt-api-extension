@@ -1,11 +1,11 @@
 import { tool, type ToolSet } from 'ai'
 import { z } from 'zod'
 import type { MemoryItem, PageSnapshot, PageSource } from '../core/types'
-import { describeClock } from '../core/clock'
 import { openUrl, getTabSelection, searchWeb } from './client'
 import type { SearchDisposition } from './protocol'
 import { findInAttachment, readSection } from './extract/sections'
 import { clipToolText, MAX_TOOL_CHARS } from '../core/tool-text'
+import { SHELL_TOOL_DESCRIPTION } from '../core/fs/bin/registry'
 import { MEMORY_MAX_TEXT, MEMORY_MAX_TITLE, recallMemories, type MemoryAccess } from '../core/memory'
 
 export interface ToolContext {
@@ -42,6 +42,14 @@ export interface ToolContext {
 	 * marks the results a tool captured for its own use, which are not shown as references.
 	 */
 	attachTab(tabId: number, signal?: AbortSignal, source?: PageSource): Promise<TabAttachment>
+	/**
+	 * Run one shell command over the stored filesystem, as the model.
+	 *
+	 * Read-only, and it never asks: the modes on the tree decide what `lm` may read, so there is
+	 * nothing for an approval to add. The status is returned rather than thrown, because a lookup
+	 * that found nothing is a step the model can act on.
+	 */
+	runShell(command: string): Promise<{ output: string; status: number }>
 }
 
 /** What became of a tab a tool tried to add to the chat. */
@@ -74,9 +82,9 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
 		requiresApproval: false,
 	},
 	{
-		id: 'get_current_datetime',
-		label: 'Current date and time',
-		description: "Read today's date, weekday and time in the user's time zone and calendar.",
+		id: 'shell',
+		label: 'Run shell command',
+		description: 'List, read and search files in the browser’s own file tree with a read-only shell.',
 		requiresApproval: false,
 	},
 	{
@@ -424,25 +432,22 @@ export function buildTools(
 		})
 	}
 
-	if (enabled.has('get_current_datetime')) {
-		tools.get_current_datetime = tool({
-			description:
-				"Read the current date, weekday, week number and time in the user's time zone, calendar and clock convention. Call this instead of guessing whenever the answer depends on today, the weekday, the time of day or a relative date.",
+	if (enabled.has('shell')) {
+		tools.shell = tool({
+			description: SHELL_TOOL_DESCRIPTION,
 			inputSchema: z.object({
-				timeZone: z
+				command: z
 					.string()
-					.optional()
-					.describe('IANA time zone such as "Europe/Berlin". Defaults to the user local time zone.'),
+					.trim()
+					.min(1)
+					.max(400)
+					.describe('One command line, e.g. "ls -l /home/user/Documents" or "grep -n pricing /var/chats".'),
 			}),
-			execute: async ({ timeZone }) => {
-				try {
-					return { ok: true, ...describeClock(new Date(), timeZone) }
-				} catch {
-					return {
-						ok: false,
-						error: `Unknown time zone "${timeZone}". Use an IANA name such as "Europe/Berlin", or omit it for the user's zone.`,
-					}
-				}
+			execute: async ({ command }) => {
+				const result = await context.runShell(command)
+				// `status` is the shell's own exit code, and it is reported rather than thrown: a
+				// failed lookup is a step the model can act on, not a broken turn.
+				return { command, output: result.output, status: result.status }
 			},
 		})
 	}

@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest'
+import { MAX_SEGMENTS, parseShellLine, renderCommand, shellQuote } from './parse'
+
+function words(line: string): string[][] {
+	const parsed = parseShellLine(line)
+	if (!parsed.ok) throw new Error(parsed.error)
+	return parsed.segments.map((segment) => segment.words)
+}
+
+function error(line: string): string {
+	const parsed = parseShellLine(line)
+	if (parsed.ok) throw new Error('expected a refusal')
+	return parsed.error
+}
+
+describe('parseShellLine', () => {
+	it('splits on whitespace', () => {
+		expect(words('ls -l /home/user')).toEqual([['ls', '-l', '/home/user']])
+	})
+
+	it('collapses runs of whitespace, including tabs', () => {
+		expect(words('  cat \t a.md   b.md ')).toEqual([['cat', 'a.md', 'b.md']])
+	})
+
+	it('reads an empty line as no commands', () => {
+		expect(parseShellLine('')).toEqual({ ok: true, segments: [] })
+		expect(parseShellLine('   ')).toEqual({ ok: true, segments: [] })
+	})
+
+	it('groups inside single and double quotes', () => {
+		expect(words(`grep 'two words' x.md`)).toEqual([['grep', 'two words', 'x.md']])
+		expect(words('grep "two words" x.md')).toEqual([['grep', 'two words', 'x.md']])
+	})
+
+	it('keeps quotes of the other kind inside a quoted word', () => {
+		expect(words(`grep "it's here" x.md`)).toEqual([['grep', "it's here", 'x.md']])
+	})
+
+	it('reads an empty quoted argument as an argument', () => {
+		expect(words('grep "" x.md')).toEqual([['grep', '', 'x.md']])
+		expect(words('cat ""')).toEqual([['cat', '']])
+	})
+
+	it('does not split on a separator inside quotes', () => {
+		expect(words('grep "a;b" x.md')).toEqual([['grep', 'a;b', 'x.md']])
+		expect(words('grep "a&&b" x.md')).toEqual([['grep', 'a&&b', 'x.md']])
+	})
+
+	it('treats a quoted metacharacter as literal text', () => {
+		expect(words('ls "*"')).toEqual([['ls', '*']])
+		expect(words('grep "a.b" x.md')).toEqual([['grep', 'a.b', 'x.md']])
+	})
+
+	it('chains with a semicolon, recording the connector', () => {
+		const parsed = parseShellLine('pwd; ls /tmp')
+		expect(parsed).toEqual({
+			ok: true,
+			segments: [
+				{ words: ['pwd'], connector: 'first' },
+				{ words: ['ls', '/tmp'], connector: 'always' },
+			],
+		})
+	})
+
+	it('chains with &&, which the runner runs only after a success', () => {
+		const parsed = parseShellLine('ls /nope && pwd')
+		expect(parsed.ok && parsed.segments.map((segment) => segment.connector)).toEqual(['first', 'and'])
+	})
+
+	it('ignores an empty segment, so a trailing separator is harmless', () => {
+		expect(words('pwd;')).toEqual([['pwd']])
+		expect(words('pwd;;ls')).toEqual([['pwd'], ['ls']])
+		expect(words('pwd && && ls')).toEqual([['pwd'], ['ls']])
+	})
+
+	it('refuses a chain longer than the cap', () => {
+		const line = Array.from({ length: MAX_SEGMENTS + 1 }, () => 'pwd').join('; ')
+		expect(error(line)).toMatch(new RegExp(`at most ${MAX_SEGMENTS} commands`))
+	})
+
+	it('names the feature it refuses, not the character', () => {
+		expect(error('cat a | grep b')).toBe('pipes are not supported; pass the path to grep instead')
+		expect(error('ls > out.txt')).toBe('redirection is not supported; this shell is read-only')
+		expect(error('cat < in.txt')).toBe('redirection is not supported; this shell has no stdin')
+		expect(error('ls *.md')).toBe('globbing is not supported; pass a directory to ls')
+		expect(error('ls a?.md')).toBe('globbing is not supported; pass a directory to ls')
+		expect(error('cat $HOME/x')).toBe('variables are not supported; write the value out')
+		expect(error('cat `pwd`/x')).toBe('command substitution is not supported')
+		expect(error('cat a\\ b')).toBe('escapes are not supported; use quotes')
+	})
+
+	it('refuses a lone & but allows the && between two commands', () => {
+		expect(error('pwd &')).toMatch(/background jobs are not supported/)
+		expect(words('pwd && ls')).toEqual([['pwd'], ['ls']])
+	})
+
+	it('reports an unterminated quote instead of guessing', () => {
+		expect(error("grep 'abc x.md")).toBe('unterminated single quote')
+		expect(error('grep "abc x.md')).toBe('unterminated double quote')
+	})
+})
+
+describe('shellQuote', () => {
+	it('leaves a plain word alone', () => {
+		expect(shellQuote('/var/chats/c1/pages')).toBe('/var/chats/c1/pages')
+		expect(shellQuote('grep')).toBe('grep')
+	})
+
+	it('quotes a word with a space or a metacharacter', () => {
+		expect(shellQuote('two words')).toBe('"two words"')
+		expect(shellQuote('a|b')).toBe('"a|b"')
+	})
+
+	it('falls back to single quotes when the word holds a double quote', () => {
+		expect(shellQuote('say "hi"')).toBe(`'say "hi"'`)
+	})
+
+	it('renders an empty word as an empty pair of quotes', () => {
+		expect(shellQuote('')).toBe("''")
+	})
+})
+
+describe('renderCommand', () => {
+	it('echoes the parsed words, so a quoted argument stays visibly quoted', () => {
+		expect(renderCommand(['grep', 'two words', 'x.md'])).toBe('grep "two words" x.md')
+	})
+})

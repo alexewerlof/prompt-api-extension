@@ -85,7 +85,7 @@ export function allDents(): Dent[] {
 	return [...dents.values()]
 }
 
-/** Used by tests and by the migration that writes the standard tree once. */
+/** Used by tests, and by `initFilesystem` before it writes the standard tree. */
 export function reset(): void {
 	inodes.clear()
 	dents.clear()

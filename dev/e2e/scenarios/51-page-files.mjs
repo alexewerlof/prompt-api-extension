@@ -7,10 +7,10 @@ export const name = '51-page-files'
  * Adding a page writes a document, not just a record.
  *
  * The record in `pages` is what the prompt reads; the markdown also lands in
- * `~/Downloads/pages/<host>-<slug>-<stamp>.md`, and the chat gets `pages/p1` as a symlink into
- * it. Two things follow, and both are why this scenario exists: the model can `read_file` a
- * range of a page instead of the whole thing, and "remove this page from the chat" unlinks a
- * name rather than deleting the document.
+ * `~/.local/share/local-browser-ai/pages/<host>-<slug>-<stamp>.md`, and the chat gets `pages/p1`
+ * as a symlink into it. Two things follow, and both are why this scenario exists: the model can
+ * `head` a range of a page instead of the whole thing, and "remove this page from the chat"
+ * unlinks a name rather than deleting the document.
  *
  * Read straight out of IndexedDB: the filesystem *is* storage, and asserting it through the
  * explorer would test the page rather than the write. No model call happens, so no server.

@@ -24,20 +24,6 @@ export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]['id']
 export const DEFAULT_SETTINGS_SECTION: SettingsSectionId = 'general'
 
 /**
- * Fragments that named a section which has since merged into another one. `#mcp` was its
- * own page until MCP servers joined Built-in Tools under `#tools`, `#models` was its own
- * page until the model list moved into the provider editor, and `#skills` named the section
- * now called Templates, which was `#prompt-templates` before its caption was shortened; a
- * bookmark or the gear of an older build still has to land somewhere useful.
- */
-const SECTION_ALIASES: Record<string, SettingsSectionId> = {
-	mcp: 'tools',
-	models: 'providers',
-	skills: 'templates',
-	'prompt-templates': 'templates',
-}
-
-/**
  * The section a fragment names. The id is matched case-insensitively, and anything unknown —
  * including an empty fragment — falls back to the landing section so a mistyped URL opens a
  * usable page.
@@ -45,8 +31,7 @@ const SECTION_ALIASES: Record<string, SettingsSectionId> = {
 export function parseSettingsHash(hash: string): SettingsSectionId {
 	const name = hash.replace(/^#/, '').toLowerCase()
 	const match = SETTINGS_SECTIONS.find((section) => section.id === name)
-	if (match) return match.id
-	return SECTION_ALIASES[name] ?? DEFAULT_SETTINGS_SECTION
+	return match ? match.id : DEFAULT_SETTINGS_SECTION
 }
 
 /** The canonical fragment for a section: empty for the landing section, else `#<id>`. */

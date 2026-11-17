@@ -16,7 +16,7 @@ import { bm25Rank } from './context/lexical'
 import type { MemoryDocument, MemoryExport, MemoryItem, MemoryMode, MemorySettings, MemorySource } from './types'
 import { createId } from './util'
 
-/** Version of the stored memory document. Bump it with a migration in `normalizeMemoryDocument`. */
+/** Version of the stored memory document. `normalizeMemoryDocument` rewrites whatever was read into this shape. */
 export const MEMORY_VERSION = 1
 
 export const MEMORY_EXPORT_KIND = 'local-browser-ai.memory'

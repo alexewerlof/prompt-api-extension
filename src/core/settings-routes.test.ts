@@ -23,16 +23,6 @@ describe('parseSettingsHash', () => {
 		expect(parseSettingsHash('#/nope')).toBe(DEFAULT_SETTINGS_SECTION)
 		expect(parseSettingsHash('#Nope/')).toBe(DEFAULT_SETTINGS_SECTION)
 	})
-
-	it('lands a retired section on the one that absorbed it', () => {
-		expect(parseSettingsHash('#models')).toBe('providers')
-		expect(parseSettingsHash('#mcp')).toBe('tools')
-		// The page was called Skills, then Prompt templates, before its caption was shortened.
-		expect(parseSettingsHash('#skills')).toBe('templates')
-		expect(parseSettingsHash('#Skills')).toBe('templates')
-		expect(parseSettingsHash('#prompt-templates')).toBe('templates')
-		expect(parseSettingsHash('#Prompt-Templates')).toBe('templates')
-	})
 })
 
 describe('settingsSectionHash', () => {

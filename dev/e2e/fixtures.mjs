@@ -1,6 +1,6 @@
 /** Settings fixtures and page-strip helpers shared by the browser scenarios. */
 
-export const ALL_TOOLS = ['read_page', 'get_selection', 'get_current_datetime', 'search_web', 'remember', 'recall']
+export const ALL_TOOLS = ['read_page', 'get_selection', 'shell', 'search_web', 'remember', 'recall']
 
 /** Tools that never ask before running; `read_page` with a URL and memory updates do. */
 export const AUTO_APPROVED_TOOLS = ALL_TOOLS.filter((id) => id !== 'remember')
@@ -8,7 +8,7 @@ export const AUTO_APPROVED_TOOLS = ALL_TOOLS.filter((id) => id !== 'remember')
 export function localSettings(endpoint, overrides = {}) {
 	const model = overrides.model ?? 'fake-model'
 	return {
-		version: 12,
+		version: 14,
 		providers: [
 			{
 				id: 'local',

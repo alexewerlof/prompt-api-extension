@@ -192,41 +192,6 @@ describe('pages', () => {
 
 		expect(await loadPages(conversation.id)).toEqual([])
 	})
-
-	it('adopts a chat that stored its page inline', async () => {
-		// What a chat saved before pages had their own store looks like: one snapshot
-		// under `attachments`, no handle, no block, no page record.
-		const legacy = {
-			...savedChat('Old chat', [message('what does this cost?', 1_000)]),
-			attachments: [
-				{
-					id: createId('page'),
-					url: 'https://example.com/legacy',
-					title: 'Legacy page',
-					markdown: '# Legacy page\n\nIt costs 10 EUR.',
-					outline: [{ id: 'h0', level: 1, text: 'Legacy page', line: 0 }],
-					chunks: [{ id: createId('chunk'), heading: 'Legacy page', text: 'It costs 10 EUR.', line: 0 }],
-					capturedAt: 1_000,
-					stale: false,
-					truncated: false,
-					totalChars: 30,
-				},
-			],
-		}
-		await saveConversation(legacy as unknown as Conversation)
-
-		await openConversation(legacy.id)
-
-		const adopted = pagesStore.get()
-		expect(adopted).toHaveLength(1)
-		expect(adopted[0]?.handle).toBe('p1')
-		expect(adopted[0]?.block).toContain('## Page p1 — Legacy page')
-
-		// The block has to reach a turn, or the tools would offer a page nobody saw.
-		const userMessage = conversationStore.get().messages.find((entry) => entry.role === 'user')
-		expect(userMessage?.parts[0]).toEqual({ type: 'page-ref', pageId: adopted[0]?.id })
-		expect(adopted[0]?.messageId).toBe(userMessage?.id)
-	})
 })
 
 describe('restoreLastConversation', () => {

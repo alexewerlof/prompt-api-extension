@@ -41,30 +41,15 @@ export async function run(ctx) {
 
 	// A deep link opens its section directly, which is what the panel's gears use.
 	const base = page.url().split('#')[0]
-	await page.goto(`${base}#mcp`)
+	await page.goto(`${base}#tools`)
 	await page.waitForSelector('.settings')
-	// `#mcp` had its own page before the merge; the alias lands on Tools and the fragment
-	// is rewritten, so the URL always names the section on screen.
 	assert.equal(await page.locator(ACTIVE).textContent(), 'Tools')
 	assert.equal(await page.evaluate(() => location.hash), '#tools')
 
-	// The same for the retired Models page, whose model list now lives in the provider editor.
-	await page.goto(`${base}#models`)
+	// A fragment that names no section opens General rather than a blank page.
+	await page.goto(`${base}#mcp`)
 	await page.waitForSelector('.settings')
-	assert.equal(await page.locator(ACTIVE).textContent(), 'Model Providers')
-	assert.equal(await page.evaluate(() => location.hash), '#providers')
-
-	// The section was called Skills, then Prompt templates, before its caption was shortened;
-	// both fragments still land there and are rewritten, so the URL names the section on screen.
-	await page.goto(`${base}#skills`)
-	await page.waitForSelector('.settings')
-	assert.equal(await page.locator(ACTIVE).textContent(), 'Templates')
-	assert.equal(await page.evaluate(() => location.hash), '#templates')
-
-	await page.goto(`${base}#prompt-templates`)
-	await page.waitForSelector('.settings')
-	assert.equal(await page.locator(ACTIVE).textContent(), 'Templates')
-	assert.equal(await page.evaluate(() => location.hash), '#templates')
+	assert.equal(await page.locator(ACTIVE).textContent(), 'General')
 
 	// A hand-typed name is matched case-insensitively.
 	await page.goto(`${base}#Templates`)

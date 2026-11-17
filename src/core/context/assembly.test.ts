@@ -288,7 +288,7 @@ describe('toModelMessages', () => {
 					{
 						type: 'tool-call',
 						toolCallId: 'call_1',
-						toolName: 'read_page_section',
+						toolName: 'read_page',
 						input: { heading: 'Teams' },
 						state: 'complete',
 						output: { text: 'Teams costs 25 EUR per seat.' },
@@ -309,7 +309,7 @@ describe('toModelMessages', () => {
 					{
 						type: 'tool-call',
 						toolCallId: 'call_1',
-						toolName: 'read_page_section',
+						toolName: 'read_page',
 						input: { heading: 'Teams' },
 					},
 				],
@@ -320,7 +320,7 @@ describe('toModelMessages', () => {
 					{
 						type: 'tool-result',
 						toolCallId: 'call_1',
-						toolName: 'read_page_section',
+						toolName: 'read_page',
 						output: { type: 'json', value: { text: 'Teams costs 25 EUR per seat.' } },
 					},
 				],
@@ -339,7 +339,7 @@ describe('toModelMessages', () => {
 					{
 						type: 'tool-call',
 						toolCallId: 'call_1',
-						toolName: 'read_page_section',
+						toolName: 'read_page',
 						input: { heading: 'Nope' },
 						state: 'error',
 						error: 'No section matching "Nope".',
@@ -357,7 +357,7 @@ describe('toModelMessages', () => {
 				{
 					type: 'tool-result',
 					toolCallId: 'call_1',
-					toolName: 'read_page_section',
+					toolName: 'read_page',
 					output: { type: 'error-text', value: 'No section matching "Nope".' },
 				},
 			],
@@ -372,7 +372,7 @@ describe('toModelMessages', () => {
 				role: 'assistant',
 				parts: [
 					{ type: 'text', text: 'Reading.' },
-					{ type: 'tool-call', toolCallId: 'call_1', toolName: 'find_in_page', input: {}, state: 'running' },
+					{ type: 'tool-call', toolCallId: 'call_1', toolName: 'read_page', input: {}, state: 'running' },
 				],
 				createdAt: 0,
 				status: 'aborted',

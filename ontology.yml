@@ -13,8 +13,8 @@
 # or pipeline stage gets a line here in the same change that adds it.
 
 meta:
-    version: 19
-    updated: 2026-11-16
+    version: 22
+    updated: 2026-11-17
     status: contract
     shipped: false
 
@@ -104,6 +104,10 @@ filesystem:
     runtime-file: a `/proc` entry rendered from what the browser already reports, never stored; code /proc/mounts, /proc/version, /proc/cpuinfo, runtimeEntries, readRuntimeFacts; not system file, status file
     rendered-file: a path a mount produces on read instead of storing, such as /etc/providers.md or a chat's transcript; code MountProvider, providerEntries, ProviderEntry; not virtual file, generated file, view
     transcript-file: the chat so far, rendered from the conversation record so the model can re-read what compaction dropped; code transcript.md, renderTranscript, summary.md; not history, log, export
+    shell: the read-only command line the model uses to look around the tree; one tool (`shell`) whose one argument is a command line; it runs as `lm`, so the modes decide what it can reach, and it has no pipes, redirection, globs, variables, programs or network; code src/core/fs/bin, src/core/fs/shell, runShell, runShellCommand, registry.ts, COMMANDS, describe.ts, SHELL_TOOL_DESCRIPTION, createHelpCommand; ui Run shell command, Using the shell; not terminal, console, bash, interpreter
+    command: one verb of the shell, a pure function of an argument list and a context; a command is not a tool — the tool is `shell`, and a command is what its argument names; the tool description and `help` are both generated from the registry, so the model's list and the shell's behaviour cannot disagree; code CommandEntry, Command, src/core/fs/bin/<name>.ts, usage, summary; not tool, function, subcommand
+    shell-port: the three filesystem calls a command is given, so a command never resolves a path and never imports the store; code ShellFs, statPath/listPath/readText binding in src/state/fs/shell.ts, testFs; not adapter, driver, backend
+    terminal: the unlinked page that runs the model's own shell for inspection, as `lm` and with no model in the loop; it prints the tool result verbatim, so what it shows is what the model reads; code terminal.html, src/terminal, TerminalApp, Ctrl+L; ui Terminal, Running as lm; not console, shell page, repl, devtools
 
 # Durable notes that can enter the context.
 memory:
@@ -145,7 +149,7 @@ tools:
     tool-call: one invocation by the model, with input, output and state; code ToolCallPart, ToolCallState, running, complete, error; ui waiting, running, done, failed, denied; not invocation, tool use
     tool-output: what a tool returns, clipped and treated as untrusted; code MAX_TOOL_CHARS, clipToolText, tool-text.ts; ui Output, Error, truncated; not payload, body, result payload
     approval: the inline question before an action tool runs; code requestApproval, resolveApproval, approvalsStore; ui Allow this action?, Allow, Deny; not confirmation, permission, consent
-    auto-approve: the control that lets a tool or a whole tool set skip that question; code autoApprove, autoApproveTools, TOOLS_ADDED_IN, setMcpToolAutoApprove; ui Auto-approve, Run without asking, Run {tool} without asking, Run {server} tools without asking; not always allow, trust, whitelist, autorun
+    auto-approve: the control that lets a tool or a whole tool set skip that question; code autoApprove, autoApproveTools, setMcpToolAutoApprove; ui Auto-approve, Run without asking, Run {tool} without asking, Run {server} tools without asking; not always allow, trust, whitelist, autorun
     mcp: Model Context Protocol, HTTP servers whose tools join the built-ins; code @ai-sdk/mcp, mcp.ts, net-rules.ts; ui MCP, MCP servers; not connector, plugin system, integration
     mcp-server: one configured Streamable HTTP endpoint, shown as one tool set; code McpServerSettings, McpServerCard, tools.mcp, mcpServerKey; ui MCP servers, Add MCP server, URL, Headers, Refresh, Edit, Remove; not remote server, tool server, endpoint
     mcp-server-editor: the form that adds or edits one server in place of its row; code McpServerEditor, mcp-editor; ui Add an MCP server, Edit {server}, Add server, Save server, Test connection, Cancel; not panel, dialog, modal
@@ -231,15 +235,15 @@ ui:
 # The full-page configuration surface. Called Settings in code, UI and docs alike.
 settings:
     settings: the full-page surface opened from the header or a menu gear, optionally at a section; one tab, focused when already open; code src/settings, settings.html, SettingsApp, openSettings; ui Settings, Settings sections; not options, config, preferences
-    settings-section: one page of it, chosen from the rail; code SettingsSectionId, SETTINGS_SECTIONS, SECTION_ALIASES, nav-row--rail; ui General, Appearance, Model Providers, Templates, Tools, Memory, Context; not tab, panel
+    settings-section: one page of it, chosen from the rail; code SettingsSectionId, SETTINGS_SECTIONS, nav-row--rail; ui General, Appearance, Model Providers, Templates, Tools, Memory, Context; not tab, panel
     settings-rail-action: a row at the foot of the rail that opens a page instead of a section, carrying the trailing external-link glyph only when it leaves the extension; code railLinks, settings__nav-action, settings__nav-icon--trailing, openFiles, openPlatformSettings, openExtensionSiteDetails; ui Files, Platform Settings…, Privacy and security…; not footer link, tab, external link
-    settings-route: the fragment that names the open section, General the bare page; code parseSettingsHash, settingsSectionHash, settings.html#templates, SECTION_ALIASES; ui hash, settings.html#templates, #prompt-templates, #skills; not query string, path, tab
+    settings-route: the fragment that names the open section, General the bare page; code parseSettingsHash, settingsSectionHash, settings.html#templates; ui hash, settings.html#templates, settings.html#tools; not query string, path, tab
     settings-card: a titled group of related controls; code SettingsCard, group__title, group__head, group__actions, card, rows, field; ui Appearance, Rendering, System prompt, Tool Calls, Data, About, Compaction; not box, panel, widget
     settings-field: one labelled control row inside a card; code field__label, field__hint; ui Theme, Submit with, Font size, Math; not option, item, input
     switch: the on/off control for booleans; code Switch, SwitchField, role=switch; ui Auto-approve, Run without asking, Enable memory, Send requests without an Origin header, Use {model id}; not toggle, checkbox, slider
     checkbox: the availability control, full, empty or dashed when a tool set is partly on; code Checkbox, checkbox, indeterminate, SelectionState; ui Enable {tool}, Enable {server}, Enable every built-in tool, Run every built-in tool without asking, Run {server} tools without asking; not toggle, tickbox
     tool-tree: the expandable tree of tool sets in the composer's Tools menu; code ToolTree, tool-tree__group, tool-tree__toggle, tool-tree__row, mcpServerSelection; ui Tools, Built-in, Expand, Collapse, Manage tools; not accordion, dropdown list, submenu
-    settings-version: the schema version that migrates fields and tools once; code SETTINGS_VERSION, migrateSettings, TOOLS_ADDED_IN; not schema version, config version
+    settings-version: the schema version this build writes; a document at any other version is replaced by the defaults, because there is no migration path; code SETTINGS_VERSION, settingsSchema version literal; not schema version, config version
     platform-settings: this extension's own entry in Chrome's Extensions page, opened from the rail under the divider; keyboard shortcuts, allow-in-incognito and the update controls live there and no extension can reproduce them; code openPlatformSettings, platformSettingsUrl, settings__nav-action; ui Platform Settings…, Available in the installed extension.; not extension settings, browser settings, options page
     extension-site-settings: this extension's own entry in Chrome's site settings, opened from the rail beside Platform Settings…; the permissions for its origin — notifications, camera, pop-ups — live there; code openExtensionSiteDetails, extensionSiteDetailsUrl, settings__nav-action; ui Privacy and security…, Available in the installed extension.; not permissions page, site access page, browser settings
     rail-link: a rail row that leaves Settings for one of Chrome's own pages instead of opening a section, carrying its own leading icon and a trailing external-link glyph; code railLinks, RailLink, RAIL_LINK_UNAVAILABLE, settings__nav-icon--trailing, settings__divider; ui Platform Settings…, Privacy and security…, Available in the installed extension.; not footer link, section, hash route

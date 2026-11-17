@@ -56,7 +56,7 @@ describe('estimateMessageTokens', () => {
 				{
 					type: 'tool-call',
 					toolCallId: 't1',
-					toolName: 'find_in_page',
+					toolName: 'read_page',
 					input: { query: 'x'.repeat(40) },
 					state: 'complete',
 					output: 'y'.repeat(80),
@@ -68,7 +68,7 @@ describe('estimateMessageTokens', () => {
 				{
 					type: 'tool-call',
 					toolCallId: 't1',
-					toolName: 'find_in_page',
+					toolName: 'read_page',
 					input: { query: 'x'.repeat(40) },
 					state: 'running',
 				},

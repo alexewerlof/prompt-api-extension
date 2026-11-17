@@ -102,17 +102,6 @@ describe('initFilesystem', () => {
 		expect(chatDirectory('chat_')).toBe('/var/chats/_')
 	})
 
-	it('renames a chat directory created under its raw id, keeping what is inside', async () => {
-		// Simulate a profile written before the rule: the directory is the raw id.
-		await makeDirectory('/var/chats/chat_legacy', USER_ACCESS)
-		await writeText('/var/chats/chat_legacy/notes.md', 'kept', USER_ACCESS)
-
-		await initFilesystem()
-
-		expect(await pathExists('/var/chats/chat_legacy', USER_ACCESS)).toBe(false)
-		expect(await readText('/var/chats/legacy/notes.md', USER_ACCESS)).toBe('kept')
-	})
-
 	it('leaves a chat already at its clean name alone', async () => {
 		await makeDirectory('/var/chats/clean', USER_ACCESS)
 		await writeText('/var/chats/clean/a.md', 'x', USER_ACCESS)

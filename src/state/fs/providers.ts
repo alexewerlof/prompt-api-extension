@@ -1,5 +1,6 @@
 import { chatSegment, describeMounts, HOME, MOUNTS, PAGE_LIBRARY, SCRATCH } from '../../core/fs/mounts'
 import { renderGroup, renderPasswd } from '../../core/fs/accounts'
+import { SYSTEM_NAME } from '../../core/fs/system'
 import { parseSettingsForDisplay } from './redact'
 import type { MountProviderId } from '../../core/fs/mounts'
 import type { ProviderEntry } from '../../core/fs/types'
@@ -191,8 +192,8 @@ drwxrwx--- 2 user agents    0 2026-11-16 10:22 memory      # you may write here
 lrwxrwxrwx 1 user agents   58 2026-11-16 10:22 p1 -> ${PAGE_LIBRARY}/acme.com-pricing.md
 \`\`\`
 
-A symlink is another name for a file; \`read_file\` follows it. A file with a link count above 1
-has more than one name, which is how a page can be shared by several chats.
+A symlink is another name for a file; \`cat\` follows it. A file with a link count above 1 has more
+than one name, which is how a page can be shared by several chats.
 
 Not every path is stored. \`/etc\`, \`/proc\`, \`/usr/share\`, and the transcript and summary of a
 chat are rendered when read, so they are always current and never take up space. Nothing under
@@ -221,9 +222,18 @@ you want a range of lines, and the handle when the page block names one.
 
 const TOOLS_DOC = `# Reading files
 
-\`list_dir\` prints a directory. \`read_file\` reads one file, or a range of lines of it; pass
-\`outline: true\` to get just the headings of a markdown file. \`find_in_files\` searches text.
-\`write_file\` and \`edit_file\` change files you are allowed to write.
+Everything is read with the \`shell\` tool: one command line per call, run as \`lm\`.
+
+- \`ls -l /path\` — what is here, with the mode and owner that say what you may do.
+- \`cat /path/file\` — a whole file.
+- \`head -n 40 /path/file\` — the first lines, and \`tail -n 20\` the last.
+- \`grep -n text /path\` — every line containing that text, with its line number. A directory is
+  searched recursively, so \`grep -n pricing .\` searches the chat directory.
+- \`wc -l /path/file\` — how many lines there are, before you decide how to read them.
+- \`help\` — every command, or \`help <command>\` for one.
+
+\`grep\` matches literal text, not patterns. There are no pipes, redirection or globs: pass a path
+instead. Nothing you can run changes a file — the shell is read-only.
 
 A page captured from a tab is a markdown file with frontmatter holding its URL and title, and a
 chat reaches it through a handle such as \`pages/p1\`. Read the file, not the handle: the handle is
@@ -275,7 +285,7 @@ async function runtimeEntries(dir: string): Promise<ProviderEntry[]> {
 }
 
 /**
- * One tab as JSON, pretty-printed so a reader can scan it and `find_in_files` can match a line.
+ * One tab as JSON, pretty-printed so a reader can scan it and `grep` can match a line.
  *
  * Key order is fixed, and a group or an opener Chrome never reported is `null` rather than
  * absent: the file a model re-reads should differ only where the tab did.
@@ -353,8 +363,8 @@ function renderCpuinfo(): string {
 /** `version`, in the shape `/proc/version` has: who, what version, on what. */
 function renderVersion(): string {
 	const version = context.versions
-	if (!version) return 'Local Browser AI (version not reported)\n'
-	return `Local Browser AI ${version.extension} on ${version.browser}, ${version.platform}\n`
+	if (!version) return `${SYSTEM_NAME} (version not reported)\n`
+	return `${SYSTEM_NAME} ${version.extension} on ${version.browser}, ${version.platform}\n`
 }
 
 /* --------------------------------------------------------------------- chats */

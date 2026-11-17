@@ -16,8 +16,6 @@ import {
 } from '../../core/fs/mode'
 import {
 	chatDirectory,
-	chatSegment,
-	CHAT_ROOT,
 	findMount,
 	HOME,
 	isMountAncestor,
@@ -606,54 +604,6 @@ async function clearDirectory(path: string): Promise<void> {
 }
 
 /**
- * Directories a previous version created and this one does not.
- *
- * A retired directory left behind would read as a mount point that exists and holds nothing, so
- * it is removed — but only when it is empty, and never recursively: if the user put something
- * there, it is theirs.
- */
-const RETIRED_TREE: readonly string[] = ['/proc/tab']
-
-/** Remove a directory this app created and no longer uses. A failure is not worth reporting. */
-async function retireDirectory(path: string): Promise<void> {
-	try {
-		if (!(await pathExists(path, USER_ACCESS))) return
-		if ((await listPath(path, USER_ACCESS)).length > 0) return
-		await removePath(path, USER_ACCESS)
-	} catch {
-		// Leftovers are cosmetic; a failed cleanup must not stop the boot.
-	}
-}
-
-/**
- * Rename chat directories that were created while their name was the raw id.
- *
- * A chat directory is named by the id's path segment, which drops the `chat_` prefix, so an
- * existing `/var/chats/chat_abc` has to become `/var/chats/abc` or the same chat would answer to
- * two paths. A rename is one dent replaced by another pointing at the same inode, so the
- * contents move with it and nothing is copied.
- */
-async function adoptLegacyChatDirectories(): Promise<void> {
-	await store.ensureLoaded()
-	const chatRoot = await tryLookup(CHAT_ROOT, USER_ACCESS)
-	if (!chatRoot) return
-
-	for (const dent of store.childrenOf(chatRoot.inode.id)) {
-		if (dent.type !== 'dir' || !dent.name.startsWith('chat_')) continue
-		const clean = chatSegment(dent.name)
-		// A chat already at its clean name keeps it; the prefixed row is then a second chat,
-		// which cannot happen from `createId` but must not be merged if it did.
-		if (clean === dent.name || store.getDent(chatRoot.inode.id, clean)) continue
-		try {
-			await store.putDent({ parent: chatRoot.inode.id, name: clean, inode: dent.inode, type: 'dir' })
-			await store.removeDent(chatRoot.inode.id, dent.name)
-		} catch {
-			// Leave the old name in place rather than half-moving a chat.
-		}
-	}
-}
-
-/**
  * Prepare the filesystem for use. Runs on every boot and is idempotent: the root inode is
  * created once, and every directory that should exist is created if it is missing.
  */
@@ -673,8 +623,6 @@ export async function initFilesystem(): Promise<void> {
 		})
 	}
 	for (const entry of STANDARD_TREE) await ensureDirectory(entry)
-	for (const path of RETIRED_TREE) await retireDirectory(path)
-	await adoptLegacyChatDirectories()
 	// The start of a browser session is this app's boot: scratch does not survive it.
 	await clearDirectory(SCRATCH)
 }

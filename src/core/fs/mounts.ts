@@ -48,7 +48,7 @@ export interface Mount {
 	 * the refusal, which is why it cannot silently widen access.
 	 */
 	denied: 'fail' | 'ask'
-	/** One line `list_dir` shows for this mount point. */
+	/** One line a directory listing shows for this mount point. */
 	note: string
 	/**
 	 * What `/proc/mounts` reports in its third column, when the derived one would be wrong.
@@ -271,7 +271,7 @@ export function chatDirectory(conversationId: string): string {
 	return `${CHAT_ROOT}/${chatSegment(conversationId)}`
 }
 
-/** Mount points, for `list_dir('/')`. */
+/** The directories that are mount points, in table order. */
 export function mountRoots(): string[] {
 	return MOUNTS.map((mount) => mount.path)
 }

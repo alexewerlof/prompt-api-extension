@@ -1,8 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import type { ChatMessage, Conversation, PageSnapshot, QueuedPrompt } from '../core/types'
+import type { Conversation, PageSnapshot, QueuedPrompt } from '../core/types'
 import type { Dent, FsRevision, Inode } from '../core/fs/types'
-import { freezePage, pageHandle } from '../core/context/page-block'
-import { createId, now } from '../core/util'
 
 export interface ConversationMeta {
 	id: string
@@ -18,7 +16,7 @@ export interface ConversationMeta {
 interface PanelDatabase extends DBSchema {
 	conversations: {
 		key: string
-		value: StoredConversation
+		value: Conversation
 		indexes: { 'by-updated': number }
 	}
 	/** Pending prompts, keyed by the conversation they belong to. */
@@ -60,15 +58,6 @@ interface PanelDatabase extends DBSchema {
 	}
 }
 
-/**
- * What is on disk. Chats written before pages had their own store still carry the
- * snapshots inline under `attachments`; `adoptLegacyPages` moves them out on load.
- */
-type StoredConversation = Conversation & { attachments?: LegacyPage[] }
-
-/** A snapshot as it was stored inline, before it had a conversation, a handle or a block. */
-type LegacyPage = Omit<PageSnapshot, 'conversationId' | 'handle' | 'block'>
-
 const DB_NAME = 'local-browser-ai'
 const DB_VERSION = 4
 
@@ -95,8 +84,8 @@ function database(): Promise<IDBPDatabase<PanelDatabase>> | null {
 					pages.createIndex('by-conversation', 'conversationId')
 				}
 				// v4 is the filesystem: content and permissions in `inodes`, names in `dents`, write
-				// history in `revisions`. Nothing migrates out of `pages` yet — that store stays the
-				// source of truth until the capture path writes files.
+				// history in `revisions`. `pages` stays the source of truth for a capture until the
+				// capture path reads files instead.
 				if (oldVersion < 4) {
 					const inodes = db.createObjectStore('inodes', { keyPath: 'id' })
 					inodes.createIndex('by-updated', 'updatedAt')
@@ -147,67 +136,12 @@ function historyEntries(conversations: Conversation[]): ConversationMeta[] {
 
 export async function loadConversation(id: string): Promise<Conversation | null> {
 	const db = database()
-	if (!db) {
-		const adopted = adoptLegacyPages(memory.get(id) ?? null)
-		if (adopted?.migrated) {
-			for (const page of adopted.pages) pageMemory.set(page.id, page)
-			memory.set(id, adopted.conversation)
-		}
-		return reviveStored(adopted?.conversation ?? null)
-	}
+	if (!db) return reviveStored(memory.get(id) ?? null)
 	try {
 		const handle = await db
-		const stored = await handle.get('conversations', id)
-		const adopted = adoptLegacyPages(stored ?? null)
-		if (adopted?.migrated) {
-			for (const page of adopted.pages) await savePage(page)
-			await saveConversation(adopted.conversation)
-		}
-		return reviveStored(adopted?.conversation ?? null)
+		return reviveStored((await handle.get('conversations', id)) ?? null)
 	} catch {
 		return null
-	}
-}
-
-interface AdoptedConversation {
-	conversation: Conversation
-	/** Pages rewritten into their own records; empty when nothing was stored inline. */
-	pages: PageSnapshot[]
-	migrated: boolean
-}
-
-/**
- * Chats saved before pages had their own store keep the snapshot inline under
- * `attachments`, with no handle and no frozen block. Rewriting it once here means the
- * rest of the app only ever sees page records.
- */
-function adoptLegacyPages(stored: StoredConversation | null): AdoptedConversation | null {
-	if (!stored) return null
-	const { attachments, ...rest } = stored
-	if (!attachments || attachments.length === 0) {
-		return { conversation: rest, pages: [], migrated: false }
-	}
-
-	const pages = attachments.map((page, index) => freezePage(page, rest.id, pageHandle(index)))
-	const refs = pages.map((page) => ({ type: 'page-ref' as const, pageId: page.id }))
-	const messages: ChatMessage[] = [...rest.messages]
-	// The page block belongs to the turn it was added to; the newest user message is the
-	// only safe guess once the original insertion point is gone.
-	let target = messages.reduce((found, message, index) => (message.role === 'user' ? index : found), -1)
-	if (target === -1) {
-		messages.push({ id: createId('msg'), role: 'user', parts: refs, createdAt: now(), status: 'complete' })
-		target = messages.length - 1
-	} else {
-		const existing = messages[target]
-		if (existing) messages[target] = { ...existing, parts: [...refs, ...existing.parts] }
-	}
-
-	const messageId = messages[target]?.id ?? ''
-	const claimed = pages.map((page) => ({ ...page, messageId }))
-	return {
-		conversation: { ...rest, messages },
-		pages: claimed,
-		migrated: true,
 	}
 }
 

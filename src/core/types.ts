@@ -438,7 +438,7 @@ export interface RenderingSettings {
 }
 
 export interface AppSettings {
-	version: 13
+	version: 14
 	providers: ProviderSettings[]
 	defaultModel: ModelRef | null
 	context: ContextSettings

@@ -67,43 +67,16 @@ describe('normalizeSettings', () => {
 		expect(settings.promptTemplates.map((template) => template.id)).toContain('summarize-page')
 	})
 
-	it('drops the retired skills list without losing the rest of the document', () => {
-		const stored: Record<string, unknown> = {
-			...defaultSettings(),
-			version: 12,
-			providers: [{ id: 'local', label: 'Local', baseURL: 'http://localhost:9931/v1', models: ['llama'] }],
-			skills: [{ id: 'mine', name: 'Mine', prompt: 'Do a thing.' }],
-		}
-		delete stored.promptTemplates
-		const settings = normalizeSettings(stored)
-		// The rename is a clean break: the user's own templates and stored edits are gone, but
-		// the provider is not a casualty of a schema failure, and the built-ins come back.
-		expect(settings.providers.map((provider) => provider.id)).toEqual(['local'])
-		expect(settings.promptTemplates.map((template) => template.id)).not.toContain('mine')
-		expect(settings.promptTemplates.map((template) => template.id)).toContain('summarize-page')
-	})
-
-	it('ignores a stale provider kind instead of resetting the document', () => {
+	it('ignores an unknown provider key instead of resetting the document', () => {
 		const stored = {
 			...defaultSettings(),
 			providers: [{ id: 'weird', kind: 'wat', label: 'Weird', models: [] }],
 		}
 		const settings = normalizeSettings(stored)
-		// The kind is no longer a field: it is stripped, and the entry survives with the
-		// rest of the document rather than failing the whole parse.
+		// The schema has no `kind`, so the extra key is stripped and the entry — with the rest of
+		// the document — survives, rather than one unknown field failing the whole parse.
 		expect(settings.providers.map((provider) => provider.id)).toEqual(['weird'])
 		expect(settings.providers[0]).not.toHaveProperty('kind')
-	})
-
-	it('drops the generation defaults that v12 removed', () => {
-		const stored = {
-			...defaultSettings(),
-			version: 11,
-			modelDefaults: { temperature: 0.3, thinking: { level: 'off' } },
-		}
-		const settings = normalizeSettings(stored)
-		expect(settings).not.toHaveProperty('modelDefaults')
-		expect(settings.version).toBe(SETTINGS_VERSION)
 	})
 
 	it('drops unknown tool ids', () => {
@@ -116,60 +89,7 @@ describe('normalizeSettings', () => {
 		expect(settings.tools.autoApprove).toEqual([])
 	})
 
-	it('replaces the page tools merged in v10', () => {
-		const stored = {
-			...defaultSettings(),
-			version: 9,
-			tools: {
-				enabled: ['read_attached_page', 'get_page_outline', 'read_page_section', 'find_in_page', 'open_url'],
-				autoApprove: ['read_attached_page', 'get_page_outline', 'find_in_page', 'open_url'],
-			},
-		}
-		const settings = normalizeSettings(stored)
-		expect(settings.tools.enabled).toEqual(['read_page'])
-		// Reading is still free; the URL form asks because it opens a tab.
-		expect(settings.tools.autoApprove).toEqual(['read_page'])
-	})
-
-	it('enables every tool introduced after the stored settings version', () => {
-		const stored = {
-			...defaultSettings(),
-			version: 1,
-			tools: { enabled: ['get_selection'], autoApprove: [] },
-		}
-		const settings = normalizeSettings(stored)
-		expect(settings.version).toBe(SETTINGS_VERSION)
-		expect(settings.tools.enabled).toEqual([
-			'get_selection',
-			'get_current_datetime',
-			'search_web',
-			'remember',
-			'recall',
-			'read_page',
-		])
-		expect(settings.tools.autoApprove).toEqual(['get_current_datetime', 'search_web', 'recall', 'read_page'])
-	})
-
-	it('adds only the tools newer than the stored version', () => {
-		const stored = {
-			...defaultSettings(),
-			version: 2,
-			tools: { enabled: ['get_selection', 'get_current_datetime'], autoApprove: ['get_current_datetime'] },
-		}
-		const settings = normalizeSettings(stored)
-		expect(settings.version).toBe(SETTINGS_VERSION)
-		expect(settings.tools.enabled).toEqual([
-			'get_selection',
-			'get_current_datetime',
-			'search_web',
-			'remember',
-			'recall',
-			'read_page',
-		])
-		expect(settings.tools.autoApprove).toEqual(['get_current_datetime', 'search_web', 'recall', 'read_page'])
-	})
-
-	it('respects disabling a migrated tool once the store is current', () => {
+	it('respects a tool the user turned off', () => {
 		const stored = {
 			...defaultSettings(),
 			tools: { enabled: ['get_selection'], autoApprove: [] },
@@ -196,52 +116,14 @@ describe('normalizeSettings', () => {
 		expect(normalizeSettings(stored).context.compactionThreshold).toBe(0.75)
 	})
 
-	it('adds an empty MCP list to a store written before MCP existed', () => {
-		const stored = {
-			...defaultSettings(),
-			version: 3,
-			tools: { enabled: ['read_page'], autoApprove: [] },
-		}
-		const settings = normalizeSettings(stored)
-		expect(settings.version).toBe(SETTINGS_VERSION)
-		expect(settings.tools.mcp).toEqual([])
-	})
-
-	it('carries a stored submit key over from the old sendKey field', () => {
-		const { submitKey: _renamed, ...legacyUi } = defaultSettings().ui
-		const stored = {
-			...defaultSettings(),
-			version: 4,
-			ui: { ...legacyUi, sendKey: 'mod+enter' },
-		}
-		const settings = normalizeSettings(stored)
-		expect(settings.version).toBe(SETTINGS_VERSION)
-		expect(settings.ui.submitKey).toBe('mod+enter')
-	})
-
 	it('fills in a missing submit key with the default', () => {
 		const stored = { ...defaultSettings(), ui: { theme: 'dark' } }
 		const settings = normalizeSettings(stored)
 		expect(settings.ui).toEqual({ theme: 'dark', submitKey: 'enter', fontSize: 'medium' })
 	})
 
-	it('adds the rendering flags to a store written before they existed', () => {
-		const legacy: Record<string, unknown> = { ...defaultSettings(), version: 6 }
-		delete legacy.rendering
-		const settings = normalizeSettings(legacy)
-		expect(settings.version).toBe(SETTINGS_VERSION)
-		expect(settings.rendering).toEqual({ math: true })
-	})
-
 	it('keeps the math flag the user chose', () => {
 		const stored = { ...defaultSettings(), rendering: { math: false } }
-		expect(normalizeSettings(stored).rendering).toEqual({ math: false })
-	})
-
-	it('drops the retired code-highlighting flag instead of failing the document', () => {
-		// Highlighting stopped being a setting; a store written before that still carries the
-		// key, and it must be dropped rather than reset the rest of the document.
-		const stored = { ...defaultSettings(), rendering: { math: false, codeHighlighting: false } }
 		expect(normalizeSettings(stored).rendering).toEqual({ math: false })
 	})
 
@@ -252,19 +134,6 @@ describe('normalizeSettings', () => {
 
 	it('defaults the font size to medium', () => {
 		expect(defaultSettings().ui.fontSize).toBe('medium')
-	})
-
-	it('adds the font size to a store written before it existed, keeping the rest of the UI', () => {
-		const stored = {
-			...defaultSettings(),
-			version: 7,
-			ui: { theme: 'dark', submitKey: 'mod+enter' },
-		}
-		expect(normalizeSettings(stored).ui).toEqual({
-			theme: 'dark',
-			submitKey: 'mod+enter',
-			fontSize: 'medium',
-		})
 	})
 
 	it('keeps the font size the user chose', () => {
@@ -293,21 +162,21 @@ describe('normalizeSettings', () => {
 		expect(settings.tools.mcp[0]?.headers).toEqual({})
 	})
 
-	it('defaults the Origin opt-in to off for a server stored before it existed', () => {
-		const { stripOrigin: _omitted, ...legacy } = mcpServer()
+	it('defaults the Origin opt-in to off when the field is missing', () => {
+		const { stripOrigin: _omitted, ...withoutStripOrigin } = mcpServer()
 		const stored = {
 			...defaultSettings(),
-			tools: { enabled: [], autoApprove: [], mcp: [legacy] },
+			tools: { enabled: [], autoApprove: [], mcp: [withoutStripOrigin] },
 		}
 		const settings = normalizeSettings(stored)
 		expect(settings.tools.mcp[0]?.stripOrigin).toBe(false)
 	})
 
-	it('defaults a server written before per-tool auto-approve to none approved', () => {
-		const { autoApproveTools: _omitted, ...legacy } = mcpServer()
+	it('defaults a missing per-tool auto-approve list to none approved', () => {
+		const { autoApproveTools: _omitted, ...withoutAutoApproveTools } = mcpServer()
 		const stored = {
 			...defaultSettings(),
-			tools: { enabled: [], autoApprove: [], mcp: [legacy] },
+			tools: { enabled: [], autoApprove: [], mcp: [withoutAutoApproveTools] },
 		}
 		const settings = normalizeSettings(stored)
 		expect(settings.tools.mcp[0]?.autoApproveTools).toEqual([])
@@ -360,19 +229,6 @@ describe('memory settings', () => {
 		// Creating is auto-approved by the tool; updating an existing memory asks.
 		expect(settings.tools.autoApprove).not.toContain('remember')
 		expect(settings.tools.autoApprove).toContain('recall')
-	})
-
-	it('adds memory to a store written before memory existed', () => {
-		const stored = {
-			...defaultSettings(),
-			version: 5,
-			tools: { enabled: ['get_selection'], autoApprove: [] },
-		}
-		const settings = normalizeSettings(stored)
-		expect(settings.version).toBe(SETTINGS_VERSION)
-		expect(settings.memory.enabled).toBe(true)
-		expect(settings.tools.enabled).toEqual(['get_selection', 'remember', 'recall', 'read_page'])
-		expect(settings.tools.autoApprove).toEqual(['recall', 'read_page'])
 	})
 
 	it('keeps the rest of the document when the stored memory policy is malformed', () => {

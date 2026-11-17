@@ -22,8 +22,10 @@ conversations, the context budget, compaction, prompt templates and built-in too
 | Platform    | `src/platform/`    | `chrome.*` availability, storage abstraction, host permissions.                                                                       |
 
 Entry points: `side-panel.html` + `src/app/main.tsx`, `settings.html` + `src/settings/main.tsx`, `files.html` +
-`src/files/main.tsx` (the file explorer), `ui.html` + `src/ui/main.tsx` (the component gallery, unlinked and reached by
-URL), and the service worker `src/browser/background.ts` (built separately to keep React and the AI SDK out of it).
+`src/files/main.tsx` (the file explorer), `markdown-view.html` + `src/markdown-view/main.tsx` (a page converted to
+Markdown), `ui.html` + `src/ui/main.tsx` (the component gallery, unlinked and reached by URL), `terminal.html` +
+`src/terminal/main.tsx` (the shell's terminal, unlinked the same way), and the service worker
+`src/browser/background.ts` (built separately to keep React and the AI SDK out of it).
 
 ## Ontology
 
@@ -330,9 +332,8 @@ permission or an attach — which is why they are absent and are not to be faked
 **A record is one file, not a folder.** A tab is one JSON object — `id`, `windowId`, `index`, `url`, `title`, `active`,
 `status`, `groupId`, `openerTabId`, `icon` — so it is one file: three files would cost three reads, three names and a
 path to remember for what the model wants whole. Every key is written, `null` when Chrome reported nothing, so two reads
-differ only where the tab did. The same rule retired `/proc/tab`, which listed the one attached tab as `url` and `title`
-files: it duplicated what `/proc/tabs` already reports (`active: true`), so it was empty in practice and is now gone
-(`RETIRED_TREE` deletes it from an existing profile, only while it is empty).
+differ only where the tab did. `/proc/tab`, which listed the one attached tab as `url` and `title` files, is not part of
+the tree: it duplicated what `/proc/tabs` already reports (`active: true`).
 
 **Nothing under `/proc` is stored.** `runtimeEntries` renders every file on each read, so the listing has `virtual:`
 inodes and no row in `inodes` — the files disappear by themselves when a tab closes, because nothing has to be deleted
@@ -352,9 +353,9 @@ chat's `transcript.md` by `conversation.updatedAt`, `index.md` by its newest cha
 prompt carries and is never re-rendered; its markdown is _also_ written to
 `~/.local/share/local-browser-ai/pages/<host>-<slug>-<stamp>.md`, with `/var/chats/<id>/pages/<handle>` left as a
 symlink into it (`storePageFile` in `src/state/fs/pages.ts`, called from `appendPage`). The file is what makes a large
-page usable — `read_file` with an offset, `find_in_files`, two versions side by side — while the handle keeps the short
-name a block can print. A capture is never overwritten: the name carries the second, and a same-second collision gets
-`-2`. `removePage` unlinks the handle and leaves the document, because another chat may hold it too.
+page usable — `head` a range of it, `grep` it, two versions side by side — while the handle keeps the short name a block
+can print. A capture is never overwritten: the name carries the second, and a same-second collision gets `-2`.
+`removePage` unlinks the handle and leaves the document, because another chat may hold it too.
 
 **Their own modes, where POSIX puts them.** A mount's mode is the mode of the mount **point**; everything below carries
 its own mode on its inode. A chat directory is `drwxrwx---` because it was created that way, not because its mount says
@@ -381,11 +382,47 @@ provider" is not "is read-only": `assertWritable` checks the path, not the mount
 keeps `~/.local/share/local-browser-ai/pages/.incoming` out of a listing; that directory is `drwx------ user:user`, so
 the model has no bits at all and cannot read a capture before it is scrubbed.
 
-**Nothing here is wired into a tool yet.** `initFilesystem` runs from `bootstrap()` and creates the standard tree;
-`bind.ts` keeps the working directory, the transcript and the tab list current. The page tools still read
-`PageSnapshot`, and memory still lives in `memory.v1`. Moving them onto the tree, and the five file tools (`list_dir`,
-`read_file`, `write_file`, `edit_file`, `find_in_files`) that replace them, are the next steps.
+**The shell is the tree's tool, and it is one tool.** `shell` takes one argument, `command`, and runs a read-only
+command line over the stored tree: `pwd`, `date`, `uname`, `whoami`, `help`, `ls [-l]`, `cat`, `head [-n N]`,
+`tail [-n N]`, `grep [-i] [-n]`, `wc [-l] [-w] [-c]`. `date` answers the clock question in three lines instead of a
+schema, and the shell is the read half of the file tools; writes stay structured tools, because an approval needs a
+shape and an edit needs a uniqueness precondition a command line cannot express.
 
+**The model is told what it can run, and can ask again.** `SHELL_TOOL_DESCRIPTION` is generated from the registry in
+`src/core/fs/bin/registry.ts`, so a command cannot ship without appearing in the request and the description cannot
+advertise one that does not exist; `help` prints the same list (and `help <command>` one line of it), which is how a
+model recovers the list after a clip or late in a long chat. Both are the same formatter (`describe.ts`), so the two
+cannot drift. Nothing else in the repo lists commands — a hand-written list is a bug.
+
+The command set is deliberately small, and the missing parts are the feature: no pipes, redirection, globs, variables,
+backticks, escapes, stdin, network or programs, and no `cd`. The parser refuses each **by name**
+(`pipes are not supported; pass the path to grep instead`), because a refusal a model can act on costs one step and a
+generic syntax error costs three. `grep` matches literal text; a `RegExp` cannot be interrupted, so one pathological
+pattern would freeze the panel.
+
+Layout: `src/core/fs/bin/<name>.ts` is one command — a pure function of `(argv, ctx)`, registered in `COMMANDS`;
+`src/core/fs/shell/` is the shared library (tokeniser, option parser, output shapes, line helpers) and is where the
+tests are thickest; `src/state/fs/shell.ts` is the only file that binds a context to `statPath`/`listPath`/`readText` as
+`LM_ACCESS`. Commands therefore take a `ShellFs` port and never import `src/state`, which is what lets them be tested
+against an in-memory tree in milliseconds and keeps path resolution — `~`, `..` clamped at the root — in one place.
+
+Two rules follow from the harness. **The described command list is a built constant and nowhere else**: composed from
+the registry's own `usage` lines, with no working directory and no file count in it — put either there and every turn
+rewrites the prefix and throws away the provider's cache. And **the result echoes `<cwd>$ <command>` per segment**,
+clipped once at the end with a marker naming the narrower commands, because the working directory belongs in the tail of
+the request, not in the system prompt. The same run also comes back as `segments` — the command line and its output,
+without the echo — so a surface that draws a prompt of its own never has to take the model's string apart.
+
+**The terminal is how the shell is inspected.** `terminal.html` + `src/terminal/` is deployed and unlinked, like
+`ui.html`, and reached at `/terminal.html`; it calls the same `runShellCommand` as `lm`, so what it prints is what the
+model reads — including the `.incoming` refusal a terminal running as the user would have hidden. It draws one block per
+command from `result.segments` (the command bold, the cwd left out because the page already names it), `Ctrl+L` clears
+the screen because `clear` is not a command, and it is deliberately not a product surface: no Settings row, no rail
+link.
+
+**Nothing on the tree writes yet.** `initFilesystem` runs from `bootstrap()` and creates the standard tree; `bind.ts`
+keeps the working directory, the transcript and the tab list current. The page tools still read `PageSnapshot`, and
+memory still lives in `memory.v1`. Moving them onto the tree, and the write tools that replace them, are the next steps.
 **Prompt templates are a UI concept and stay out of the tree.** A template is inserted into the composer, and the model
 receives its text as the prompt it was sent. A copy under `/usr/share` invited it to "read the templates" and quote one
 back instead of answering, so there is none; the only place a template exists is `settings.promptTemplates`. That is
@@ -849,32 +886,30 @@ it is the only `archiver` caller and `scripts/` is not typechecked.
   over Tailwind's utilities layer.
 - Formatting: tabs, single quotes, no semicolons (Prettier via `npm run fmt`).
 - Settings sections are hash-routed (`settings.html#templates`; General is the bare page). `SETTINGS_SECTIONS` in
-  `src/core/settings-routes.ts` is the order, and `openSettings(section)` opens Settings at a section. `SECTION_ALIASES`
-  holds the retired fragments — `#mcp` onto `tools`, `#models` onto `providers`, and `#skills` and `#prompt-templates`
-  onto `templates` — and `SettingsApp` rewrites each to the canonical fragment. Settings is a **single tab**: the
-  function queries open tabs (hence the `tabs` permission), focuses the window, and moves the existing tab to the
-  section instead of opening another one; with no section it keeps the section already on screen. A menu that points at
-  Settings uses the `SettingsButton` gear rather than a sentence. The section cannot live in the path — Chrome's
-  extension loader resolves a URL path verbatim to a file, so `settings/providers` is a 404 — and the fragment is the
-  only part of the URL it leaves alone.
+  `src/core/settings-routes.ts` is the order, and `openSettings(section)` opens Settings at a section. An unknown
+  fragment lands on General. Settings is a **single tab**: the function queries open tabs (hence the `tabs` permission),
+  focuses the window, and moves the existing tab to the section instead of opening another one; with no section it keeps
+  the section already on screen. A menu that points at Settings uses the `SettingsButton` gear rather than a sentence.
+  The section cannot live in the path — Chrome's extension loader resolves a URL path verbatim to a file, so
+  `settings/providers` is a 404 — and the fragment is the only part of the URL it leaves alone.
 - Appearance lives in `settings.ui` and is applied to `<html>` by `applyAppearance` in `src/state/settings.ts`, next to
   the theme attribute. Text size is one of Chrome's five labels (`very-small` … `very-large`) mapped to
   `FONT_SIZE_SCALES` in `src/core/settings.ts` and written as the `--text-scale` token, which multiplies the `--text-*`
   scale in `tokens.css`. `medium` renders exactly the designed pixels, and nothing but type scales — controls use
   `min-height`, so they only grow when the text needs it.
-- Settings are versioned and validated with zod; `normalizeSettings` re-adds the built-in prompt templates and clears a
-  default model whose provider is gone, so a corrupted store cannot brick the panel. Tool settings carry
-  `enabled`/`autoApprove` for built-ins and `mcp` for remote servers; a malformed MCP entry is dropped on its own
-  instead of resetting the document.
-- Adding a default-on tool means three edits in `src/core/settings.ts`: the id list (`READ_ONLY_TOOL_IDS` /
-  `ACTION_TOOL_IDS`), a `TOOLS_ADDED_IN` entry with the version it shipped in (add an `autoApprove` list when only some
-  of those ids should run without asking), and a `SETTINGS_VERSION` bump. Existing stores only receive the id when their
-  version is below that entry, which is what keeps a later user toggle from being undone on every load.
-- **One tool per job, with a parameter for the variant.** `read_page` replaced four readers plus `open_url`: an SLM
-  picks one tool with a `mode` enum more reliably than four tools with overlapping descriptions, and every extra tool
-  costs its schema and its prompt line on every request. When a tool would only differ in _what part_ of the thing it
-  returns, make it a `mode`; when it would differ in _what it does_, it is a second tool. Adding a variant inside a tool
-  must not change how the tool is approved — `read_page` asks only for the `url` form, which opens a tab.
+- Settings are validated with zod and versioned by `SETTINGS_VERSION`; a document at any other version is replaced by
+  the defaults, because this build has no migration path. `normalizeSettings` re-adds the built-in prompt templates and
+  clears a default model whose provider is gone. Tool settings carry `enabled`/`autoApprove` for built-ins and `mcp` for
+  remote servers; a malformed MCP entry is dropped on its own instead of resetting the document.
+- Adding a tool means two edits in `src/core/settings.ts` — the id list (`READ_ONLY_TOOL_IDS` / `ACTION_TOOL_IDS`) — and
+  an entry in `TOOL_DEFINITIONS` (`src/browser/tools.ts`) plus its label and icon in `src/app/tool-display.ts`. A
+  default-off tool needs nothing else; a default-on one is also listed in `defaultSettings()`. `normalizeSettings` drops
+  ids it does not know, so a stored list cannot offer a tool that is gone.
+- **One tool per job, with a parameter for the variant.** `read_page` covers five readers in one schema: an SLM picks
+  one tool with a `mode` enum more reliably than five tools with overlapping descriptions, and every extra tool costs
+  its schema and its prompt line on every request. When a tool would only differ in _what part_ of the thing it returns,
+  make it a `mode`; when it would differ in _what it does_, it is a second tool. Adding a variant inside a tool must not
+  change how the tool is approved — `read_page` asks only for the `url` form, which opens a tab.
 - **Built-in tools and MCP servers are one tool set in the UI.** The composer's Tools menu is one tree (`ToolTree`) and
   Settings → Tools is one page (`ToolsSection`): the built-in set is the first node, each server is another, and a
   built-in tool and an MCP tool render the same row. All selection maths is `src/core/tool-selection.ts`, which both

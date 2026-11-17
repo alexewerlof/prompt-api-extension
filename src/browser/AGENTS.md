@@ -10,6 +10,10 @@ auto-approve). `page` and `built-in-tool` are the two most-used entries.
 Local rules:
 
 - A tool is a **built-in tool**. "Browser tool" is not a name for it, even though the directory is `src/browser`.
+- **The `shell` tool is a thin wrapper; its commands are not here.** `tools.ts` declares the tool and one argument, and
+  `ToolContext.runShell` reaches `src/core/fs/bin/`, where each command is a pure function over a `ShellFs` port. Do not
+  add a command to this folder, and do not put a command list in the description — it is composed from the registry in
+  `core/fs/bin/describe.ts`.
 - The page context menu is a parent with two children, declared as data in `menus.ts` (`CONTEXT_MENU_ITEMS`) and
   replayed by `createMenus`. Chrome collapses any second item from one extension into a submenu, so the parent is ours
   on purpose; do not add a third item without reading the ontology's `context-menu` decision.

@@ -68,7 +68,7 @@ describe('microCompact', () => {
 				{
 					type: 'tool-call',
 					toolCallId: 'call',
-					toolName: 'find_in_page',
+					toolName: 'read_page',
 					input: {},
 					state: 'complete',
 					output: 'x'.repeat(2000),

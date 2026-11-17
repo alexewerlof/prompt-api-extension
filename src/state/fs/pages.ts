@@ -9,8 +9,8 @@ import { createSymlink, ensureChatDirectory, pathExists, removePath, writeText }
  *
  * The record in `pages` stays the source of truth for the prompt — its block is frozen at capture
  * and must never be re-rendered — but the markdown itself is a document, and a document belongs
- * in the filesystem where the model can `read_file` a range of it, `find_in_files` it, or hold
- * two versions side by side.
+ * in the filesystem where the model can `head` a range of it, `grep` it, or hold two versions
+ * side by side.
  *
  * Two names, one file, on purpose:
  *

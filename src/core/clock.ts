@@ -1,4 +1,4 @@
-/** Wall-clock and locale snapshots for the model's `get_current_datetime` tool. */
+/** Wall-clock and locale snapshots for the shell's `date` command. */
 
 /** Whether the zone is on daylight saving time right now; `none` means it never observes it. */
 export type DstState = 'active' | 'inactive' | 'none'
