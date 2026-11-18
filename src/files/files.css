@@ -16,14 +16,19 @@
 .files__bar {
 	display: grid;
 	/* Three tracks, the middle sized to its content, so the breadcrumb is centred over the
-	   middle pane rather than over the window. */
-	grid-template-columns: 1fr auto 1fr;
+	   middle pane rather than over the window. The outer two can shrink: a long path and a
+	   search box both have something to give before the bar overflows. */
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
 	align-items: center;
 	gap: var(--space-4);
 	min-height: 44px;
 	padding: var(--space-2) var(--space-5);
 	border-bottom: 1px solid var(--border);
 	background: var(--bg-raised);
+}
+
+.files__bar .breadcrumb {
+	overflow: hidden;
 }
 
 .files__brand {
@@ -38,8 +43,35 @@
 
 .files__actions {
 	display: flex;
+	align-items: center;
 	justify-content: flex-end;
 	gap: var(--space-3);
+	min-width: 0;
+}
+
+/* ----------------------------------------------------------------------- search */
+
+/* The search box is the bar's trailing control, the way a file browser keeps it, and it
+   searches inside the directory the breadcrumb names. It is the track that gives way: the
+   breadcrumb says where the results come from, so it is never the thing that is cut. */
+.files__search {
+	position: relative;
+	display: flex;
+	align-items: center;
+	flex: 0 1 240px;
+	min-width: 96px;
+}
+
+.files__search-icon {
+	position: absolute;
+	inset-inline-start: var(--space-4);
+	color: var(--fg-faint);
+	pointer-events: none;
+}
+
+/* Room for the glyph on the leading edge; the compact field's other paddings still apply. */
+.files__search-input {
+	padding-inline-start: calc(var(--space-4) + 18px);
 }
 
 /* ----------------------------------------------------------------------- the panes */
@@ -177,7 +209,7 @@
 /* --------------------------------------------------------------------- the listing */
 
 /* The scroller, not the table: a table stretched to the pane's height spreads the slack across
-   its rows, which shows one file per screen. */
+   its rows, which shows one file per screen. The search results use it too, for that reason. */
 .listing__scroll {
 	flex: 1;
 	min-height: 0;
@@ -223,6 +255,18 @@
 .listing__confirm {
 	display: inline-flex;
 	gap: var(--space-2);
+}
+
+/* --------------------------------------------------------------------- the results */
+
+/* The hits come from every level of the scope, so the column states where each one is relative
+   to it. A deep path is cut from the right rather than wrapping the row's height. */
+.search-results__where {
+	display: block;
+	max-width: 42ch;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 /* --------------------------------------------------------------------- the content */

@@ -42,9 +42,15 @@ refuses each by name (`../shell/parse.ts`), and the tool description says so onc
 `RegExp` cannot be interrupted, so a pathological pattern would hang the panel.
 
 **`*` and `?` are ordinary characters**, because nothing in this shell expands a glob: they reach the command exactly as
-typed, and only `find -name` reads them — through the linear matcher in `find.ts`, never a `RegExp`. A character class
-(`[ab]`) is still refused by name, with the two wildcards to use instead. So a command that takes a path must _not_
-invent glob support; `ls '*.md'` is a file name, not a pattern.
+typed, and only `find -name` reads them — through the linear matcher in `../search.ts`, never a `RegExp`. A character
+class (`[ab]`) is still refused by name, with the two wildcards to use instead. So a command that takes a path must
+_not_ invent glob support; `ls '*.md'` is a file name, not a pattern.
+
+**A recursive walk lives in `../search.ts`, not in a command.** `find` and the file explorer's search box are one
+recursion with two matchers: `searchTree` takes `stat`/`list` as a port, bounds the work (`MAX_SEARCH_MATCHES`,
+`MAX_SEARCH_PATHS`, `DEFAULT_SEARCH_DEPTH`), reports which bound stopped it, and returns matches and root failures in
+the order the walk met them. A second walk would let the command and the page disagree about what is under a directory,
+so a new predicate belongs in the command's `matches` callback and a new caller in `src/state/fs/`.
 
 **`mount` is the tree's map, and the only one.** It prints one `mount`-style line per row of `MOUNTS`
 (`local-browser-ai on /etc type render (ro) — what the directory holds`), so a new mount is a fact the model can find

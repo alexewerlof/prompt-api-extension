@@ -444,6 +444,18 @@ writes: no rename, no move, no create and no `chmod`, because those are capabili
 the user through Settings. Deleting asks in the row rather than in a modal — the row is the object — and a directory
 goes with its contents.
 
+**The explorer's search is `find`'s walk, and the URL is the place.** The bar's box searches _inside_ the directory the
+tree is showing, through the same `searchTree` recursion `find` runs (`src/core/fs/search.ts`, bound to the stored tree
+as `user` by `src/state/fs/search.ts`) — one walk, so a command and a page cannot disagree about what is under a
+directory. A query with `*` or `?` is a whole-name pattern and anything else is a case-insensitive substring; a query is
+a keystroke, so it is never in the URL. Hits replace the middle listing with Name/Location/Size/Modified, a folder opens
+and ends the search, and a file only opens the Contents pane and keeps the results the user was comparing. **The
+fragment names the open entry** (`#/`, `#/a/b`, `#/a/b/file.md`), resolved by a `stat` in `resolveFilesRoute` rather
+than guessed from the name, so reload, Back and Forward land on the same pair of panes and the breadcrumb cannot name a
+directory the listing is not in. `src/core/files-route.ts` is pure and unit-tested; `main.tsx` resolves the route before
+the first paint; a directory or file click pushes an entry, a restored route (Back/Forward) never does, and a delete
+replaces the current entry instead of pushing a dead path.
+
 ## Markdown view
 
 **Convert to Markdown is the same capture, read as a document.** The context menu's second child exists because the page

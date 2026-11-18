@@ -1,5 +1,6 @@
-import { Fragment, useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronRight, FolderTree, RefreshCw } from 'lucide-react'
+import { filesUrl, parseFilesHash } from '../core/files-route'
 import { USER_ACCESS } from '../core/fs/mode'
 import { dirname, ROOT } from '../core/fs/path'
 import type { FsStat } from '../core/fs/types'
@@ -8,7 +9,17 @@ import { settingsStatusStore } from '../state/settings'
 import { useStore } from '../app/useStore'
 import { FileContent } from './FileContent'
 import { FileListing } from './FileListing'
+import { FileSearch } from './FileSearch'
+import { FileSearchResults } from './FileSearchResults'
 import { FileTree } from './FileTree'
+import { resolveFilesRoute, type FilesRoute } from './route'
+
+export interface FilesAppProps {
+	/** What the URL named when the page loaded; the first paint is drawn from it. */
+	initialRoute: FilesRoute
+	/** The path as it was typed, so a non-canonical fragment can be rewritten on mount. */
+	initialPath: string
+}
 
 /**
  * The file explorer.
@@ -18,14 +29,26 @@ import { FileTree } from './FileTree'
  * what should not be there. It reads as `user`, the account that owns the browser, so it can
  * see the capture quarantine and every file the model wrote; the mode and owner columns are
  * what say what the agent itself may do, and `/etc/passwd` says who `lm` is.
+ *
+ * **The URL is the route.** One path in the fragment names what the two right panes show: a
+ * directory is the listing, a file is that file beside the listing of its directory. So reload
+ * and Back land on the same pair of panes, a file can be linked to, and the breadcrumb can never
+ * describe a directory the middle pane is not in. The search is deliberately not in the URL: a
+ * query is a keystroke by keystroke act, and giving each one a history entry would leave Back
+ * walking through spellings instead of places.
  */
-export function FilesApp() {
+export function FilesApp({ initialRoute, initialPath }: FilesAppProps) {
 	const status = useStore(settingsStatusStore)
-	const [cwd, setCwd] = useState<string>(ROOT)
-	const [file, setFile] = useState<string | null>(null)
-	const [selected, setSelected] = useState<string | null>(ROOT)
+	const [cwd, setCwd] = useState<string>(initialRoute.cwd)
+	const [file, setFile] = useState<string | null>(initialRoute.file)
+	const [query, setQuery] = useState('')
 	const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set([ROOT]))
 	const [revision, setRevision] = useState(0)
+	/**
+	 * The newest navigation. A `stat` is asynchronous, so two fast clicks can resolve out of
+	 * order; the older answer is dropped rather than allowed to paint over the newer one.
+	 */
+	const routeToken = useRef(0)
 
 	const refresh = useCallback(() => setRevision((value) => value + 1), [])
 
@@ -43,19 +66,47 @@ export function FilesApp() {
 		})
 	}, [])
 
-	const openDirectory = useCallback(
-		(path: string) => {
-			setCwd(path)
-			setFile(null)
-			setSelected(path)
-			reveal(path)
+	const applyRoute = useCallback(
+		(route: FilesRoute) => {
+			setCwd(route.cwd)
+			setFile(route.file)
+			reveal(route.cwd)
 		},
 		[reveal],
 	)
 
+	/**
+	 * Go to a path as a route, and give it a history entry.
+	 *
+	 * The URL is written before the tree is asked what the path is, so the fragment is right the
+	 * moment the click lands and a slow listing cannot leave the bar naming the previous place.
+	 */
+	const navigate = useCallback(
+		(path: string) => {
+			const url = filesUrl(window.location.href, path)
+			if (window.location.href !== url) window.history.pushState(null, '', url)
+			// A directory is a new place, so the search that was pointing at the old one ends.
+			setQuery('')
+			const token = ++routeToken.current
+			void resolveFilesRoute(path).then((route) => {
+				if (token !== routeToken.current) return
+				applyRoute(route)
+			})
+		},
+		[applyRoute],
+	)
+
+	/**
+	 * Open a file in the third pane without leaving the middle one.
+	 *
+	 * The listing or the results stay as they were, because the user is comparing what is there:
+	 * clearing a search on every file click would make the results useless for their one job. It
+	 * is still a history entry, so Back returns to the previous file and Forward to this one.
+	 */
 	const openFile = useCallback((path: string) => {
 		setFile(path)
-		setSelected(path)
+		const url = filesUrl(window.location.href, path)
+		if (window.location.href !== url) window.history.pushState(null, '', url)
 	}, [])
 
 	/**
@@ -65,15 +116,15 @@ export function FilesApp() {
 	const openEntry = useCallback(
 		(entry: FsStat) => {
 			if (entry.type !== 'symlink') {
-				if (entry.type === 'dir') openDirectory(entry.path)
+				if (entry.type === 'dir') navigate(entry.path)
 				else openFile(entry.path)
 				return
 			}
 			void statPath(entry.path, USER_ACCESS, ROOT)
-				.then((target) => (target.type === 'dir' ? openDirectory(entry.path) : openFile(entry.path)))
+				.then((target) => (target.type === 'dir' ? navigate(entry.path) : openFile(entry.path)))
 				.catch(() => openFile(entry.path))
 		},
-		[openDirectory, openFile],
+		[navigate, openFile],
 	)
 
 	const toggle = useCallback((path: string) => {
@@ -85,26 +136,80 @@ export function FilesApp() {
 		})
 	}, [])
 
+	/**
+	 * The entry is gone, so the route that named it must be too.
+	 *
+	 * The current entry is **replaced**, never pushed: Back is for returning to a place, and a
+	 * place that no longer exists would only show the error a second time.
+	 */
 	const deleted = useCallback(
 		(path: string) => {
-			if (file === path || (file !== null && file.startsWith(`${path}/`))) setFile(null)
-			if (path === cwd || cwd.startsWith(`${path}/`)) {
-				const parent = dirname(path)
-				setCwd(parent)
-				setSelected(parent)
-				reveal(parent)
-			}
+			const nextCwd = cwd === path || cwd.startsWith(`${path}/`) ? dirname(path) : cwd
+			const insideDeleted = file !== null && (file === path || file.startsWith(`${path}/`))
+			const insideNewCwd = file !== null && (nextCwd === ROOT ? true : file.startsWith(`${nextCwd}/`))
+			const nextFile = insideDeleted || !insideNewCwd ? null : file
+
+			setCwd(nextCwd)
+			setFile(nextFile)
+			reveal(nextCwd)
+
+			const url = filesUrl(window.location.href, nextFile ?? nextCwd)
+			if (window.location.href !== url) window.history.replaceState(null, '', url)
+			// A resolve still in flight belongs to the world before the delete.
+			routeToken.current += 1
 			refresh()
 		},
 		[cwd, file, refresh, reveal],
 	)
+
+	// The page opened on a path from the URL: its ancestors have to be open on the first paint.
+	useEffect(() => {
+		reveal(initialRoute.cwd)
+	}, [initialRoute.cwd, reveal])
 
 	// A page opened before the tree exists has nothing to show, so the first listing waits.
 	useEffect(() => {
 		if (status === 'ready') refresh()
 	}, [status, refresh])
 
+	/**
+	 * The URL is the router, and the browser owns it.
+	 *
+	 * On mount the fragment is rewritten to its canonical form (`#/etc/` is `#/etc`), which
+	 * `replaceState` does without leaving an entry, so Back still walks the places the user went.
+	 * Back and Forward then arrive as `popstate` (and `hashchange` for a fragment-only move): both
+	 * handlers read the fragment and apply it, and neither pushes, because the history entry is
+	 * already the one being restored.
+	 */
+	useEffect(() => {
+		const canonical = filesUrl(window.location.href, initialPath)
+		if (window.location.href !== canonical) window.history.replaceState(null, '', canonical)
+
+		const sync = () => {
+			const path = parseFilesHash(window.location.hash)
+			const url = filesUrl(window.location.href, path)
+			if (window.location.href !== url) window.history.replaceState(null, '', url)
+			// A restored route is a restored place, so a search left over from the previous one
+			// would be pointing at a directory that is no longer on screen.
+			setQuery('')
+			const token = ++routeToken.current
+			void resolveFilesRoute(path).then((route) => {
+				if (token !== routeToken.current) return
+				applyRoute(route)
+			})
+		}
+
+		window.addEventListener('popstate', sync)
+		window.addEventListener('hashchange', sync)
+		return () => {
+			window.removeEventListener('popstate', sync)
+			window.removeEventListener('hashchange', sync)
+		}
+	}, [applyRoute, initialPath])
+
 	if (status !== 'ready') return <div className="page page--loading files">Loading files…</div>
+
+	const searching = query.trim() !== ''
 
 	return (
 		<div className="page files">
@@ -113,7 +218,7 @@ export function FilesApp() {
 					<FolderTree size={16} />
 					<span>Files</span>
 				</div>
-				<Breadcrumb path={cwd} onOpen={openDirectory} />
+				<Breadcrumb path={cwd} onOpen={navigate} />
 				<div className="files__actions">
 					<button
 						type="button"
@@ -124,6 +229,7 @@ export function FilesApp() {
 						<RefreshCw size={14} />
 						Refresh
 					</button>
+					<FileSearch scope={cwd} value={query} onChange={setQuery} />
 				</div>
 			</header>
 
@@ -132,24 +238,37 @@ export function FilesApp() {
 					<p className="files__pane-head">Tree</p>
 					<FileTree
 						expanded={expanded}
-						selected={selected}
+						selected={cwd}
 						revision={revision}
 						onToggle={toggle}
-						onOpen={openDirectory}
+						onOpen={navigate}
 					/>
 				</section>
 
-				<section className="files__pane" aria-label="Directory contents">
-					<p className="files__pane-head" title={cwd}>
-						{cwd}
-					</p>
-					<FileListing
-						path={cwd}
-						revision={revision}
-						selected={selected}
-						onOpen={openEntry}
-						onDeleted={deleted}
-					/>
+				<section className="files__pane" aria-label={searching ? 'Search results' : 'Directory contents'}>
+					{searching ? (
+						<FileSearchResults
+							root={cwd}
+							term={query.trim()}
+							revision={revision}
+							selected={file}
+							onOpen={openEntry}
+						/>
+					) : (
+						<>
+							<p className="files__pane-head" title={cwd}>
+								{cwd}
+							</p>
+							<FileListing
+								key={cwd}
+								path={cwd}
+								revision={revision}
+								selected={file}
+								onOpen={openEntry}
+								onDeleted={deleted}
+							/>
+						</>
+					)}
 				</section>
 
 				<section className="files__pane" aria-label="File contents">

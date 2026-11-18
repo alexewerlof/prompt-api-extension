@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseShellLine } from '../shell/parse'
-import { find, matchName } from './find'
+import { find } from './find'
 import { testContext } from './testing-context'
 
 const tree = {
@@ -21,38 +21,6 @@ async function lines(command: string, context = ctx): Promise<string[]> {
 	if (!words) throw new Error(`unparseable: ${command}`)
 	return (await find.run(words, context)).text.split('\n')
 }
-
-describe('matchName', () => {
-	it('matches a literal name', () => {
-		expect(matchName('notes.md', 'notes.md')).toBe(true)
-		expect(matchName('notes.md', 'notes.mdx')).toBe(false)
-		expect(matchName('Notes.md', 'notes.md')).toBe(false)
-	})
-
-	it('treats * as any run of characters, including none', () => {
-		expect(matchName('*.md', 'a.md')).toBe(true)
-		expect(matchName('*.md', '.md')).toBe(true)
-		expect(matchName('*.md', 'a.md.bak')).toBe(false)
-		expect(matchName('a*z', 'abcz')).toBe(true)
-		expect(matchName('*', 'anything')).toBe(true)
-	})
-
-	it('treats ? as exactly one character', () => {
-		expect(matchName('q?.json', 'q4.json')).toBe(true)
-		expect(matchName('q?.json', 'q44.json')).toBe(false)
-		expect(matchName('?', 'a')).toBe(true)
-		expect(matchName('?', '')).toBe(false)
-	})
-
-	it('stays linear on a pattern that would make a backtracking matcher explode', () => {
-		// The reason this is not a RegExp: `a*a*a*…b` against a long name is the classic
-		// exponential case, and it must answer instantly.
-		const pattern = `${'a*'.repeat(20)}b`
-		const started = Date.now()
-		expect(matchName(pattern, 'a'.repeat(400))).toBe(false)
-		expect(Date.now() - started).toBeLessThan(50)
-	})
-})
 
 describe('find', () => {
 	it('prints every path below the working directory, the start point included', async () => {

@@ -13,8 +13,8 @@
 # or pipeline stage gets a line here in the same change that adds it.
 
 meta:
-    version: 23
-    updated: 2026-11-17
+    version: 24
+    updated: 2026-11-18
     status: contract
     shipped: false
 
@@ -189,10 +189,13 @@ ui:
         empty-state: the first-run screen before any message; code EmptyState, empty__title; ui What are you reading?, Download model; not welcome screen, onboarding, splash
         chats-drawer: the overlay listing saved chats; code HistoryPanel, drawer, drawer__panel, history; ui Chats, Chat history, Delete chat, No saved chats yet.; not history panel, sidebar, menu
     files:
-        file-explorer: the page that shows the stored tree in three panes and lets the user delete what should not be there; it reads as the user, so it sees what the model cannot; code files.html, src/files, FilesApp, openFiles; ui Files, Tree, Contents, Refresh, This directory is empty., Pick a file to read it.; not file manager, browser, finder
+        file-explorer: the page that shows the stored tree in three panes and lets the user delete what should not be there; it reads as the user, so it sees what the model cannot, and its URL names the open entry; code files.html, src/files, FilesApp, openFiles, resolveFilesRoute; ui Files, Tree, Contents, Refresh, Search in Documents, This directory is empty., Pick a file to read it.; not file manager, browser, finder
         file-tree: the pane that maps the directories from the root, one expandable level each; code FileTree, nav-row--tree, tree__row, tree__toggle; not sidebar, navigator, outline
         file-listing: the pane that lists one directory as `ls -l`, which is a `.table--sticky`; code FileListing, table, table__mono, listing__name; not table, grid, list
         path-breadcrumb: the bar above the panes that names the directory being listed, one click per ancestor; code Breadcrumb, breadcrumb, breadcrumb__crumb, breadcrumb__sep; not address bar, path bar, location
+        file-search: the box in the explorer's bar that finds names inside the directory the tree is showing, recursively, with `*` and `?` as wildcards and anything else as a case-insensitive substring; it is never in the URL, because a query is a keystroke rather than a place; code FileSearch, files__search, matchesNameQuery, searchFileTree, core/fs/search; ui Search in Documents, Search the tree, Searching…, No matches for “x”., Stopped after 200 matches.; not filter, grep, lookup, find bar
+        file-search-result: one hit in the middle pane while a search runs, with where it sits relative to the scope; a folder opens and ends the search, a file only opens the Contents pane and keeps the results, because the user is comparing; code FileSearchResults, search-results__where, EntryIcon; ui Name, Location, Size, Modified, 3 matches, No matches, Search results in /home/user; not item, entry, hit
+        files-route: the fragment that names the open entry — `#/` for the root, `#/a/b` for a directory and `#/a/b/file.md` for a file — resolved by a `stat`, so reload, Back and Forward land on the same pair of panes; code parseFilesHash, filesHash, filesUrl, resolveFilesRoute, FilesRoute; ui Files; not permalink, deep link, hash router, path param
     composer:
         composer: the whole input area at the bottom, spending the panel's full width with no gutter, border or radius; code Composer, composer, composer--sized, composer--resizing; ui Message; not prompt box, input bar, message box
         composer-box: the prompt band, flush under the menu bar and a shade darker than the panel, holding only the textarea and its 1px accent focus ring; code composer__box, composer__box::after, focusPrompt, composer__input:focus, bg-sunken; not input box, border

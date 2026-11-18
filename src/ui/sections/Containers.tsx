@@ -7,6 +7,7 @@ import {
 	MessageCircleMore,
 	Plus,
 	RefreshCw,
+	Search,
 	Send,
 	Settings,
 	Square,
@@ -309,6 +310,15 @@ export function Containers() {
 									<RefreshCw size={14} />
 									Refresh
 								</button>
+								<div className="files__search" role="search">
+									<Search size={14} className="files__search-icon" aria-hidden="true" />
+									<input
+										className="input input--compact files__search-input"
+										type="search"
+										placeholder="Search in user"
+										aria-label="Search in user"
+									/>
+								</div>
 							</div>
 						</header>
 						<div className="files__panes">

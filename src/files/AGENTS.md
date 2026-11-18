@@ -5,7 +5,8 @@ row at the foot of the Settings rail, from Settings → General → Data, and ke
 (`openFiles`).
 
 Vocabulary for this area lives in `ontology.yml` under `filesystem` (filesystem, mount, inode, dent, link, mode, owner,
-account, working-directory, quarantine, page-library, rendered-file, transcript-file) plus `ui` for the panes.
+account, working-directory, quarantine, page-library, rendered-file, transcript-file) plus `files` for the page itself
+(file-explorer, file-tree, file-listing, path-breadcrumb, file-search, file-search-result, files-route).
 
 Local rules:
 
@@ -44,5 +45,37 @@ Local rules:
   directory goes with its contents, so its button says `Delete folder`.
 - It never writes. There is no rename, no move, no create and no chmod: those are capabilities the model reaches through
   tools and the user through Settings. This page exists to look and to remove.
+
+## The search
+
+- **One `cwd`, one `file`, and they come from the URL.** `FilesApp` holds exactly two pieces of navigation state; the
+  tree highlights `cwd`, the listing and the results highlight `file`. A directory route is `{ cwd: path, file: null }`
+  and a file route is `{ cwd: dirname(path), file: path }`, both decided by `resolveFilesRoute` in `route.ts` with a
+  `stat` — never by reading the name, because a symlink, a directory with a dot in its name and a rendered file all
+  exist here. A path that cannot be reached keeps its URL and becomes the directory, so the middle pane shows the POSIX
+  error instead of a lie.
+- **`main.tsx` resolves the route before the first paint.** A page that painted the root and then jumped to the file in
+  the URL would lie for a frame, and Back would still be showing the lie.
+- **The fragment is the route, and the browser owns it**: `#/` for the root, `#/a/b` for a directory, `#/a/b/file.md`
+  for a file (`parseFilesHash`/`filesHash`/`filesUrl` in `src/core/files-route.ts`, pure and unit-tested). A directory
+  and a file click each `pushState`; an unknown fragment is rewritten to `/`; the canonical fragment is `replaceState`d
+  on mount; `popstate` and `hashchange` apply a restored route and never push, because the entry being restored is
+  already the history entry. A resolve is guarded by a token so two fast clicks cannot paint out of order.
+- **A delete replaces the entry, never pushes one.** Back is for returning to a place, and a place that no longer exists
+  would only show the error again.
+- **The search is scoped to `cwd`, and it is not in the URL.** It reuses `find`'s recursion — `searchTree` in
+  `src/core/fs/search.ts`, bound to the stored tree as `user` with `{ hidden: true }` by `searchFileTree` in
+  `src/state/fs/search.ts`. Never write a second walk: the command and the box have to agree about what is under a
+  directory. `includeRoot: false`, because the scope is not a hit. Matching is `matchesNameQuery`: `*`/`?` are a
+  whole-name pattern when present, and everything else is a case-insensitive substring.
+- **A folder result opens and clears the query; a file result keeps it.** A folder changes the scope the query was
+  pointing at; a file is what the user is comparing, so replacing the results with a listing would make them useless.
+  The query is not in the URL because a keystroke is not a place — Back should walk directories, not spellings.
+- The results pane is **not `ls -l`**: it prints Name, Location (relative to the scope, `.` for a direct child), Size
+  and Modified, because a hit from any depth needs to say where it is. A directory's size and a symlink's are `—`, and
+  `formatTimestamp` keeps `-` meaning "no time". `EntryIcon` is shared with the listing so one entry cannot look like
+  two different things.
+- The search debounces at 200 ms, keeps the previous rows while the next run asks the tree, and reports truncation,
+  `unreadable` folders and the match count instead of quietly stopping. Escape empties the box before it blurs.
 
 See `../AGENTS.md` for the filesystem itself and `../state/fs/` for the API it reads.

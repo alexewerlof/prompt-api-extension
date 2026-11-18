@@ -7,6 +7,8 @@ import './files.css'
 import { FilesApp } from './FilesApp'
 import { initSettings } from '../state/settings'
 import { initExplorerFilesystem } from '../state/fs/explorer-bind'
+import { parseFilesHash } from '../core/files-route'
+import { resolveFilesRoute } from './route'
 
 /**
  * The tree is built before the first render, not after it.
@@ -15,15 +17,20 @@ import { initExplorerFilesystem } from '../state/fs/explorer-bind'
  * directory" for the root and then correct itself — a diagnostic tool that lies for one frame
  * is worse than one that takes a moment. Settings load first because `/etc` is rendered from
  * that document, and the open chat is bound because `/var/chats` and `/proc` are rendered from it.
+ *
+ * The URL's route is resolved here too, for the same reason: a link to `#/etc/passwd` has to
+ * open on that file, not on the root and then jump.
  */
 async function start(): Promise<void> {
 	await initSettings()
 	await initExplorerFilesystem()
 	const container = document.getElementById('root')
 	if (!container) return
+	const path = parseFilesHash(window.location.hash)
+	const initialRoute = await resolveFilesRoute(path)
 	createRoot(container).render(
 		<StrictMode>
-			<FilesApp />
+			<FilesApp initialRoute={initialRoute} initialPath={path} />
 		</StrictMode>,
 	)
 }

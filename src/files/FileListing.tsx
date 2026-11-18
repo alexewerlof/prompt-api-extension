@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { FileText, Folder, Link2, Trash2 } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
 import { fsMessage } from '../core/fs/errors'
 import { formatTimestamp } from '../core/fs/listing'
 import { modeString, USER_ACCESS } from '../core/fs/mode'
@@ -8,6 +8,7 @@ import { ROOT } from '../core/fs/path'
 import type { FsStat } from '../core/fs/types'
 import { formatBytes } from '../core/util'
 import { listPath, removePath } from '../state/fs/fs'
+import { EntryIcon } from './EntryIcon'
 
 interface ListingProps {
 	path: string
@@ -15,19 +16,6 @@ interface ListingProps {
 	selected: string | null
 	onOpen: (entry: FsStat) => void
 	onDeleted: (path: string) => void
-}
-
-/**
- * The icon for one entry.
- *
- * A directory is a folder, not a document: the icon is the fastest way to tell what a click
- * will do — open a listing or show a file — so a folder drawn as a page is a lie the eye has to
- * re-read from the mode column.
- */
-function EntryIcon({ entry }: { entry: FsStat }) {
-	if (entry.type === 'dir') return <Folder size={14} />
-	if (entry.type === 'symlink') return <Link2 size={14} />
-	return <FileText size={14} />
 }
 
 /**
