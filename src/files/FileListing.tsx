@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
-import { Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { ListSortAscending, ListSortDescending, Trash2 } from 'lucide-react'
 import { fsMessage } from '../core/fs/errors'
-import { formatTimestamp } from '../core/fs/listing'
+import { formatTimestamp, sortListing, type ListingSort, type ListingSortKey } from '../core/fs/listing'
 import { modeString, USER_ACCESS } from '../core/fs/mode'
 import { isMountAncestor, MOUNTS } from '../core/fs/mounts'
 import { ROOT } from '../core/fs/path'
@@ -14,8 +14,47 @@ interface ListingProps {
 	path: string
 	revision: number
 	selected: string | null
+	/** Which column the table is in. The page owns it, so walking into a folder keeps it. */
+	sort: ListingSort
+	onSort: (key: ListingSortKey) => void
 	onOpen: (entry: FsStat) => void
 	onDeleted: (path: string) => void
+}
+
+/**
+ * The headings, in `ls -l`'s order, each naming the column it sorts by.
+ *
+ * The delete cell has no heading of its own — it is an action, not a fact — so it is written
+ * apart from this list rather than as an entry that has to say "not sortable".
+ */
+const SORTABLE_COLUMNS: ReadonlyArray<{ key: ListingSortKey; label: string; numeric?: true }> = [
+	{ key: 'name', label: 'Name' },
+	{ key: 'mode', label: 'Mode' },
+	{ key: 'owner', label: 'Owner' },
+	{ key: 'size', label: 'Size', numeric: true },
+	{ key: 'mtime', label: 'Modified' },
+]
+
+/**
+ * The mark that says which column is in use and which end of it comes first.
+ *
+ * One icon per direction rather than one arrow turned over: Lucide's `list-sort-*` pair draws
+ * lines that shorten toward the end the list runs to, which says "this column, this way" and
+ * not merely "an arrow" — and a real icon is legible at 12px where a rotated triangle was a
+ * smudge.
+ */
+function SortMark({ sort, column }: { sort: ListingSort; column: ListingSortKey }) {
+	const active = sort.key === column
+	const descending = active && sort.descending
+	const Mark = descending ? ListSortDescending : ListSortAscending
+	return (
+		<Mark
+			size={12}
+			className="table__sort-mark"
+			aria-hidden="true"
+			data-direction={active ? (descending ? 'descending' : 'ascending') : 'none'}
+		/>
+	)
 }
 
 /**
@@ -44,13 +83,15 @@ function isStructural(entry: FsStat): boolean {
  * Deleting asks in place rather than through a modal: the row is the thing being removed, so
  * the confirmation belongs on it, and a native dialog would be the only one in the app.
  */
-export function FileListing({ path, revision, selected, onOpen, onDeleted }: ListingProps) {
+export function FileListing({ path, revision, selected, sort, onSort, onOpen, onDeleted }: ListingProps) {
 	const [entries, setEntries] = useState<FsStat[]>([])
 	const [loadError, setLoadError] = useState<string | null>(null)
 	/** A failed delete: kept apart from the listing so the failure does not wipe what it is about. */
 	const [actionError, setActionError] = useState<string | null>(null)
 	const [confirming, setConfirming] = useState<string | null>(null)
 	const [busy, setBusy] = useState<string | null>(null)
+
+	const rows = useMemo(() => sortListing(entries, sort), [entries, sort])
 
 	useEffect(() => {
 		let cancelled = false
@@ -101,20 +142,33 @@ export function FileListing({ path, revision, selected, onOpen, onDeleted }: Lis
 				<table className="table table--sticky listing">
 					<thead>
 						<tr>
-							<th scope="col">Name</th>
-							<th scope="col">Mode</th>
-							<th scope="col">Owner</th>
-							<th scope="col" className="table__num">
-								Size
-							</th>
-							<th scope="col">Modified</th>
+							{SORTABLE_COLUMNS.map((column) => {
+								const active = sort.key === column.key
+								return (
+									<th
+										key={column.key}
+										scope="col"
+										className={column.numeric ? 'table__num' : undefined}
+										aria-sort={active ? (sort.descending ? 'descending' : 'ascending') : 'none'}
+									>
+										<button
+											type="button"
+											className="table__sort"
+											onClick={() => onSort(column.key)}
+										>
+											{column.label}
+											<SortMark sort={sort} column={column.key} />
+										</button>
+									</th>
+								)
+							})}
 							<th scope="col">
 								<span className="sr-only">Delete</span>
 							</th>
 						</tr>
 					</thead>
 					<tbody>
-						{entries.map((entry) => {
+						{rows.map((entry) => {
 							const isDir = entry.type === 'dir'
 							return (
 								<tr

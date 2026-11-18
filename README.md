@@ -137,7 +137,7 @@ file if you want them on another machine; import merges by id and keeps the newe
 Requires Node 24.15 or newer: Vitest 5, jsdom 31 and ESLint 10 all drop support below that.
 
 ```shell
-npm run dev        # build in watch mode
+npm run dev        # build in watch mode (writes dist/, listens on nothing)
 npm run serve      # serve dist/ at http://localhost:4173 for manual testing
 npm test           # unit tests (Vitest)
 npm run e2e        # browser scenarios against a fake OpenAI-compatible server
@@ -146,6 +146,10 @@ npm run typecheck
 npm run lint
 npm run fmt
 ```
+
+**`dev` and `serve` are two halves.** `dev` only rebuilds `dist/` on change; `serve` only serves that directory as it
+is. To look at a page while editing, leave both running (`PORT=4186 npm run serve` if 4173 is taken) and reload the
+browser tab — `serve` sends `Cache-Control: no-store`, so a reload is enough. Nothing on the page hot-reloads.
 
 The side panel is a normal web page, so the e2e harness runs it with a small `chrome.*` shim and a recording fake
 server. See `AGENTS.md` for the architecture and the rules that keep it maintainable.

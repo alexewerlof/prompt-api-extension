@@ -12,12 +12,15 @@ export const name = '56-files-panes'
  * user picks the place with the tree instead of typing its name.
  */
 export async function run(ctx) {
-	await ctx.openPage({}, '/files.html#/etc')
+	// A file is open, so all four regions exist: the file pane and its seam are mounted only when
+	// there is something to show.
+	await ctx.openPage({}, '/files.html#/etc/passwd')
 	const { page } = ctx
 	// The explorer is a desktop page: a Chrome extension has no mobile build, so the three
 	// columns never stack and there is no narrow variant to check.
 	await page.setViewportSize({ width: 1280, height: 900 })
-	await page.waitForSelector('.files')
+	// `.files` is on the loading placeholder too, so the wait names a pane only the real shell has.
+	await page.waitForSelector('.files__panes .files__pane--tree')
 
 	const box = (selector) =>
 		page.evaluate((sel) => {
@@ -121,9 +124,9 @@ export async function run(ctx) {
 
 	// ---- the shell runs where the tree is -------------------------------------------------
 	assert.equal(
-		await page.locator('.terminal__prompt').textContent(),
-		'lm:/etc$',
-		'the prompt names the account and the directory',
+		await page.locator('.terminal__head .path-crumbs__current').textContent(),
+		'etc',
+		'the prompt names the directory the command runs in',
 	)
 	const run = async (command, expected) => {
 		await page.locator('.terminal__input').fill(command)
@@ -167,24 +170,38 @@ export async function run(ctx) {
 	}, collapsed.height + 40)
 	assert.equal(await page.locator('.terminal__toggle').getAttribute('aria-expanded'), 'true')
 
-	// ---- the prompt follows the tree ------------------------------------------------------
+	// ---- the prompt follows the tree, and the file pane follows the file --------------------
 	await page.locator('.tree__label[title="/home"]').click()
 	await ctx.waitFor((want) => location.hash === want, '#/home')
-	await ctx.waitFor(() => document.querySelector('.terminal__prompt')?.textContent === 'lm:/home$', null)
+	await ctx.waitFor(() => document.querySelector('.terminal__head .path-crumbs__current')?.textContent === 'home')
+	// A directory route closes the file, so its pane leaves and the listing keeps the width.
+	await ctx.waitFor(() => !document.querySelector('.files__pane--contents'))
+	// Two columns, not three with an empty one: the file pane is not mounted at all.
+	const columns = await page.evaluate(
+		() => getComputedStyle(document.querySelector('.files__panes')).gridTemplateColumns.split(' ').length,
+	)
+	assert.equal(columns, 2, 'the grid is two columns without a file')
+	assert.ok(Math.abs((await box('.files__pane--listing')).y - (await box('.files__pane--tree')).y) < 2)
 	await run('pwd', '/home')
 
 	// ---- a reload starts at the stylesheet's sizes ---------------------------------------
+	// The route is a directory, so there is no file pane: the grid is two columns and the
+	// dragged *contents* width has nowhere to apply.
 	await page.reload()
-	await page.waitForSelector('.files')
-	assert.ok(Math.abs((await box('.files__pane--tree')).width - opening.tree.width) < 3, 'tree reopened wide')
+	await page.waitForSelector('.files__panes .files__pane--tree')
 	assert.ok(
-		Math.abs((await box('.files__pane--contents')).width - opening.filePane.width) < 3,
-		'the dragged widths are in memory only',
+		Math.abs((await box('.files__pane--tree')).width - opening.tree.width) < 3,
+		'tree reopened at its own width',
 	)
+	assert.equal(await page.locator('.files__pane--contents').count(), 0, 'still no file pane')
 	assert.ok(
 		Math.abs((await box('.files__pane--terminal')).height - opening.terminal.height) < 3,
 		'the terminal reopened at its default height',
 	)
 	// The route survived, so the shell is still in the folder the user left it in.
-	assert.equal(await page.locator('.terminal__prompt').textContent(), 'lm:/home$')
+	assert.equal(
+		await page.locator('.terminal__head .path-crumbs__current').textContent(),
+		'home',
+		'the prompt still names /home',
+	)
 }

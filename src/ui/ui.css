@@ -91,16 +91,6 @@
 
 .ui__rail svg {
 	flex: none;
-	color: var(--nav-icon);
-}
-
-.ui__rail .nav-row:hover svg {
-	color: var(--nav-fg-hover);
-}
-
-.ui__rail .nav-row--selected svg,
-.ui__rail .nav-row--selected:hover svg {
-	color: var(--nav-icon-selected);
 }
 
 .ui__rail-label {

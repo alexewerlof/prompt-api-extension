@@ -1,4 +1,14 @@
-import { ChevronDown, CircleCheck, FileText, Folder, Star, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import {
+	ChevronDown,
+	CircleCheck,
+	FileText,
+	Folder,
+	ListSortAscending,
+	ListSortDescending,
+	Star,
+	Trash2,
+} from 'lucide-react'
 import { Col, Group, Row, Section } from '../showcase'
 
 /**
@@ -6,6 +16,34 @@ import { Col, Group, Row, Section } from '../showcase'
  * captured page's own table share one frame, two modifiers and three cell classes.
  */
 export function Data() {
+	// The listing's head is live, so a click shows the arrow it moves and the state it names.
+	const [sorted, setSorted] = useState<{ key: string; descending: boolean }>({ key: 'name', descending: false })
+	const sortBy = (key: string) =>
+		setSorted((current) =>
+			current.key === key ? { key, descending: !current.descending } : { key, descending: false },
+		)
+	const head = (key: string, label: string, numeric = false) => {
+		const active = sorted.key === key
+		const Mark = active && sorted.descending ? ListSortDescending : ListSortAscending
+		return (
+			<th
+				scope="col"
+				className={numeric ? 'table__num' : undefined}
+				aria-sort={active ? (sorted.descending ? 'descending' : 'ascending') : 'none'}
+			>
+				<button type="button" className="table__sort" onClick={() => sortBy(key)}>
+					{label}
+					<Mark
+						size={12}
+						className="table__sort-mark"
+						aria-hidden="true"
+						data-direction={active ? (sorted.descending ? 'descending' : 'ascending') : 'none'}
+					/>
+				</button>
+			</th>
+		)
+	}
+
 	return (
 		<Section
 			id="data"
@@ -18,18 +56,19 @@ export function Data() {
 				</>
 			}
 		>
-			<Group title="Listing" classes=".table .table--sticky · __num · __muted · __mono · __row--selected">
+			<Group
+				title="Listing"
+				classes=".table .table--sticky · __sort · __sort-mark · __num · __muted · __mono · __row--selected"
+			>
 				<div className="listing__scroll">
 					<table className="table table--sticky">
 						<thead>
 							<tr>
-								<th scope="col">Name</th>
-								<th scope="col">Mode</th>
-								<th scope="col">Owner</th>
-								<th scope="col" className="table__num">
-									Size
-								</th>
-								<th scope="col">Modified</th>
+								{head('name', 'Name')}
+								{head('mode', 'Mode')}
+								{head('owner', 'Owner')}
+								{head('size', 'Size', true)}
+								{head('mtime', 'Modified')}
 								<th scope="col">
 									<span className="sr-only">Delete</span>
 								</th>

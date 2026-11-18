@@ -1,6 +1,7 @@
-import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
-import { ChevronRight, FolderTree, RefreshCw } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { FolderTree, RefreshCw } from 'lucide-react'
 import { filesUrl, parseFilesHash } from '../core/files-route'
+import { DEFAULT_LISTING_SORT, nextListingSort, type ListingSort, type ListingSortKey } from '../core/fs/listing'
 import { USER_ACCESS } from '../core/fs/mode'
 import { dirname, ROOT } from '../core/fs/path'
 import type { FsStat } from '../core/fs/types'
@@ -35,10 +36,10 @@ export interface FilesAppProps {
  *
  * **The URL is the route.** One path in the fragment names what the two right panes show: a
  * directory is the listing, a file is that file beside the listing of its directory. So reload
- * and Back land on the same pair of panes, a file can be linked to, and the breadcrumb can never
- * describe a directory the middle pane is not in. The search is deliberately not in the URL: a
- * query is a keystroke by keystroke act, and giving each one a history entry would leave Back
- * walking through spellings instead of places.
+ * and Back land on the same pair of panes, a file can be linked to, and the path in the middle
+ * pane's heading can never describe a directory the listing is not in. The search is deliberately
+ * not in the URL: a query is a keystroke by keystroke act, and giving each one a history entry
+ * would leave Back walking through spellings instead of places.
  */
 export function FilesApp({ initialRoute, initialPath }: FilesAppProps) {
 	const status = useStore(settingsStatusStore)
@@ -47,6 +48,12 @@ export function FilesApp({ initialRoute, initialPath }: FilesAppProps) {
 	const [query, setQuery] = useState('')
 	const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set([ROOT]))
 	const [revision, setRevision] = useState(0)
+	/**
+	 * The listing's order. It lives here rather than in `FileListing` because that component is
+	 * keyed by the directory — a fresh listing per folder — while the column the user picked is
+	 * theirs across folders. In memory only: a reload opens at `ls`'s own, as the pane sizes do.
+	 */
+	const [listingSort, setListingSort] = useState<ListingSort>(DEFAULT_LISTING_SORT)
 	/**
 	 * The newest navigation. A `stat` is asynchronous, so two fast clicks can resolve out of
 	 * order; the older answer is dropped rather than allowed to paint over the newer one.
@@ -276,7 +283,6 @@ export function FilesApp({ initialRoute, initialPath }: FilesAppProps) {
 					<FolderTree size={16} />
 					<span>Files</span>
 				</div>
-				<Breadcrumb path={cwd} onOpen={navigate} />
 				<div className="files__actions">
 					<button
 						type="button"
@@ -291,7 +297,11 @@ export function FilesApp({ initialRoute, initialPath }: FilesAppProps) {
 				</div>
 			</header>
 
-			<div className="files__panes" ref={panesRef} style={paneStyle}>
+			<div
+				className={`files__panes${file === null ? ' files__panes--no-file' : ''}`}
+				ref={panesRef}
+				style={paneStyle}
+			>
 				<section className="files__pane files__pane--tree" aria-label="Directory tree">
 					{/* The seam sits on this pane's trailing edge: it moves the tree, and the column
 					    beside it is what gives way. */}
@@ -299,7 +309,9 @@ export function FilesApp({ initialRoute, initialPath }: FilesAppProps) {
 						className={`files__separator files__separator--tree separator separator--column${treeResize.resizing ? ' separator--dragging' : ''}`}
 						{...treeResize.separatorProps}
 					/>
-					<p className="files__pane-head">Tree</p>
+					{/* No heading: the tree is a map of the folders, and a label saying "Tree" above a tree
+					    spends a row on the one thing the pane's shape already says. The column therefore
+					    starts at the bar, while the two beside it name what they list. */}
 					<FileTree
 						expanded={expanded}
 						selected={cwd}
@@ -313,6 +325,7 @@ export function FilesApp({ initialRoute, initialPath }: FilesAppProps) {
 					className="files__pane files__pane--listing"
 					aria-label={searching ? 'Search results' : 'Directory contents'}
 				>
+					{' '}
 					{searching ? (
 						<FileSearchResults
 							root={cwd}
@@ -322,66 +335,38 @@ export function FilesApp({ initialRoute, initialPath }: FilesAppProps) {
 							onOpen={openEntry}
 						/>
 					) : (
-						<>
-							<p className="files__pane-head" title={cwd}>
-								{cwd}
-							</p>
-							<FileListing
-								key={cwd}
-								path={cwd}
-								revision={revision}
-								selected={file}
-								onOpen={openEntry}
-								onDeleted={deleted}
-							/>
-						</>
+						/* No heading: the path is the prompt in the terminal's head, so this pane starts
+						   at the bar with the tree and the two read as one column each. */
+						<FileListing
+							key={cwd}
+							path={cwd}
+							revision={revision}
+							selected={file}
+							sort={listingSort}
+							onSort={(key: ListingSortKey) => setListingSort((current) => nextListingSort(current, key))}
+							onOpen={openEntry}
+							onDeleted={deleted}
+						/>
 					)}
 				</section>
 
-				<section className="files__pane files__pane--contents" aria-label="File contents">
-					<div
-						className={`files__separator files__separator--contents separator separator--column${contentsResize.resizing ? ' separator--dragging' : ''}`}
-						{...contentsResize.separatorProps}
-					/>
-					<p className="files__pane-head" title={file ?? undefined}>
-						{file ?? 'Contents'}
-					</p>
-					<FileContent path={file} revision={revision} />
-				</section>
+				{/* The file pane exists only when there is a file: an empty pane is a column of nothing
+				    that the user has to read past, and with no file there is nothing to name, copy or
+				    scroll. Its seam goes with it, so the listing takes the room. */}
+				{file !== null && (
+					<section className="files__pane files__pane--contents" aria-label="File contents">
+						<div
+							className={`files__separator files__separator--contents separator separator--column${contentsResize.resizing ? ' separator--dragging' : ''}`}
+							{...contentsResize.separatorProps}
+						/>
+						<FileContent path={file} revision={revision} />
+					</section>
+				)}
 
-				{/* The shell is mounted inside the directory on screen: it has no `cd`, so the tree is
-				    how a command gets to the folder it needs. */}
-				<TerminalPane cwd={cwd} />
+				{/* The shell is mounted inside the directory on screen — it has no `cd` — and its head
+				    carries that directory's path, so the prompt and the folder are one row. */}
+				<TerminalPane cwd={cwd} onNavigate={navigate} />
 			</div>
 		</div>
-	)
-}
-
-/** The path of the middle pane, one click per ancestor. */
-function Breadcrumb({ path, onOpen }: { path: string; onOpen: (path: string) => void }) {
-	const segments = path === ROOT ? [] : path.slice(1).split('/')
-	return (
-		<nav className="breadcrumb" aria-label="Current directory">
-			<button type="button" className="breadcrumb__crumb" onClick={() => onOpen(ROOT)} title="Root">
-				/
-			</button>
-			{segments.map((segment, index) => {
-				const target = `/${segments.slice(0, index + 1).join('/')}`
-				const current = index === segments.length - 1
-				return (
-					<Fragment key={target}>
-						<ChevronRight size={13} className="breadcrumb__sep" aria-hidden="true" />
-						<button
-							type="button"
-							className={`breadcrumb__crumb${current ? ' breadcrumb__crumb--current' : ''}`}
-							aria-current={current ? 'page' : undefined}
-							onClick={() => onOpen(target)}
-						>
-							{segment}
-						</button>
-					</Fragment>
-				)
-			})}
-		</nav>
 	)
 }

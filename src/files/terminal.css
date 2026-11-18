@@ -2,35 +2,26 @@
  * The terminal pane: where its regions go.
  *
  * Everything visible is the kit's — `.page` owns the viewport, `.inline-code` renders a command,
- * `.button--icon` is the collapse control, `--bg-sunken` is the prompt band's surface. This file
- * places the head, the transcript, the prompt and the `exit N` marker, and picks the one font
- * only a terminal needs.
+ * `.button--icon` is the disclosure, `.files__pane-head` is the strip. This file places the
+ * prompt row, the output and the `exit N` marker, and picks the one font only a terminal needs.
  *
  * The layout of the pane in the grid is `files.css`; everything here is `.terminal*`.
  *
- * The transcript is monospaced because it is the shell's own output: `ls -l` aligns its columns
- * with spaces, and a proportional face would break the alignment that makes the listing readable.
+ * The output is monospaced because it is the shell's own: `ls -l` aligns its columns with spaces,
+ * and a proportional face would break the alignment that makes the listing readable.
  */
 
-/* ------------------------------------------------------------------------- the head */
+/* -------------------------------------------------------------------- the prompt row */
 
-/* The kit's pane head, turned into a row: the directory on the leading edge and the collapse
-   control on the trailing one. */
+/* The kit's pane head, turned into the prompt: disclosure, path, then the line to type in. It is
+   a row of one height, and the input is what grows — the path and the button keep their size. */
 .terminal__head {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-3);
-}
-
-/* The path is the part that gives way, and it gives way at its *end*: the head has room for
-   most paths whole, and the prompt is where the leaf is spelled out when it does not. */
-.terminal__path {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	font-family: var(--font-mono);
-	color: var(--fg-muted);
+	gap: var(--space-2);
+	/* The strip is a row of controls now, so the gutter tightens to a control's own padding. */
+	padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
+	min-height: 36px;
 }
 
 .terminal__toggle {
@@ -43,15 +34,15 @@
 	border-bottom: 0;
 }
 
-/* ------------------------------------------------------------------- the transcript */
+/* ------------------------------------------------------------------- the output */
 
 .terminal__scroll {
 	flex: 1;
-	/* The floor the separator measures, so the transcript can never be dragged to nothing: three
+	/* The floor the separator measures, so the output can never be dragged to nothing: three
 	   lines, like the prompt's own minimum in the composer. */
 	min-height: calc(3lh);
 	overflow-y: auto;
-	padding: var(--space-4) var(--space-5);
+	padding: var(--space-3) var(--space-5) var(--space-4);
 	font-family: var(--font-mono);
 	font-size: var(--text-sm);
 	line-height: 1.5;
@@ -64,24 +55,19 @@
 }
 
 /*
- * One block per command: the rule above it is what separates it from the one before, which is the
- * only thing the transcript needs to stop reading as one long wall of text.
+ * The result of the one command on screen: its line, then what it printed. There is no rule
+ * above it — the pane holds one result, so there is no earlier one to separate it from, and the
+ * segments of that result are one answer rather than a transcript.
  */
 .terminal__entry {
-	padding-block: var(--space-3);
-	border-top: 1px solid var(--border);
+	padding-block-start: var(--space-3);
 }
 
-.terminal__entry:first-child {
-	padding-block-start: 0;
-	border-top: 0;
-}
-
-/* The command itself, as the block's title: bold, and the only line that is not output. */
+/* The command itself, as the block's title: bold and tinted like the prompt it was typed at. */
 .terminal__command {
 	margin: 0 0 var(--space-1);
 	font-weight: 600;
-	color: var(--fg);
+	color: var(--accent);
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }
@@ -103,48 +89,27 @@
 
 /* ---------------------------------------------------------------------- the prompt */
 
+/* The form is only the input's shell: it fills the rest of the row, so the prompt starts right
+   after the path and typing anywhere in the gap lands in the same line. */
 .terminal__form {
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
-	padding: var(--space-3) var(--space-5);
-	border-top: 1px solid var(--border);
-	background: var(--bg-sunken);
+	flex: 1 1 auto;
+	min-width: 0;
 }
 
-/* The prompt reads as one word — `lm:/etc$` — so its parts are flush: the gap a flex row would
-   have put between them would say `lm :/etc $`, which is not how a prompt is written. */
 .terminal__prompt {
-	display: flex;
-	align-items: baseline;
-	gap: 0;
-	min-width: 0;
+	flex: none;
 	font-family: var(--font-mono);
 	font-size: var(--text-sm);
+	color: var(--fg-faint);
 	white-space: nowrap;
 	cursor: text;
 }
 
-/* The account is the quiet half of the prompt; the directory and the `$` are what say "you are
-   here, type". The path truncates from its end as a last resort — `compactPath` already keeps
-   the leaf, so what is cut here is only an unreasonable name. */
-.terminal__user {
-	flex: none;
-	color: var(--fg-muted);
-}
-
-.terminal__where {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	color: var(--fg-faint);
-}
-
-.terminal__sign {
-	flex: none;
-	color: var(--fg-faint);
-}
-
+/* The line the command is typed on. It carries the prompt's own surface because it is the one
+   place on the page where a keystroke lands: no border, no box, just the row. */
 .terminal__input {
 	flex: 1;
 	min-width: 0;
@@ -154,6 +119,18 @@
 	font-family: var(--font-mono);
 	font-size: var(--text-sm);
 	color: var(--fg);
+}
+
+/* The ring is the row's, drawn inside it: a line cannot wear an outline without reading as a
+   box, and the strip clips what overhangs. */
+.terminal__input:focus-visible {
+	outline: none;
+}
+
+.terminal__form:focus-within {
+	outline: 1px solid var(--accent);
+	outline-offset: 2px;
+	border-radius: var(--radius-sm);
 }
 
 .terminal__input::placeholder {

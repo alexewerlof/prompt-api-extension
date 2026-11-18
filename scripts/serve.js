@@ -4,7 +4,11 @@ import { extname, join, normalize, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const distDir = fileURLToPath(new URL('../dist/', import.meta.url))
-const port = Number(process.env.PORT ?? 4173)
+/**
+ * 4173 for a hand-run server; `0` (the test runner's) asks the OS for a free port, so a suite
+ * can never collide with a `npm run serve` someone left open.
+ */
+const requestedPort = Number(process.env.PORT ?? 4173)
 
 const contentTypes = {
 	'.html': 'text/html; charset=utf-8',
@@ -73,9 +77,29 @@ const server = createServer((request, response) => {
 	createReadStream(filePath).pipe(response)
 })
 
-server.listen(port, '127.0.0.1', () => {
+/**
+ * Announce the port that was actually bound, not the one that was asked for.
+ *
+ * With `PORT=0` the two differ: the OS picks the port, and the test runner learns it from this
+ * line. The "Harness server" prefix is what it waits for, so it must stay.
+ */
+server.listen(requestedPort, '127.0.0.1', () => {
+	const address = server.address()
+	const port = typeof address === 'object' && address ? address.port : requestedPort
 	console.log(`Harness server: http://localhost:${port}/side-panel.html`)
 	// The component gallery: every shell and every kit component on one page, no model and no
 	// state. It is the fast visual loop — nothing to build, nothing to reload in Chrome.
 	console.log(`Component gallery: http://localhost:${port}/ui.html`)
+})
+
+/** A busy port is a normal mistake, not a crash: say which one and how to move off it. */
+server.on('error', (error) => {
+	if (error.code === 'EADDRINUSE') {
+		console.error(
+			`Port ${requestedPort} is in use. Another server is already running: ` +
+				`stop it, or start this one on another port with PORT=4186 npm run serve.`,
+		)
+		process.exit(1)
+	}
+	throw error
 })

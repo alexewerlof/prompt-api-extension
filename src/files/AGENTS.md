@@ -11,16 +11,25 @@ pane-separator).
 
 Local rules:
 
-- **The look is the kit's.** `.files__*` here is the grid and nothing else: the bar, the breadcrumb, the tree rows
-  (`.nav-row--tree`), the `ls -l` table (`.table`), the source pane (`.code-block`) and the seams (`.separator`) are
-  `src/styles/kit/` and all appear in `ui.html` (`#containers`, `#data`). A rule that paints one of those belongs in the
-  kit, and `src/styles/kit.test.ts` enforces it.
+- **The look is the kit's.** `.files__*` here is the grid and nothing else: the tree rows (`.nav-row--tree`), the
+  `ls -l` table (`.table`), the source pane (`.code-block`) and the seams (`.separator`) are `src/styles/kit/` and all
+  appear in `ui.html` (`#containers`, `#data`). A rule that paints one of those belongs in the kit, and
+  `src/styles/kit.test.ts` enforces it.
 - The page reads as `user`, the account that owns the browser, so it sees every entry including
   `~/.local/share/local-browser-ai/pages/.incoming`, and it is why `listPath` takes `{ hidden: true }` here and never
   from a tool.
 - **The columns are `ls -l`'s, and nothing else.** Access is not derived into a column of its own: the owner and the
   mode bits already say what `lm` may do, `lm` is an ordinary account, and `/etc/passwd` says who it is. A "Model"
   column was a second opinion of the same bits and read as if it named the language model in use.
+- **A heading that names a fact is a button that sorts by it.** Name, Mode, Owner, Size and Modified all sort; the
+  delete cell holds a control and no fact, so it has no heading. `aria-sort` on the `<th>` is the whole state — the mark
+  beside the label is drawn from it (Lucide's `list-sort-ascending` or `list-sort-descending`, absent for every other
+  column until the pointer arrives) — so the announced order and the painted one cannot disagree. **Two glyphs, not one
+  arrow turned over**: the shortened lines show the end the list runs to, and a rotated 9px triangle was a smudge at
+  heading size. A new column opens ascending and the column in use turns around (`nextListingSort`); the name breaks
+  every tie, because two entries of one size have no other fact to separate them and a table that reshuffles itself is
+  unreadable. **The sort lives in `FilesApp`, not in `FileListing`**, because that component is keyed by the directory:
+  the order the user picked is theirs across folders, and it is in memory only, like the pane widths.
 - **A timestamp of `-` is a fact, not a gap.** `formatTimestamp(0)` is `-`, which is what a symlink and a rendered file
   whose source has no write time report. Never fall back to the read time: a listing whose rows all changed at the same
   instant is wrong about every one of them.
@@ -38,12 +47,24 @@ Local rules:
   step is `--tree-step` (folder glyph + the gap after it), so a child's **icon** starts exactly under its parent's
   **label text** — measured: depth 0 text at 45px, depth 1 icon at 45px, depth 2 icon at 66px. The step lives in the
   stylesheet rather than in `FileTree.tsx` so the icon size has one source of truth.
-- The breadcrumb names the middle pane, not the window, so it sits in the bar's middle grid track.
-- **A tree row uses the Settings rail's selection language**: `--nav-bg-selected` with `--nav-fg-selected`, and
-  `--nav-icon-selected` for the glyph, hover on the `--nav-bg-hover` pair. Take the pair, never one half — a previous
-  version used the rail's _foreground_ on a translucent `--accent-soft` fill, which is fine in light and unreadable in
-  dark (`--nav-fg-selected` is near-black there). Density is deliberately not shared: the rail's 40px row is a menu,
-  this is a tree, so the row stays 26px.
+- **The tree has no heading, and the middle pane's heading is its path.** A label saying "Tree" above a tree spends a
+  row on the one thing the pane's shape already says, so that column starts at the bar. The pane beside it names what it
+  lists — `/home/user/Documents` — with a link for every folder above the one on screen: the slashes are punctuation and
+  are never targets, and the folder on screen is text. Clicking a name is a route, so it pushes a history entry.
+- **The file pane exists only while a file is open.** A directory route unmounts it and its seam, and the grid drops to
+  two columns (`files__panes--no-file`), so nothing spends a column on saying it has nothing to show; `FileContent`
+  therefore takes a `path: string` and has no empty state. Its heading is the file's **name** with the copy action on
+  the trailing edge — the name names the thing and the button copies it, while the breadcrumb above already names the
+  directory and the full path is the heading's tooltip — and there is no size, because a figure that has to be read to
+  be useful is one the mode column already answers.
+- **A tree row uses the Settings rail's selection language**: `--nav-bg-selected` with `--nav-fg-selected`, hover on the
+  `--nav-bg-hover` pair. Take the pair, never one half — a previous version used the rail's _foreground_ on a
+  translucent `--accent-soft` fill, which is fine in light and unreadable in dark (`--nav-fg-selected` is near-black
+  there). No glyph in the row has a colour of its own — the folder, the label and the disclosure chevron all inherit the
+  row's — so the icon, its name and its chevron are one colour in normal, hover and selected alike. The icon-only token
+  that used to be there left a selected row's grey glyph on a light fill in dark, and a faint-tinted chevron read as an
+  unrelated control. Only the chevron's hover fill separates it, and only because it is a control of its own. Density is
+  deliberately not shared: the rail's 40px row is a menu, this is a tree, so the row stays 26px.
 - An entry's icon says what a click will do, so it follows the type and not the mode: a directory is
   `Folder`/`FolderOpen`, a symlink is `Link2`, everything else is `FileText`. A folder drawn as a page makes the eye
   re-read the mode column to find out where it is. The listing and the tree use the same pair for the same reason.

@@ -1,10 +1,10 @@
 /*
  * The file explorer: where its panes go.
  *
- * The bar, the breadcrumb, the tree rows, the `ls -l` table, the source listing and the seams
- * are the kit's — `.breadcrumb`, `.nav-row--tree`, `.table`, `.code-block`, `.notice--inline`,
- * `.empty-text` and `.separator` all come from `styles/kit/`. This file lays out the grid and
- * keeps the one thing only a tree needs: the indent step.
+ * The tree rows, the `ls -l` table, the source listing and the seams are the kit's —
+ * `.nav-row--tree`, `.table`, `.code-block`, `.notice--inline`, `.empty-text` and `.separator`
+ * all come from `styles/kit/`. This file lays out the grid and the headings, and keeps the one
+ * thing only a tree needs: the indent step.
  *
  * Three columns and a terminal under them. Each pane is its own scroll container, so the bar and
  * the pane headings stay put while a long transcript scrolls under them, and the boundaries
@@ -13,22 +13,17 @@
 
 /* ------------------------------------------------------------------------ the bar */
 
+/* Two things, at the two ends: what the page is, and what can be done to it. The path used to
+   sit between them, but a place belongs to the pane that shows it, so the bar has no middle. */
 .files__bar {
-	display: grid;
-	/* Three tracks, the middle sized to its content, so the breadcrumb is centred over the
-	   middle pane rather than over the window. The outer two can shrink: a long path and a
-	   search box both have something to give before the bar overflows. */
-	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+	display: flex;
 	align-items: center;
+	justify-content: space-between;
 	gap: var(--space-4);
 	min-height: 44px;
 	padding: var(--space-2) var(--space-5);
 	border-bottom: 1px solid var(--border);
 	background: var(--bg-raised);
-}
-
-.files__bar .breadcrumb {
-	overflow: hidden;
 }
 
 .files__brand {
@@ -52,8 +47,8 @@
 /* ----------------------------------------------------------------------- search */
 
 /* The search box is the bar's trailing control, the way a file browser keeps it, and it
-   searches inside the directory the breadcrumb names. It is the track that gives way: the
-   breadcrumb says where the results come from, so it is never the thing that is cut. */
+   searches inside the directory the tree is showing. It is the item that gives way: the name of
+   the page says what the bar is about, so it is never the thing that is cut. */
 .files__search {
 	position: relative;
 	display: flex;
@@ -101,6 +96,14 @@
 	min-height: 0;
 }
 
+/* No file open, no file column: the pane is not mounted, so the listing takes the room it
+   would have spent saying it has nothing to show. */
+.files__panes--no-file {
+	grid-template-columns:
+		minmax(var(--files-tree-min), var(--files-tree-width))
+		minmax(var(--files-listing-min), 1fr);
+}
+
 /* A pane is a column with its own scroller. It draws no edge of its own: the line between two
    panes is the seam that moves, so one boundary has one owner. */
 .files__pane {
@@ -145,8 +148,96 @@
 	text-overflow: ellipsis;
 }
 
+/*
+ * A pane heading that carries an action: the name on the leading edge, a control on the trailing
+ * one. The control sets the strip's height — a small button plus its padding — so this heading is
+ * the same height as the terminal's, and the name is what gives way when the pane is narrow.
+ */
+.files__pane-head--split {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	padding-block: var(--space-1);
+	min-height: calc(var(--button-height) + var(--space-2));
+}
+
+.files__pane-head__path {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.files__pane-head__action {
+	flex: none;
+}
+
+/* ---------------------------------------------------------------- the path crumbs */
+
+/*
+ * The path the terminal's prompt runs in, drawn as the path itself: a slash before each name and
+ * a link on every folder above the one on screen. The slashes are punctuation and nothing else,
+ * so only the names carry the link decoration and a name is exactly as wide as its hit area.
+ *
+ * It is a flex child of the prompt row, so it takes the room it needs and gives way first when a
+ * deep path meets a narrow pane: the input beside it is what must stay usable.
+ */
+.path-crumbs {
+	display: flex;
+	align-items: baseline;
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	font-family: var(--font-mono);
+	font-size: var(--text-sm);
+	/* Whitespace is meaningful in a path, so the row must not collapse it. */
+	white-space: nowrap;
+}
+
+/* The slash before each name: punctuation, greyed, and never a target. */
+.path-crumbs__sep {
+	flex: none;
+	color: var(--fg-faint);
+}
+
+/*
+ * An ancestor is a link: the accent colour and an underline, which is the whole signal that it
+ * goes somewhere. The underline is what tells it apart from the folder on screen, which is the
+ * same grey as the slashes.
+ */
+.path-crumbs__link {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--accent);
+	text-decoration: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 2px;
+}
+
+.path-crumbs__link:hover {
+	text-decoration-thickness: 2px;
+}
+
+/* The ring is drawn inside the link: the heading clips, so an offset ring would be cut off. */
+.path-crumbs__link:focus-visible {
+	outline-offset: 1px;
+	border-radius: var(--radius-sm);
+}
+
+/* The folder on screen: no accent and no underline, and it never shrinks — the place being
+   looked at is the one thing the row must keep readable when a deep path runs out of room. */
+.path-crumbs__current {
+	flex: none;
+	color: var(--fg-muted);
+}
+
 /* ------------------------------------------------------------------------ the tree */
 
+/* The tree has no heading: a folder list under a bar is its own label, and the column therefore
+   starts at the bar while the two beside it name what they list. The top padding is what keeps
+   the first row off that bar's rule. */
 .tree {
 	/* One step is the folder glyph plus the gap after it, so a child's row begins exactly where
 	   its parent's label text does: a level then reads as an indent rather than as a jump to the
@@ -158,7 +249,7 @@
 	flex: 1;
 	min-height: 0;
 	overflow: auto;
-	padding: var(--space-2) 0 var(--space-5);
+	padding: var(--space-3) 0 var(--space-5);
 	list-style: none;
 }
 
@@ -169,25 +260,17 @@
 	list-style: none;
 }
 
-/* The row's fill and selection come from `.nav-row`; a tree adds the indent and the density,
-   and its own glyph colours. */
+/* The row's fill, selection and colour come from `.nav-row`; a tree adds the indent and the
+   density. The glyph takes the row's colour like the label does, so the icon and the name are
+   never two different colours in the same state. */
 .tree__row {
 	padding-inline-start: var(--tree-gutter);
 }
 
-.tree__row:hover .tree__label svg {
-	color: var(--nav-fg-hover);
-}
-
-.tree__row--selected .tree__label svg,
-.tree__row--selected:hover .tree__label svg {
-	color: var(--nav-icon-selected);
-}
-
-/* The toggle keeps the faint tint even inside a selected row: it is a disclosure control, not
-   part of the name. */
-.tree__toggle,
-.tree__row--selected .tree__toggle {
+/* The disclosure chevron is part of the name line, so it takes the row's colour like the
+   folder glyph and the label do: a chevron in a faint tint read as a second, unrelated colour
+   beside the folder. Only the hover fill marks it as its own control. */
+.tree__toggle {
 	display: flex;
 	flex: none;
 	align-items: center;
@@ -195,12 +278,10 @@
 	width: 18px;
 	height: 18px;
 	border-radius: var(--radius-sm);
-	color: var(--fg-faint);
 }
 
 .tree__toggle:hover {
 	background: var(--bg-active);
-	color: var(--fg);
 }
 
 /* The row is a pill, so its focus ring has to sit inside it; the global ring is drawn
@@ -223,7 +304,6 @@
 
 .tree__label svg {
 	flex: none;
-	color: var(--nav-icon);
 }
 
 .tree__label span {
@@ -267,7 +347,6 @@
 
 .listing__name svg {
 	flex: none;
-	color: var(--nav-icon);
 }
 
 .listing__name span {
@@ -314,22 +393,6 @@
 	flex-direction: column;
 	flex: 1;
 	min-height: 0;
-}
-
-.content__bar {
-	display: flex;
-	flex: none;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-4);
-	padding: var(--space-2) var(--space-5);
-	border-bottom: 1px solid var(--separator);
-}
-
-.content__size {
-	font-size: var(--text-xs);
-	color: var(--fg-faint);
-	font-variant-numeric: tabular-nums;
 }
 
 /* ------------------------------------------------------------------------ the seams */

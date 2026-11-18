@@ -1,6 +1,7 @@
 import {
 	ChevronDown,
 	ChevronRight,
+	Copy,
 	Folder,
 	FolderOpen,
 	FolderTree,
@@ -289,7 +290,7 @@ export function Containers() {
 
 			<Group
 				title="File explorer shell"
-				classes=".page .files · __bar · __panes · __separator · .separator · .breadcrumb · .tree · .terminal"
+				classes=".page .files · __bar · __panes · __separator · .separator · .path-crumbs · .tree · .terminal"
 			>
 				<div className="ui__frame">
 					<div
@@ -301,19 +302,6 @@ export function Containers() {
 								<FolderTree size={16} />
 								<span>Files</span>
 							</div>
-							<nav className="breadcrumb" aria-label="Sample directory">
-								<button type="button" className="breadcrumb__crumb">
-									/
-								</button>
-								<ChevronRight size={13} className="breadcrumb__sep" aria-hidden="true" />
-								<button
-									type="button"
-									className="breadcrumb__crumb breadcrumb__crumb--current"
-									aria-current="page"
-								>
-									home
-								</button>
-							</nav>
 							<div className="files__actions">
 								<button type="button" className="button button--ghost button--sm">
 									<RefreshCw size={14} />
@@ -336,7 +324,7 @@ export function Containers() {
 									className="files__separator files__separator--tree separator separator--column"
 									aria-hidden="true"
 								/>
-								<p className="files__pane-head">Tree</p>
+
 								<ul className="tree">
 									<li>
 										<div className="nav-row nav-row--tree tree__row">
@@ -378,7 +366,18 @@ export function Containers() {
 								</ul>
 							</section>
 							<section className="files__pane files__pane--listing">
-								<p className="files__pane-head">/home/user</p>
+								<div className="files__pane-head files__pane-head--path">
+									<nav className="path-crumbs" aria-label="Sample directory">
+										<span className="path-crumbs__sep">/</span>
+										<button type="button" className="path-crumbs__link">
+											home
+										</button>
+										<span className="path-crumbs__sep">/</span>
+										<span className="path-crumbs__current" aria-current="page">
+											user
+										</span>
+									</nav>
+								</div>
 								<p className="empty-text">This directory is empty.</p>
 							</section>
 							<section className="files__pane files__pane--contents">
@@ -386,8 +385,26 @@ export function Containers() {
 									className="files__separator files__separator--contents separator separator--column"
 									aria-hidden="true"
 								/>
-								<p className="files__pane-head">Contents</p>
-								<p className="empty-text">Pick a file to read it.</p>
+								{/* The heading is the open file's name, with its copy action on the
+								    trailing edge; the full path is the tooltip. */}
+								<p
+									className="files__pane-head files__pane-head--split"
+									title="/home/user/Documents/notes.md"
+								>
+									<span className="files__pane-head__path">notes.md</span>
+									<button
+										type="button"
+										className="button button--ghost button--sm files__pane-head__action"
+									>
+										<Copy size={14} />
+										Copy
+									</button>
+								</p>
+								<div className="content">
+									<pre className="code-block code-block--fill code-block--small">
+										# Notes{'\n'}A line of a file, as the pane prints it.
+									</pre>
+								</div>
 							</section>
 							<section className="files__pane files__pane--terminal terminal">
 								<div

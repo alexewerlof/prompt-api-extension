@@ -380,28 +380,21 @@ export function Navigation() {
 				</div>
 			</Group>
 
-			<Group title="Breadcrumb" classes=".breadcrumb · __crumb · __sep · __crumb--current">
+			<Group title="Path crumbs" classes=".path-crumbs · __sep · __link · __current">
 				<Row>
-					<nav className="breadcrumb" aria-label="Current directory">
-						<button type="button" className="breadcrumb__crumb">
-							/
-						</button>
-						<ChevronRight size={13} className="breadcrumb__sep" aria-hidden="true" />
-						<button type="button" className="breadcrumb__crumb">
+					<nav className="path-crumbs" aria-label="Sample directory">
+						<span className="path-crumbs__sep">/</span>
+						<button type="button" className="path-crumbs__link">
 							home
 						</button>
-						<ChevronRight size={13} className="breadcrumb__sep" aria-hidden="true" />
-						<button type="button" className="breadcrumb__crumb">
+						<span className="path-crumbs__sep">/</span>
+						<button type="button" className="path-crumbs__link">
 							user
 						</button>
-						<ChevronRight size={13} className="breadcrumb__sep" aria-hidden="true" />
-						<button
-							type="button"
-							className="breadcrumb__crumb breadcrumb__crumb--current"
-							aria-current="page"
-						>
+						<span className="path-crumbs__sep">/</span>
+						<span className="path-crumbs__current" aria-current="page">
 							Documents
-						</button>
+						</span>
 					</nav>
 				</Row>
 			</Group>

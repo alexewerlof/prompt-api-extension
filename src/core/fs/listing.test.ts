@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { formatTimestamp, renderListing, renderStat, sortEntries } from './listing'
+import {
+	DEFAULT_LISTING_SORT,
+	formatTimestamp,
+	nextListingSort,
+	renderListing,
+	renderStat,
+	sortEntries,
+	sortListing,
+} from './listing'
 import type { FsStat } from './types'
 
 const stat = (overrides: Partial<FsStat> = {}): FsStat => ({
@@ -52,6 +60,65 @@ describe('renderListing', () => {
 
 	it('renders nothing for an empty directory', () => {
 		expect(renderListing([])).toBe('')
+	})
+})
+
+describe('sortListing', () => {
+	const entries = [
+		stat({ name: 'b.md', size: 200, mtime: 300 }),
+		stat({ name: 'a.md', size: 100, mtime: 500 }),
+		stat({ name: 'c', type: 'dir', mode: 0o770, size: 0, mtime: 100 }),
+	]
+	const names = (sort: Parameters<typeof sortListing>[1]) => sortListing(entries, sort).map((entry) => entry.name)
+
+	it('opens in name order, which is what `ls` prints', () => {
+		expect(names(DEFAULT_LISTING_SORT)).toEqual(['a.md', 'b.md', 'c'])
+	})
+
+	it('leaves the caller’s array alone', () => {
+		const original = [...entries]
+		sortListing(entries, { key: 'size', descending: true })
+		expect(entries).toEqual(original)
+	})
+
+	it('orders by size and by time as numbers', () => {
+		expect(names({ key: 'size', descending: false })).toEqual(['c', 'a.md', 'b.md'])
+		expect(names({ key: 'size', descending: true })).toEqual(['b.md', 'a.md', 'c'])
+		expect(names({ key: 'mtime', descending: false })).toEqual(['c', 'b.md', 'a.md'])
+		expect(names({ key: 'mtime', descending: true })).toEqual(['a.md', 'b.md', 'c'])
+	})
+
+	it('orders by mode and by owner as text', () => {
+		// Byte order, as `ls` prints: `-rw-r-----` starts with `-`, which sorts before `d`, so a
+		// plain file comes before a directory.
+		const byMode = [stat({ name: 'z', mode: 0o640 }), stat({ name: 'y', type: 'dir', mode: 0o750 })]
+		expect(sortListing(byMode, { key: 'mode', descending: false }).map((entry) => entry.name)).toEqual(['z', 'y'])
+		const byOwner = [stat({ name: 'z', owner: 'user' }), stat({ name: 'y', owner: 'lm' })]
+		expect(sortListing(byOwner, { key: 'owner', descending: false }).map((entry) => entry.name)).toEqual(['y', 'z'])
+	})
+
+	it('keeps the name as the tie-break, so a column of equals never reshuffles', () => {
+		const same = [stat({ name: 'c', size: 7 }), stat({ name: 'a', size: 7 }), stat({ name: 'b', size: 7 })]
+		expect(sortListing(same, { key: 'size', descending: true }).map((entry) => entry.name)).toEqual(['a', 'b', 'c'])
+	})
+
+	it('sorts an undated entry with the oldest, not with the newest', () => {
+		const undated = [stat({ name: 'new', mtime: 500 }), stat({ name: 'link', mtime: 0 })]
+		expect(sortListing(undated, { key: 'mtime', descending: true }).map((entry) => entry.name)).toEqual([
+			'new',
+			'link',
+		])
+	})
+})
+
+describe('nextListingSort', () => {
+	it('opens a new column ascending', () => {
+		expect(nextListingSort({ key: 'name', descending: true }, 'size')).toEqual({ key: 'size', descending: false })
+	})
+
+	it('turns the column in use around', () => {
+		expect(nextListingSort({ key: 'size', descending: false }, 'size')).toEqual({ key: 'size', descending: true })
+		expect(nextListingSort({ key: 'size', descending: true }, 'size')).toEqual({ key: 'size', descending: false })
 	})
 })
 

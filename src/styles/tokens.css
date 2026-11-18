@@ -99,8 +99,6 @@
 	--nav-fg-hover: #1f1f1f;
 	--nav-bg-hover: #e8eaed;
 	--nav-bg-selected: #e8f0fe;
-	--nav-icon: #5f6368;
-	--nav-icon-selected: #1a73e8;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -149,8 +147,6 @@
 		--nav-fg-hover: #ffffff;
 		--nav-bg-hover: #3c4043;
 		--nav-bg-selected: #8ab4f8;
-		--nav-icon: #9aa0a6;
-		--nav-icon-selected: #000000;
 	}
 }
 
@@ -203,6 +199,4 @@
 	--nav-fg-hover: #ffffff;
 	--nav-bg-hover: #3c4043;
 	--nav-bg-selected: #8ab4f8;
-	--nav-icon: #9aa0a6;
-	--nav-icon-selected: #000000;
 }

@@ -13,8 +13,14 @@ const ROOT = join(HERE, '..', '..')
 const SCENARIO_DIR = join(HERE, 'scenarios')
 const ARTIFACTS = join(HERE, 'artifacts')
 const PROFILE = join(HERE, '.profile')
-const PORT = Number(process.env.PORT ?? 4173)
-const BASE_URL = `http://localhost:${PORT}`
+/**
+ * The harness port. Unset means "any free one": the suite starts its own server, so a fixed port
+ * only exists to collide with a `npm run serve` left running — `PORT=4288` still pins it when a
+ * proxy or a debugger needs a known address.
+ */
+const REQUESTED_PORT = process.env.PORT ? Number(process.env.PORT) : 0
+/** Set by `startServer` from the server's own banner: `PORT=0` means only it knows the port. */
+let BASE_URL = ''
 const SCENARIO_TIMEOUT_MS = Number(process.env.E2E_TIMEOUT_MS ?? 30000)
 
 /**
@@ -49,19 +55,27 @@ function withTimeout(promise, ms, name) {
 	return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
 }
 
+/**
+ * Start the harness server and learn where it listens.
+ *
+ * The port is asked for as `0` unless the caller pinned one, so the OS picks a free port: two
+ * suites, or a suite beside a hand-run `npm run serve`, then never fight over one address. The
+ * address comes back on the server's own banner, which is the only place that knows it.
+ */
 function startServer() {
 	const server = spawn(process.execPath, [join(ROOT, 'scripts', 'serve.js')], {
 		cwd: ROOT,
-		env: { ...process.env, PORT: String(PORT) },
+		env: { ...process.env, PORT: String(REQUESTED_PORT) },
 		stdio: ['ignore', 'pipe', 'inherit'],
 	})
 	return new Promise((resolve, reject) => {
 		const timer = setTimeout(() => reject(new Error('Harness server did not start')), 10000)
 		server.stdout.on('data', (chunk) => {
-			if (chunk.toString().includes('Harness server')) {
-				clearTimeout(timer)
-				resolve(server)
-			}
+			const match = /Harness server: (http:\/\/localhost:\d+)\//.exec(chunk.toString())
+			if (!match) return
+			clearTimeout(timer)
+			BASE_URL = match[1]
+			resolve(server)
 		})
 		server.on('exit', (code) => reject(new Error(`Harness server exited with ${code}`)))
 	})
@@ -191,6 +205,8 @@ async function main() {
 	}
 
 	const server = await startServer()
+	// The port is chosen by the OS, so this line is the only way to know where the pages are.
+	console.log(`Harness: ${BASE_URL}`)
 	const failures = []
 
 	/**

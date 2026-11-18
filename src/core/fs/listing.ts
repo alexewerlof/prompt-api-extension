@@ -34,8 +34,77 @@ export function formatTimestamp(ms: number): string {
 }
 
 /** Byte order, not locale order: the same listing on every machine and in every test. */
+function compareBytes(a: string, b: string): number {
+	return a < b ? -1 : a > b ? 1 : 0
+}
+
+/**
+ * The columns a listing can be ordered by: `ls -l`'s, minus the delete cell.
+ *
+ * `mtime` and `size` compare as numbers; the rest compare as text, byte by byte, so `B` sorts
+ * before `a` on every machine and in every test — the same reason the default order is byte
+ * order rather than a locale's.
+ */
+export type ListingSortKey = 'name' | 'mode' | 'owner' | 'size' | 'mtime'
+
+/** Which column the listing is in, and which end of it comes first. */
+export interface ListingSort {
+	key: ListingSortKey
+	descending: boolean
+}
+
+/** `ls`'s own order, which is therefore what a listing shows before anyone clicks a heading. */
+export const DEFAULT_LISTING_SORT: ListingSort = { key: 'name', descending: false }
+
+/**
+ * What a heading click means: a new column opens at its first value, and the column already in
+ * use turns around. So a click always does exactly what the arrow beside the heading says, and
+ * no column has a private idea of which way "ascending" is.
+ */
+export function nextListingSort(sort: ListingSort, key: ListingSortKey): ListingSort {
+	if (sort.key !== key) return { key, descending: false }
+	return { key, descending: !sort.descending }
+}
+
+function sortValue(entry: FsStat, key: ListingSortKey): string | number {
+	switch (key) {
+		case 'name':
+			return entry.name
+		case 'mode':
+			return modeString(entry.type, entry.mode)
+		case 'owner':
+			return `${entry.owner}:${entry.group}`
+		case 'size':
+			return entry.size
+		case 'mtime':
+			return entry.mtime
+	}
+}
+
+/**
+ * The listing in the order the user asked for.
+ *
+ * The name breaks a tie in every column, ascending either way: two entries of the same size have
+ * no other fact to separate them, and a table that reshuffles itself between two identical reads
+ * is a table nobody can scan. A missing timestamp (`0`, drawn as `-`) therefore sorts with the
+ * oldest rather than jumping to the top, since `-` means "no time of its own", not "now".
+ */
+export function sortListing(entries: FsStat[], sort: ListingSort): FsStat[] {
+	const direction = sort.descending ? -1 : 1
+	return [...entries].sort((a, b) => {
+		const left = sortValue(a, sort.key)
+		const right = sortValue(b, sort.key)
+		const compared =
+			typeof left === 'number' && typeof right === 'number'
+				? left - right
+				: compareBytes(String(left), String(right))
+		return compared === 0 ? compareBytes(a.name, b.name) : compared * direction
+	})
+}
+
+/** `ls`'s order: by name, byte by byte. */
 export function sortEntries(entries: FsStat[]): FsStat[] {
-	return [...entries].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+	return sortListing(entries, DEFAULT_LISTING_SORT)
 }
 
 /** Width of the widest value, so the columns line up the way GNU's do. */

@@ -6,6 +6,10 @@
  * A row borrows Chrome's nav tokens as a *pair*: `--nav-bg-selected` and `--nav-fg-selected`
  * are one decision. Taking only the foreground is what went wrong before — the fill it was
  * given was a translucent wash, so a selected row was dark text on a dark row.
+ *
+ * A glyph is never given a colour of its own: it inherits the row's, so an icon and its label
+ * are one colour in every state. A separate icon token is how a selected row ended up with a
+ * fill it could not read its own folder glyph against.
  */
 
 .nav-row {

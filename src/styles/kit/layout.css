@@ -384,40 +384,6 @@
 	color: var(--fg-faint);
 }
 
-/* ----------------------------------------------------------------- breadcrumb */
-
-.breadcrumb {
-	display: flex;
-	align-items: center;
-	gap: var(--space-1);
-	min-width: 0;
-	font-size: var(--text-md);
-}
-
-.breadcrumb__crumb {
-	max-width: 24ch;
-	padding: var(--space-1) var(--space-3);
-	border-radius: var(--radius-sm);
-	color: var(--accent);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.breadcrumb__crumb:hover {
-	background: var(--bg-hover);
-}
-
-.breadcrumb__crumb--current {
-	color: var(--fg);
-	font-weight: 500;
-}
-
-.breadcrumb__sep {
-	flex: none;
-	color: var(--fg-faint);
-}
-
 /* ---------------------------------------------------------------- separators */
 
 /*

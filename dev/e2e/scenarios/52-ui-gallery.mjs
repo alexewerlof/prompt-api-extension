@@ -277,12 +277,117 @@ export async function run(ctx) {
 	assert.ok(rows.selectedFill && rows.selectedFill !== 'rgba(0, 0, 0, 0)', 'a selected row has a fill')
 	assert.ok(rows.selectedInk, 'and a foreground from the same pair')
 
+	// A glyph has no colour of its own: it inherits the row's, so an icon, its label and the
+	// disclosure chevron are one colour in normal, hover and selected — in either theme. A
+	// separate icon token is what once left a selected row's folder glyph unreadable against its
+	// own fill in dark.
+	const glyphColours = () =>
+		page.evaluate((scope) => {
+			const pairs = [
+				[`${scope} .nav-row--rail:not(.nav-row--selected):not(.ui__hover)`, 'a plain rail row'],
+				[`${scope} .nav-row--rail.ui__hover`, 'a hovered rail row'],
+				[`${scope} .nav-row--rail.nav-row--selected`, 'a selected rail row'],
+				[`${scope} .nav-row--tree:not(.nav-row--selected)`, 'a plain tree row'],
+				[`${scope} .nav-row--tree.nav-row--selected`, 'a selected tree row'],
+			]
+			return pairs.map(([selector, name]) => {
+				const row = document.querySelector(selector)
+				const glyphs = [...(row?.querySelectorAll('svg') ?? [])]
+				if (!row || glyphs.length === 0) throw new Error(`${name} must draw a glyph`)
+				return {
+					name,
+					row: getComputedStyle(row).color,
+					glyphs: glyphs.map((glyph) => getComputedStyle(glyph).color),
+				}
+			})
+		}, NAV)
+	for (const theme of ['Light', 'Dark']) {
+		await page.locator('.ui__theme button', { hasText: theme }).click()
+		await page.waitForFunction(
+			(label) =>
+				document.querySelector(`.ui__theme button[aria-label="${label}"]`)?.getAttribute('aria-pressed') ===
+				'true',
+			`${theme} theme`,
+		)
+		for (const pair of await glyphColours()) {
+			for (const glyph of pair.glyphs) {
+				assert.equal(glyph, pair.row, `${pair.name} paints every glyph in the row's own colour (${theme})`)
+			}
+		}
+	}
+	await page.locator('.ui__theme button', { hasText: 'Light' }).click()
+
 	// A pane table pins its head to its own scroller, wherever the page is.
 	await open('data')
 	const stickyHead = await page.evaluate(
 		() => getComputedStyle(document.querySelector('#data .table--sticky thead th')).position,
 	)
 	assert.equal(stickyHead, 'sticky', 'a pane table pins its head')
+
+	// A sortable heading is a button, and the mark beside it is the state: drawn only for the
+	// column in use (faintly on a hover so the other headings still read as clickable), and it is
+	// one of Lucide's `list-sort-*` glyphs rather than an arrow turned over — the lines shorten
+	// toward the end the list runs to, which says "this column, this way". `aria-sort` carries the
+	// same fact in words, so the painted state and the announced one cannot drift apart.
+	const marks = () =>
+		page.evaluate(() => {
+			const heads = [...document.querySelectorAll('#data .table--sticky thead th')]
+			return heads.map((head) => {
+				const mark = head.querySelector('.table__sort-mark')
+				const style = mark ? getComputedStyle(mark) : null
+				return {
+					label: head.textContent.trim(),
+					sort: head.getAttribute('aria-sort'),
+					glyph: mark?.getAttribute('class') ?? null,
+					opacity: style?.opacity ?? null,
+				}
+			})
+		})
+	const markFor = (heads, label) => heads.find((head) => head.label === label)
+	const directionOf = (mark) => (/list-sort-descending/.test(mark.glyph) ? 'descending' : 'ascending')
+
+	const fresh = await marks()
+	assert.equal(markFor(fresh, 'Name').sort, 'ascending', 'the listing opens in name order')
+	assert.equal(markFor(fresh, 'Name').opacity, '1', 'the column in use draws its mark')
+	assert.equal(markFor(fresh, 'Mode').opacity, '0', 'a column not in use draws none of it')
+	assert.equal(directionOf(markFor(fresh, 'Name')), 'ascending', 'and the mark is the ascending one')
+
+	await page.locator('#data .table--sticky thead th', { hasText: 'Name' }).locator('.table__sort').click()
+	const turned = markFor(await marks(), 'Name')
+	assert.equal(turned.sort, 'descending', 'a second click turns the column around')
+	assert.equal(directionOf(turned), 'descending', 'and the mark becomes the descending one')
+
+	await page.locator('#data .table--sticky thead th', { hasText: 'Modified' }).locator('.table__sort').click()
+	const moved = await marks()
+	assert.equal(markFor(moved, 'Modified').sort, 'ascending', 'a new column opens ascending')
+	assert.equal(markFor(moved, 'Name').sort, 'none', 'and the column it replaced lets go')
+	assert.equal(markFor(moved, 'Name').opacity, '0', 'so its mark goes with it')
+
+	// The other headings say they are buttons only under the pointer. The hint fades in, so wait
+	// for the transition rather than reading the first frame of it.
+	await page.locator('#data .table--sticky thead th', { hasText: 'Owner' }).locator('.table__sort').hover()
+	await page.waitForFunction(() => {
+		const head = [...document.querySelectorAll('#data .table--sticky thead th')].find(
+			(cell) => cell.textContent.trim() === 'Owner',
+		)
+		const mark = head?.querySelector('.table__sort-mark')
+		if (!mark) return false
+		const opacity = Number(getComputedStyle(mark).opacity)
+		return opacity > 0 && opacity < 1
+	})
+	const hovered = await page.evaluate(() => {
+		const head = [...document.querySelectorAll('#data .table--sticky thead th')].find(
+			(cell) => cell.textContent.trim() === 'Owner',
+		)
+		return {
+			mark: getComputedStyle(head.querySelector('.table__sort-mark')).opacity,
+			// The label is inside the button, so the button is what paints it.
+			ink: getComputedStyle(head.querySelector('.table__sort')).color,
+		}
+	})
+	assert.ok(Number(hovered.mark) > 0 && Number(hovered.mark) < 1, 'a hovered heading hints at its mark')
+	assert.equal(hovered.ink, 'rgb(31, 31, 31)', 'and its label comes forward with it')
+	await page.mouse.move(0, 0)
 
 	// ---- the composer -------------------------------------------------------------------
 	// The composer is full-bleed: no gutter, no frame, the width of its surface, the prompt band

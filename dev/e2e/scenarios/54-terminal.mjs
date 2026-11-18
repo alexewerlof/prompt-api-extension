@@ -35,14 +35,15 @@ export async function run(ctx) {
 	await page.setViewportSize({ width: 1280, height: 900 })
 	await page.waitForSelector('.terminal__input')
 
-	// The prompt names the account and the directory, and the placeholder points at the one
-	// command that lists the rest — so the head does not have to carry a command list of its own.
-	assert.equal(await page.locator('.terminal__prompt').textContent(), 'lm:/etc$')
+	// The prompt is the row: the path as crumbs, then the `$` where typing starts, and the
+	// placeholder points at the one command that lists the rest.
+	assert.equal(await page.locator('.terminal__head .path-crumbs__current').textContent(), 'etc')
+	assert.equal(await page.locator('.terminal__prompt').textContent(), '$ command')
 	assert.equal(await page.locator('.terminal__input').getAttribute('placeholder'), 'help')
 	assert.equal(await page.locator('.terminal__hint').count(), 0)
 
-	// `pwd` answers with the directory the tree is showing. The block names the command and
-	// nothing else: the model's copy carries `/etc$ pwd`, the terminal draws its own prompt.
+	// `pwd` answers with the directory the prompt names. The block names the command and nothing
+	// else: the model's copy carries `/etc$ pwd`, the terminal draws its own prompt.
 	await type(page, 'pwd')
 	await waitForOutput(page, '/etc')
 	assert.equal(await page.locator('.terminal__command').last().textContent(), 'pwd')
@@ -112,9 +113,11 @@ export async function run(ctx) {
 		'/var',
 	])
 
-	// The account, and the system facts /proc/version reports.
+	// One command at a time: a new submission replaces the previous result rather than stacking
+	// under it, so the pane always answers the last question and nothing else.
 	await type(page, 'whoami')
 	await waitForCommand(page, 'whoami')
+	assert.equal(await page.locator('.terminal__entry').count(), 1, 'the pane holds one result')
 	assert.equal(await page.locator('.terminal__output').last().textContent(), 'lm')
 
 	await type(page, 'uname -a')
@@ -131,7 +134,8 @@ export async function run(ctx) {
 	await waitForOutput(page, 'pipes are not supported')
 	assert.match(await page.locator('.terminal__status').last().textContent(), /exit 2/)
 
-	// Ctrl+L clears the screen, because `clear` is not a command.
+	// Ctrl+L clears the result back to the welcome line, because `clear` is not a command.
 	await page.locator('.terminal__input').press('Control+l')
 	await page.waitForFunction(() => document.querySelectorAll('.terminal__output').length === 0)
+	assert.equal(await page.locator('.terminal__welcome').count(), 1)
 }

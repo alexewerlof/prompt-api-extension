@@ -72,6 +72,48 @@
 	background: var(--bg);
 }
 
+/* A sortable heading: the whole label is the control, and the mark beside it is the state.
+ *
+ * The mark is drawn only for the column in use — a sort glyph beside every heading is a row of
+ * marks that say nothing — and it appears faintly under the pointer on the others, which is what
+ * says "this heading is a button" without spending ink on it. Which glyph it is comes from the
+ * component (`list-sort-ascending` or `list-sort-descending`), and `aria-sort` on the cell says
+ * the same thing in words, so the painted state and the announced one cannot drift apart.
+ */
+.table__sort {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	padding: 0;
+	font: inherit;
+	color: inherit;
+	cursor: pointer;
+}
+
+.table__sort:hover {
+	color: var(--fg);
+}
+
+.table__sort-mark {
+	flex: none;
+	opacity: 0;
+	transition: opacity var(--duration-fast);
+}
+
+.table__sort:hover .table__sort-mark {
+	opacity: 0.4;
+}
+
+.table th[aria-sort='ascending'],
+.table th[aria-sort='descending'] {
+	color: var(--fg);
+}
+
+.table th[aria-sort='ascending'] .table__sort-mark,
+.table th[aria-sort='descending'] .table__sort-mark {
+	opacity: 1;
+}
+
 /* Fixed columns, so the one flexible column wraps instead of pushing the numbers off. */
 .table--fixed {
 	table-layout: fixed;

@@ -89,19 +89,18 @@ export function FileSearchResults({ root, term, revision, selected, onOpen }: Se
 
 	const matches = outcome?.matches ?? []
 	const truncated = outcome?.truncatedMatches ?? false
-	const head = outcome?.rootError
-		? root
-		: searching
-			? `${root} · Searching…`
-			: matches.length === 0
-				? `${root} · No matches`
-				: `${root} · ${countLabel(matches.length)}${truncated ? '+' : ''}`
+	/** The heading reports the count, because the scope it searched is named by the prompt below. */
+	const head = searching
+		? 'Searching…'
+		: matches.length === 0
+			? 'No matches'
+			: `${countLabel(matches.length)}${truncated ? '+' : ''}`
 
 	if (outcome?.rootError) {
 		return (
 			<>
 				<p className="files__pane-head" title={root}>
-					{head}
+					{root}
 				</p>
 				<p className="empty-text">{outcome.rootError}</p>
 			</>
@@ -112,7 +111,7 @@ export function FileSearchResults({ root, term, revision, selected, onOpen }: Se
 
 	return (
 		<>
-			<p className="files__pane-head" title={root} aria-live="polite">
+			<p className="files__pane-head" aria-live="polite">
 				{head}
 			</p>
 

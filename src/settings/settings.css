@@ -57,22 +57,11 @@
 	text-overflow: ellipsis;
 }
 
-/* The rail's icons keep their own two colours: the row owns the text, the glyph owns the
-   muted tint that turns nav-blue with the row. */
+/* The rail's glyphs inherit the row's colour, so an icon and its label are one colour in
+   normal, hover and selected alike. */
 .settings__nav-item svg,
 .settings__nav-action svg {
 	flex: none;
-	color: var(--nav-icon);
-}
-
-.settings__nav-item:hover svg,
-.settings__nav-action:hover:not(:disabled) svg {
-	color: var(--nav-fg-hover);
-}
-
-.nav-row--selected svg,
-.nav-row--selected:hover svg {
-	color: var(--nav-icon-selected);
 }
 
 /* The links that leave Settings are the last rows of the menu, under the same hairline Chrome
@@ -101,10 +90,6 @@
 .settings__nav-action:disabled {
 	color: var(--fg-faint);
 	cursor: default;
-}
-
-.settings__nav-action:disabled svg {
-	color: var(--fg-faint);
 }
 
 .settings__content {

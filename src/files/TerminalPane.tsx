@@ -8,17 +8,13 @@ import {
 	type MouseEvent as ReactMouseEvent,
 	type PointerEvent,
 } from 'react'
-import { ChevronDown, ChevronUp } from 'lucide-react'
-import { compactPath } from '../core/fs/path'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { resizeLimits } from '../app/resize'
 import { usePaneResize } from '../app/use-pane-resize'
 import { SHELL_USER, runShellCommand } from '../state/fs/shell'
+import { PathCrumbs } from './PathCrumbs'
 
-/** How much of the working directory the prompt spells out before it is shortened from the front. */
-const PROMPT_PATH_CHARS = 28
-
-interface Entry {
-	id: number
+interface Line {
 	/** The command line as it ran, without the working directory the model's copy carries. */
 	command: string
 	/** What that command printed. Empty when it printed nothing. */
@@ -35,22 +31,28 @@ interface Entry {
  * have hidden. If a command reads wrong here, it reads wrong for the model.
  *
  * **It is mounted inside the directory it is showing**, which is the whole reason it lives here:
- * the shell has no `cd`, so the user picks a folder in the tree and the prompt is already there.
- * `cwd` is passed per command and never kept — navigating away changes the *next* command, and a
- * command already running keeps the directory whose prompt it appeared under.
+ * the shell has no `cd`, so the user picks a folder with the tree — or with the path in the head
+ * — and the prompt is already there. `cwd` is passed per command and never kept: navigating away
+ * changes the *next* command, and a command already running keeps its own directory.
  *
- * The command line and its output are drawn from `result.segments`, not from `result.output`:
- * the same content, but with the prompt written here instead of the `<cwd>$ ` echo the model
- * needs. The prompt band already names the directory, so repeating it above every block would
- * be noise at the top of each one.
+ * **One command at a time.** The body holds the result of the last submission and nothing else:
+ * a chain's segments side by side, replaced whole by the next command. There is no scrolling
+ * history to read back, so there is no autoscroll and no screen of stale output — the pane
+ * answers "what does this print" one question at a time.
+ *
+ * The head is the prompt: the disclosure, the path and the line to type in, in that order. The
+ * path lives here because the prompt *is* the directory — the row reads `[…] /var/chats $` and
+ * means "run this here".
  */
-export function TerminalPane({ cwd }: { cwd: string }) {
-	const [entries, setEntries] = useState<Entry[]>([])
+export function TerminalPane({ cwd, onNavigate }: { cwd: string; onNavigate: (path: string) => void }) {
+	/** The last submission's output, one entry per segment of the command line. */
+	const [lines, setLines] = useState<Line[]>([])
 	const [draft, setDraft] = useState('')
+	/** Commands issued from this pane, so ArrowUp is the one affordance a terminal owes. */
 	const [history, setHistory] = useState<string[]>([])
 	/** Where in the history the arrow keys are; null means "at the prompt". */
 	const [cursor, setCursor] = useState<number | null>(null)
-	/** Whether the body is folded away, leaving the head and its toggle. */
+	/** Whether the output is folded away. The prompt stays: only the result goes. */
 	const [collapsed, setCollapsed] = useState(false)
 	/**
 	 * Whether a command is in flight, as a ref rather than state.
@@ -60,24 +62,22 @@ export function TerminalPane({ cwd }: { cwd: string }) {
 	 * settles this the moment the first Enter is handled, so a second one in the same tick cannot
 	 * start a second run — state would still be stale at that point.
 	 */
-	/** Entry ids count up across submits, so a chain's blocks keep their own keys. */
-	const nextId = useRef(0)
 	const running = useRef(false)
 
 	const input = useRef<HTMLInputElement>(null)
-	const scroll = useRef<HTMLDivElement>(null)
+	const body = useRef<HTMLDivElement>(null)
 	const pane = useRef<HTMLElement>(null)
-	const toggle = useRef<HTMLButtonElement>(null)
 
+	// A new result is read from its first line, so the pane never opens halfway down a listing.
 	useEffect(() => {
-		scroll.current?.scrollTo({ top: scroll.current.scrollHeight })
-	}, [entries])
+		body.current?.scrollTo({ top: 0 })
+	}, [lines])
 
 	const focus = useCallback(() => input.current?.focus(), [])
 
 	/**
-	 * What the DOM says about the gesture about to start. The pane is the region, its transcript
-	 * is the part that gives way, and the three panes above are the peer the ceiling protects —
+	 * What the DOM says about the gesture about to start. The pane is the region, its output is
+	 * the part that gives way, and the three panes above are the peer the ceiling protects —
 	 * measured off the grid's own box, because the row is what the terminal competes with.
 	 */
 	const measure = () => {
@@ -85,15 +85,15 @@ export function TerminalPane({ cwd }: { cwd: string }) {
 		if (!element) return null
 		const size = element.getBoundingClientRect().height
 		const parentHeight = element.parentElement?.getBoundingClientRect().height ?? size
-		const body = scroll.current
+		const output = body.current
 		return {
 			size,
 			limits: resizeLimits({
 				size,
-				giveWaySize: body?.clientHeight ?? 0,
-				// The transcript's own minimum, from the stylesheet, so the floor is measured
-				// rather than guessed. Collapsed there is no body, and the pane is its floor.
-				giveWayFloor: body ? Number.parseFloat(getComputedStyle(body).minHeight) || 0 : 0,
+				giveWaySize: output?.clientHeight ?? 0,
+				// The output's own minimum, from the stylesheet, so the floor is measured rather
+				// than guessed. Collapsed there is no output, and the head is the whole pane.
+				giveWayFloor: output ? Number.parseFloat(getComputedStyle(output).minHeight) || 0 : 0,
 				peerSize: parentHeight - size,
 			}),
 		}
@@ -120,29 +120,21 @@ export function TerminalPane({ cwd }: { cwd: string }) {
 	}
 
 	/**
-	 * The head's chevron: fold the body away, or bring it back at the height it had.
+	 * The head's chevron: fold the output away, or bring it back at the height it had.
 	 *
-	 * Focus follows the thing the user can still reach — a caret left in an unmounted input
-	 * would fall to `<body>`, and one that appears with the body is where typing belongs.
+	 * Focus needs no handoff: the prompt lives in the head and is never unmounted, so folding the
+	 * output cannot take the caret out of it. A command submitted to a folded pane opens it, so
+	 * what it printed is never hidden by the state it was typed in.
 	 */
-	const toggleCollapsed = () => {
-		if (collapsed) {
-			setCollapsed(false)
-			requestAnimationFrame(() => input.current?.focus())
-			return
-		}
-		toggle.current?.focus()
-		setCollapsed(true)
-	}
+	const toggleCollapsed = () => setCollapsed((current) => !current)
 
 	/**
-	 * Put the caret at the prompt when the pane is clicked — except inside the transcript, which
-	 * the user selects and copies from (focusing would clear the selection), and except on the
-	 * head, whose toggle is a control of its own.
+	 * Put the caret at the prompt when the pane is clicked — except inside the output, which the
+	 * user selects and copies from (focusing would clear the selection).
 	 */
 	const focusUnlessSelecting = (event: ReactMouseEvent<HTMLElement>) => {
 		const target = event.target as HTMLElement | null
-		if (target?.closest('[role="log"], .terminal__head')) return
+		if (target?.closest('.terminal__scroll')) return
 		focus()
 	}
 
@@ -157,23 +149,21 @@ export function TerminalPane({ cwd }: { cwd: string }) {
 		setDraft('')
 		setCursor(null)
 		setHistory((current) => [...current, command])
+		// A folded pane still runs the command, so it opens to show what it printed.
+		setCollapsed(false)
 		try {
 			const result = await runShellCommand(command, cwd)
-			// One entry per command, so a chain reads as two blocks rather than one paragraph.
-			const next: Entry[] =
+			// A parsed line is one entry per segment (`pwd; ls` is two), and a refused one never
+			// became a command, so its refusal is the whole answer. Either way this *replaces* the
+			// previous result: the pane shows one command at a time.
+			setLines(
 				result.segments.length > 0
-					? result.segments.map((segment) => ({
-							id: nextId.current++,
-							command: segment.command,
-							text: segment.text,
-							status: segment.status,
-						}))
-					: // A line the parser refused never became a command; the refusal is the whole entry.
-						[{ id: nextId.current++, command, text: result.output, status: result.status }]
-			setEntries((current) => [...current, ...next])
+					? result.segments
+					: [{ command, text: result.output, status: result.status }],
+			)
 		} finally {
 			running.current = false
-			// A click on the transcript can have taken the caret; hand it back after the run.
+			// A click on the output can have taken the caret; hand it back after the run.
 			focus()
 		}
 	}
@@ -202,9 +192,10 @@ export function TerminalPane({ cwd }: { cwd: string }) {
 			return
 		}
 		if (event.key === 'l' && (event.ctrlKey || event.metaKey)) {
-			// The shell's own screen clear: `clear` is not a command, so Ctrl+L is.
+			// There is no `clear` command, so Ctrl+L is the one: it empties the pane back to the
+			// welcome line, which is all a single result can be cleared to.
 			event.preventDefault()
-			setEntries([])
+			setLines([])
 		}
 	}
 
@@ -223,71 +214,68 @@ export function TerminalPane({ cwd }: { cwd: string }) {
 				{...separatorProps}
 			/>
 
-			<div className="files__pane-head terminal__head" title={cwd}>
-				<span className="terminal__path">{cwd}</span>
+			<div className="files__pane-head terminal__head">
 				<button
 					type="button"
-					ref={toggle}
 					className="button button--ghost button--icon terminal__toggle"
 					aria-expanded={!collapsed}
-					aria-label={collapsed ? 'Expand terminal' : 'Collapse terminal'}
-					title={collapsed ? 'Expand terminal' : 'Collapse terminal'}
+					aria-label={collapsed ? 'Show command output' : 'Hide command output'}
+					title={collapsed ? 'Show command output' : 'Hide command output'}
 					onClick={toggleCollapsed}
 				>
-					{collapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+					{collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
 				</button>
+
+				{/* The path is the prompt: it names the directory the command runs in, one click per
+				    ancestor, and it is the row the listing above used to name itself with. */}
+				<PathCrumbs path={cwd} onNavigate={onNavigate} />
+
+				<form className="terminal__form" onSubmit={(event) => void submit(event)}>
+					{/* The account is the quiet half of the prompt and the `$` is the part that means
+					    "type here". The directory is already spelled out to the left, so the prompt
+					    does not repeat it; the label is the input's, so clicking it focuses it. */}
+					<label className="terminal__prompt" htmlFor="terminal-input" title={`${SHELL_USER} in ${cwd}`}>
+						$<span className="sr-only"> command</span>
+					</label>
+					<input
+						id="terminal-input"
+						ref={input}
+						className="terminal__input"
+						value={draft}
+						onChange={(event) => setDraft(event.target.value)}
+						onKeyDown={onKeyDown}
+						aria-label="Command"
+						autoComplete="off"
+						autoCapitalize="off"
+						autoCorrect="off"
+						spellCheck={false}
+						placeholder="help"
+					/>
+				</form>
 			</div>
 
 			{!collapsed && (
-				<>
-					<div className="terminal__scroll" ref={scroll} role="log" aria-label="Shell transcript">
-						{entries.length === 0 ? (
-							<p className="terminal__welcome">
-								Type <code className="inline-code">help</code> to list the commands. Try{' '}
-								<code className="inline-code">mount</code>, <code className="inline-code">ls -l</code>,{' '}
-								<code className="inline-code">find . -name *.md</code>,{' '}
-								<code className="inline-code">grep -n lm /etc/passwd</code>.
-								<br />
-								Read-only: no pipes, no redirection, no network. The folder in the tree is the working
-								directory.
-							</p>
-						) : (
-							entries.map((entry) => (
-								<div key={entry.id} className="terminal__entry">
-									<p className="terminal__command">{entry.command}</p>
-									{entry.text !== '' && <pre className="terminal__output">{entry.text}</pre>}
-									{entry.status !== 0 && <p className="terminal__status">exit {entry.status}</p>}
-								</div>
-							))
-						)}
-					</div>
-
-					<form className="terminal__form" onSubmit={(event) => void submit(event)}>
-						{/* The prompt names the account and the directory, as a shell prompt does:
-						    `whoami` answers `SHELL_USER`, and `pwd` answers the path. The label is the
-						    input's, so clicking the prompt focuses it. The path is shortened from its
-						    front, because the end of a path is where the command will run. */}
-						<label className="terminal__prompt" htmlFor="terminal-input" title={`${SHELL_USER} in ${cwd}`}>
-							<span className="terminal__user">{SHELL_USER}</span>
-							<span className="terminal__where">:{compactPath(cwd, PROMPT_PATH_CHARS)}</span>
-							<span className="terminal__sign">$</span>
-						</label>
-						<input
-							id="terminal-input"
-							ref={input}
-							className="terminal__input"
-							value={draft}
-							onChange={(event) => setDraft(event.target.value)}
-							onKeyDown={onKeyDown}
-							aria-label="Command"
-							autoComplete="off"
-							autoCapitalize="off"
-							autoCorrect="off"
-							spellCheck={false}
-							placeholder="help"
-						/>
-					</form>
-				</>
+				<div className="terminal__scroll" ref={body} aria-label="Command output">
+					{lines.length === 0 ? (
+						<p className="terminal__welcome">
+							Type <code className="inline-code">help</code> to list the commands. Try{' '}
+							<code className="inline-code">mount</code>, <code className="inline-code">ls -l</code>,{' '}
+							<code className="inline-code">find . -name *.md</code>,{' '}
+							<code className="inline-code">grep -n lm /etc/passwd</code>.
+							<br />
+							Read-only: no pipes, no redirection, no network. The path in the prompt is the folder the
+							command runs in.
+						</p>
+					) : (
+						lines.map((line) => (
+							<div key={line.command} className="terminal__entry">
+								<p className="terminal__command">{line.command}</p>
+								{line.text !== '' && <pre className="terminal__output">{line.text}</pre>}
+								{line.status !== 0 && <p className="terminal__status">exit {line.status}</p>}
+							</div>
+						))
+					)}
+				</div>
 			)}
 		</section>
 	)
