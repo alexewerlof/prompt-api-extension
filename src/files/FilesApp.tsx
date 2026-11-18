@@ -1,9 +1,11 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { ChevronRight, FolderTree, RefreshCw } from 'lucide-react'
 import { filesUrl, parseFilesHash } from '../core/files-route'
 import { USER_ACCESS } from '../core/fs/mode'
 import { dirname, ROOT } from '../core/fs/path'
 import type { FsStat } from '../core/fs/types'
+import { spanLimits } from '../app/resize'
+import { usePaneResize } from '../app/use-pane-resize'
 import { statPath } from '../state/fs/fs'
 import { settingsStatusStore } from '../state/settings'
 import { useStore } from '../app/useStore'
@@ -12,6 +14,7 @@ import { FileListing } from './FileListing'
 import { FileSearch } from './FileSearch'
 import { FileSearchResults } from './FileSearchResults'
 import { FileTree } from './FileTree'
+import { TerminalPane } from './TerminalPane'
 import { resolveFilesRoute, type FilesRoute } from './route'
 
 export interface FilesAppProps {
@@ -49,6 +52,61 @@ export function FilesApp({ initialRoute, initialPath }: FilesAppProps) {
 	 * order; the older answer is dropped rather than allowed to paint over the newer one.
 	 */
 	const routeToken = useRef(0)
+	/** The grid itself: a seam measures the panes it sits between, so it needs the box holding them. */
+	const panesRef = useRef<HTMLDivElement>(null)
+
+	/**
+	 * What the DOM says about a column seam.
+	 *
+	 * The listing is the give-way either way: the tree's edge and the contents' edge both have to
+	 * come out of the column between them, so whichever pane is dragged, the middle one absorbs the
+	 * change and its own floor is what stops the drag.
+	 */
+	const measureColumn = (side: 'tree' | 'contents') => {
+		const panes = panesRef.current
+		const tree = panes?.querySelector('.files__pane--tree')
+		const listing = panes?.querySelector('.files__pane--listing')
+		const contents = panes?.querySelector('.files__pane--contents')
+		if (!tree || !listing || !contents) return null
+		const region = side === 'tree' ? tree : contents
+		const size = region.getBoundingClientRect().width
+		return {
+			size,
+			limits: spanLimits({
+				size,
+				giveWaySize: listing.getBoundingClientRect().width,
+				sizeFloor: Number.parseFloat(getComputedStyle(region).minWidth) || 0,
+				giveWayFloor: Number.parseFloat(getComputedStyle(listing).minWidth) || 0,
+			}),
+		}
+	}
+
+	/**
+	 * The two column seams. Each is pinned to the edge of the pane it resizes — the tree to the
+	 * left, the contents to the right — so a drag toward that edge grows it and the arrow keys
+	 * mirror the gesture. The sizes are in memory only: a reload opens at the stylesheet's widths,
+	 * exactly as the composer's height does.
+	 */
+	const treeResize = usePaneResize({
+		axis: 'column',
+		anchor: 'start',
+		label: 'Resize tree',
+		title: 'Drag to resize · double-click to reset',
+		measure: () => measureColumn('tree'),
+	})
+	const contentsResize = usePaneResize({
+		axis: 'column',
+		anchor: 'end',
+		label: 'Resize contents',
+		title: 'Drag to resize · double-click to reset',
+		measure: () => measureColumn('contents'),
+	})
+
+	/** The dragged widths, written as the variables the grid reads. `null` is the stylesheet's own. */
+	const paneStyle = {
+		...(treeResize.size === null ? {} : { '--files-tree-width': `${treeResize.size}px` }),
+		...(contentsResize.size === null ? {} : { '--files-file-width': `${contentsResize.size}px` }),
+	} as CSSProperties
 
 	const refresh = useCallback(() => setRevision((value) => value + 1), [])
 
@@ -233,8 +291,14 @@ export function FilesApp({ initialRoute, initialPath }: FilesAppProps) {
 				</div>
 			</header>
 
-			<div className="files__panes">
+			<div className="files__panes" ref={panesRef} style={paneStyle}>
 				<section className="files__pane files__pane--tree" aria-label="Directory tree">
+					{/* The seam sits on this pane's trailing edge: it moves the tree, and the column
+					    beside it is what gives way. */}
+					<div
+						className={`files__separator files__separator--tree separator separator--column${treeResize.resizing ? ' separator--dragging' : ''}`}
+						{...treeResize.separatorProps}
+					/>
 					<p className="files__pane-head">Tree</p>
 					<FileTree
 						expanded={expanded}
@@ -245,7 +309,10 @@ export function FilesApp({ initialRoute, initialPath }: FilesAppProps) {
 					/>
 				</section>
 
-				<section className="files__pane" aria-label={searching ? 'Search results' : 'Directory contents'}>
+				<section
+					className="files__pane files__pane--listing"
+					aria-label={searching ? 'Search results' : 'Directory contents'}
+				>
 					{searching ? (
 						<FileSearchResults
 							root={cwd}
@@ -271,12 +338,20 @@ export function FilesApp({ initialRoute, initialPath }: FilesAppProps) {
 					)}
 				</section>
 
-				<section className="files__pane" aria-label="File contents">
+				<section className="files__pane files__pane--contents" aria-label="File contents">
+					<div
+						className={`files__separator files__separator--contents separator separator--column${contentsResize.resizing ? ' separator--dragging' : ''}`}
+						{...contentsResize.separatorProps}
+					/>
 					<p className="files__pane-head" title={file ?? undefined}>
 						{file ?? 'Contents'}
 					</p>
 					<FileContent path={file} revision={revision} />
 				</section>
+
+				{/* The shell is mounted inside the directory on screen: it has no `cd`, so the tree is
+				    how a command gets to the folder it needs. */}
+				<TerminalPane cwd={cwd} />
 			</div>
 		</div>
 	)

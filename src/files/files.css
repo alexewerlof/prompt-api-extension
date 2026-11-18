@@ -1,14 +1,14 @@
 /*
- * The file explorer: where its three panes go.
+ * The file explorer: where its panes go.
  *
- * The bar, the breadcrumb, the tree rows, the `ls -l` table and the source listing are the
- * kit's — `.breadcrumb`, `.nav-row--tree`, `.table`, `.code-block`, `.notice--inline` and
- * `.empty-text` all come from `styles/kit/`. This file lays out the panes and keeps the one
- * thing only a tree needs: the indent step.
+ * The bar, the breadcrumb, the tree rows, the `ls -l` table, the source listing and the seams
+ * are the kit's — `.breadcrumb`, `.nav-row--tree`, `.table`, `.code-block`, `.notice--inline`,
+ * `.empty-text` and `.separator` all come from `styles/kit/`. This file lays out the grid and
+ * keeps the one thing only a tree needs: the indent step.
  *
- * Three panes over the app's own tokens: the tree, the directory listing and the file. Each
- * pane is its own scroll container, so the bar and the three pane headings stay put while a
- * long transcript scrolls under them.
+ * Three columns and a terminal under them. Each pane is its own scroll container, so the bar and
+ * the pane headings stay put while a long transcript scrolls under them, and the boundaries
+ * between panes are seams that can be dragged (`usePaneResize`).
  */
 
 /* ------------------------------------------------------------------------ the bar */
@@ -76,23 +76,61 @@
 
 /* ----------------------------------------------------------------------- the panes */
 
+/* Two rows: the three columns share the slack, and the terminal under them keeps the height it
+   was dragged to. The column widths are custom properties because a drag writes them; the
+   stylesheet owns the sizes the page opens at.
+
+   The floors are here too, and in one place: the grid clamps itself with them, and the seam
+   measures them off the panes below. A pane therefore cannot be squeezed out of existence by a
+   drag, and the two never disagree about where that line is. */
 .files__panes {
+	--files-tree-width: 220px;
+	--files-file-width: 38%;
+	--files-tree-min: 150px;
+	--files-listing-min: 240px;
+	--files-contents-min: 200px;
+
+	position: relative;
 	display: grid;
-	grid-template-columns: minmax(200px, 280px) minmax(0, 1fr) minmax(0, 1.15fr);
+	grid-template-columns:
+		minmax(var(--files-tree-min), var(--files-tree-width))
+		minmax(var(--files-listing-min), 1fr)
+		minmax(var(--files-contents-min), var(--files-file-width));
+	grid-template-rows: minmax(0, 1fr) auto;
 	flex: 1;
 	min-height: 0;
 }
 
+/* A pane is a column with its own scroller. It draws no edge of its own: the line between two
+   panes is the seam that moves, so one boundary has one owner. */
 .files__pane {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	min-width: 0;
 	min-height: 0;
-	border-inline-start: 1px solid var(--border);
 }
 
+/* The floors a drag cannot pass, read back by the seam: the grid already clamps the tracks
+   with the same variables, so this only makes the value reachable from the DOM. */
 .files__pane--tree {
-	border-inline-start: 0;
+	min-width: var(--files-tree-min);
+}
+
+.files__pane--listing {
+	min-width: var(--files-listing-min);
+}
+
+.files__pane--contents {
+	min-width: var(--files-contents-min);
+}
+
+/* The terminal spans the width under the three, because nothing beside it belongs to it: it is
+   the shell for whichever directory the tree is showing. It keeps a height so it has somewhere
+   to be before the first drag; the seam above it sets the rest. */
+.files__pane--terminal {
+	grid-column: 1 / -1;
+	height: var(--files-terminal-height, 220px);
 }
 
 .files__pane-head {
@@ -294,17 +332,38 @@
 	font-variant-numeric: tabular-nums;
 }
 
-/* A window too narrow for three columns keeps the tree and the listing and puts the file under
-   them, rather than squeezing every column to illegibility. */
-@media (width < 1000px) {
-	.files__panes {
-		grid-template-columns: minmax(160px, 220px) minmax(0, 1fr);
-		grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
-	}
+/* ------------------------------------------------------------------------ the seams */
 
-	.files__pane:nth-child(3) {
-		grid-column: 1 / -1;
-		border-inline-start: 0;
-		border-top: 1px solid var(--border);
-	}
+/* A seam lives inside the pane whose edge it moves, so it is already bounded by that pane: the
+   tree's line cannot reach under the terminal. The strip overhangs 5px either way, which puts
+   the rule it paints exactly on the boundary. */
+.files__separator--tree {
+	inset-inline-end: -5px;
+}
+
+.files__separator--contents {
+	inset-inline-start: -5px;
+}
+
+.files__separator--terminal {
+	inset: -5px 0 auto;
+}
+
+/* While a seam is dragged, the pointer keeps its resize arrow over everything beside it and
+   text does not start selecting under it. `:has` reads the dragged line itself, so each seam
+   keeps its gesture to itself — the terminal's drag is not the tree's state. */
+.files:has(.separator--dragging.separator--column) {
+	user-select: none;
+}
+
+.files:has(.separator--dragging.separator--column) * {
+	cursor: col-resize;
+}
+
+.files:has(.separator--dragging.separator--row) {
+	user-select: none;
+}
+
+.files:has(.separator--dragging.separator--row) * {
+	cursor: ns-resize;
 }

@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
-import { localSettings } from '../fixtures.mjs'
 
 export const name = '54-terminal'
 
 /**
- * The terminal page, running the model's own shell.
+ * The shell, in the file explorer's bottom pane.
  *
- * No model and no fake server are involved: the page calls `runShellCommand` as `lm` and prints
+ * No model and no fake server are involved: the pane calls `runShellCommand` as `lm` and prints
  * the tool result verbatim. That is what makes it a useful feedback loop — if a command reads
- * wrong here, it reads wrong for the model.
+ * wrong here, it reads wrong for the model. It is also mounted in the directory the tree is
+ * showing, which is what stands in for the `cd` the shell deliberately does not have.
  */
 
 async function type(page, command) {
@@ -30,21 +30,23 @@ async function waitForCommand(page, command) {
 
 export async function run(ctx) {
 	const { page } = ctx
-	await ctx.openPage({ settings: localSettings('http://localhost:1/v1') }, '/terminal.html')
+	await ctx.openPage({}, '/files.html#/etc')
+	// The explorer is a desktop page; the panel's 520px would only squeeze it.
+	await page.setViewportSize({ width: 1280, height: 900 })
 	await page.waitForSelector('.terminal__input')
 
-	// The prompt names the account, and the placeholder points at the one command that lists the
-	// rest — so the header does not have to carry a command list of its own.
-	assert.equal((await page.locator('.terminal__prompt').innerText()).replace(/\s+/g, ' ').trim(), 'lm $')
+	// The prompt names the account and the directory, and the placeholder points at the one
+	// command that lists the rest — so the head does not have to carry a command list of its own.
+	assert.equal(await page.locator('.terminal__prompt').textContent(), 'lm:/etc$')
 	assert.equal(await page.locator('.terminal__input').getAttribute('placeholder'), 'help')
 	assert.equal(await page.locator('.terminal__hint').count(), 0)
 
-	// `pwd` answers with the scratch directory when no chat is open. The block names the command
-	// and nothing else: the model's copy carries `/tmp$ pwd`, the terminal draws its own prompt.
+	// `pwd` answers with the directory the tree is showing. The block names the command and
+	// nothing else: the model's copy carries `/etc$ pwd`, the terminal draws its own prompt.
 	await type(page, 'pwd')
-	await waitForOutput(page, '/tmp')
+	await waitForOutput(page, '/etc')
 	assert.equal(await page.locator('.terminal__command').last().textContent(), 'pwd')
-	assert.equal(await page.locator('.terminal__output').last().textContent(), '/tmp')
+	assert.equal(await page.locator('.terminal__output').last().textContent(), '/etc')
 
 	// The caret stays at the prompt after Enter. Chromium keeps focus on an input it disables, so
 	// asserting focus alone would not catch a regression: the promise is that the prompt is never

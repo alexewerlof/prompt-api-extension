@@ -22,10 +22,10 @@ conversations, the context budget, compaction, prompt templates and built-in too
 | Platform    | `src/platform/`    | `chrome.*` availability, storage abstraction, host permissions.                                                                       |
 
 Entry points: `side-panel.html` + `src/app/main.tsx`, `settings.html` + `src/settings/main.tsx`, `files.html` +
-`src/files/main.tsx` (the file explorer), `markdown-view.html` + `src/markdown-view/main.tsx` (a page converted to
-Markdown), `ui.html` + `src/ui/main.tsx` (the component gallery, unlinked and reached by URL), `terminal.html` +
-`src/terminal/main.tsx` (the shell's terminal, unlinked the same way), and the service worker
-`src/browser/background.ts` (built separately to keep React and the AI SDK out of it).
+`src/files/main.tsx` (the file explorer, with the shell in its bottom pane), `markdown-view.html` +
+`src/markdown-view/main.tsx` (a page converted to Markdown), `ui.html` + `src/ui/main.tsx` (the component gallery,
+unlinked and reached by URL), and the service worker `src/browser/background.ts` (built separately to keep React and the
+AI SDK out of it).
 
 ## Ontology
 
@@ -417,12 +417,18 @@ clipped once at the end with a marker naming the narrower commands, because the 
 the request, not in the system prompt. The same run also comes back as `segments` — the command line and its output,
 without the echo — so a surface that draws a prompt of its own never has to take the model's string apart.
 
-**The terminal is how the shell is inspected.** `terminal.html` + `src/terminal/` is deployed and unlinked, like
-`ui.html`, and reached at `/terminal.html`; it calls the same `runShellCommand` as `lm`, so what it prints is what the
-model reads — including the `.incoming` refusal a terminal running as the user would have hidden. It draws one block per
-command from `result.segments` (the command bold, the cwd left out because the page already names it), `Ctrl+L` clears
-the screen because `clear` is not a command, and it is deliberately not a product surface: no Settings row, no rail
-link.
+**The terminal is how the shell is inspected, and it lives in the explorer.** `src/files/TerminalPane.tsx` is the bottom
+pane of `files.html`: it calls the same `runShellCommand` as `lm`, so what it prints is what the model reads — including
+the `.incoming` refusal a terminal running as the user would have hidden. It draws one block per command from
+`result.segments` (the command bold, the cwd left out because the prompt names it), `Ctrl+L` clears the screen because
+`clear` is not a command, and it is deliberately not a product surface: no Settings row, no rail link.
+
+**The pane is mounted inside the directory on screen, which is what stands in for `cd`.** The shell has no `cd`, so the
+user picks the folder with the tree and the prompt is already there: `runShellCommand(command, cwd)` takes the directory
+as a per-call argument (`cwd ?? defaultCwd()`, the open chat's), the prompt reads `lm:/etc$`, and a command in flight
+keeps the directory whose prompt it appeared under. It is still not shell state — nothing a command does can change what
+the next one means. The head names the full path and a chevron folds the body away; the seam above it resizes the pane
+and a drag from the collapsed head opens it.
 
 **Nothing on the tree writes yet.** `initFilesystem` runs from `bootstrap()` and creates the standard tree; `bind.ts`
 keeps the working directory, the transcript and the tab list current. The page tools still read `PageSnapshot`, and
@@ -436,13 +442,13 @@ nothing — and a Reset restores the packaged copy rather than whatever the stor
 
 **The file explorer is how the tree is verified.** `files.html` + `src/files/` is a page of its own (one tab, like
 Settings: `openFiles`), reached from the **Files** row at the foot of the Settings rail and from Settings → General →
-Data. Three panes — the tree, that directory as `ls -l`, and the file — and no derived column: the mode and owner are
-the answer to what the agent may do, because `lm` is an ordinary account and `/etc/passwd` says so. It reads as `user`,
-the account that owns the browser, so it shows `~/.local/share/local-browser-ai/pages/.incoming` and every file the
-model wrote; it passes `{ hidden: true }` to `listPath`, which is the one caller allowed to see dot entries. It never
-writes: no rename, no move, no create and no `chmod`, because those are capabilities the model reaches through tools and
-the user through Settings. Deleting asks in the row rather than in a modal — the row is the object — and a directory
-goes with its contents.
+Data. Three columns — the tree, that directory as `ls -l`, and the file — with the shell in a fourth region under them,
+and no derived column: the mode and owner are the answer to what the agent may do, because `lm` is an ordinary account
+and `/etc/passwd` says so. It reads as `user`, the account that owns the browser, so it shows
+`~/.local/share/local-browser-ai/pages/.incoming` and every file the model wrote; it passes `{ hidden: true }` to
+`listPath`, which is the one caller allowed to see dot entries. It never writes: no rename, no move, no create and no
+`chmod`, because those are capabilities the model reaches through tools and the user through Settings. Deleting asks in
+the row rather than in a modal — the row is the object — and a directory goes with its contents.
 
 **The explorer's search is `find`'s walk, and the URL is the place.** The bar's box searches _inside_ the directory the
 tree is showing, through the same `searchTree` recursion `find` runs (`src/core/fs/search.ts`, bound to the stored tree
@@ -638,20 +644,21 @@ the next turn carrying both frozen blocks); `21-queue-persist` is the parking on
 ## The component kit and the gallery
 
 **One definition per concept, in `src/styles/kit/`.** `layout.css` (the `.page` shell, sections, cards, rows, grids,
-empty states, breadcrumb), `controls.css` (button, badge, segmented, checkbox, switch, range, hover action),
-`fields.css` (label, hint, input/select/textarea, `.field`), `navigation.css` (`.nav-row` at rail and tree density),
-`menus.css` (menu bar, `.popover` and its rows, the tool tree, the slash menu), `feedback.css` (`.notice` and its shapes
-and tones, progress, meter, typing, empty state), `data.css` (`.table`, `.code-block`, `.inline-code`). A surface file
-imports `kit/index.css` once and adds **only where its own regions go** — it may position an atom, never paint one.
+empty states, breadcrumb, `.separator`), `controls.css` (button, badge, segmented, checkbox, switch, range, hover
+action), `fields.css` (label, hint, input/select/textarea, `.field`), `navigation.css` (`.nav-row` at rail and tree
+density), `menus.css` (menu bar, `.popover` and its rows, the tool tree, the slash menu), `feedback.css` (`.notice` and
+its shapes and tones, progress, meter, typing, empty state), `data.css` (`.table`, `.code-block`, `.inline-code`). A
+surface file imports `kit/index.css` once and adds **only where its own regions go** — it may position an atom, never
+paint one.
 
 Three things used to exist two or three times and are now one: the message strip (`.banner` in the panel, `.notice` in
 Settings, `.files__error`, `.markdown-view__notice` → `.notice` with `--strip`/`--inline`/`--good`/`--bad`/`--warn`),
 the column of rows (`.settings__nav-item`, `.tree__row`, `.tool-tree__row` → `.nav-row` + `--rail`/`--tree`), and the
 table (`.listing`, `.models-table` → `.table` + `--sticky`/`--fixed`). Also folded into the kit: `.segmented` (was
 `.markdown-view__switch`), `.hover-action` (was `.history__delete` and `.models-table__remove`), `.empty-text`, `.boot`,
-`.breadcrumb`, and the `[aria-invalid]` input border that `settings.css` used to carry. `settings.css` no longer
-re-declares `.card`, `.field` or the `.settings .input` override that `base.css` already had — base.css is now reset and
-primitives only.
+`.breadcrumb`, `.separator`, and the `[aria-invalid]` input border that `settings.css` used to carry. `settings.css` no
+longer re-declares `.card`, `.field` or the `.settings .input` override that `base.css` already had — base.css is now
+reset and primitives only.
 
 **`src/styles/kit.test.ts` is the guard**, and it has no exceptions: a class may have its own rule (`.card { … }`) in
 one file; a surface may not repaint an atom; `src/ui/ui.css` may only style `.ui__*`. When it fails, the fix is to move
@@ -660,8 +667,19 @@ the rule into the kit, not to add an allowlist entry.
 **Every shell is a `.page`.** `body` and `#root` do not scroll; each surface owns its viewport and its scrolling
 (`.page`, `--scroll`, `--settings`), and `.page` **clips** what does not fit — a shell whose regions scroll cannot let
 its content leak into the document, or `body`'s hidden overflow becomes a second, unreachable scroller that still moves
-the page. That is what lets four stylesheets share one document, which is what the gallery is, and it doubles as a
+the page. That is what lets five stylesheets share one document, which is what the gallery is, and it doubles as a
 scoping test.
+
+**A draggable seam is one atom, one hook and one page of maths.** The composer's top edge was the first
+(`.composer__resizer`), and moving the terminal into the explorer turned it into four: the tree's edge, the contents'
+edge, the terminal's, and the prompt band's. So the look is `.separator` (`--row`/`--column`, `--bold` for the heavier
+line that bounds a whole region, `--dragging`), the gesture is `usePaneResize` in `src/app/use-pane-resize.ts` (pointer
+capture, a 2px drag threshold, click-versus-drag, double-click reset, arrow keys, the whole `role="separator"`
+contract), and the limits are `src/app/resize.ts` (`resizeLimits` for a region with a give-way part and a peer beyond it
+— the prompt in the composer, the transcript in the terminal — and `spanLimits` for two columns sharing one span). A
+surface positions the strip and says nothing about how it looks; the numbers a drag may not pass are measured off the
+DOM (`getComputedStyle(...).minWidth` / `.minHeight`), never restated in the script. Sizes are in memory only in every
+case, so a reload opens at the stylesheet's own.
 
 **`ui.html` is the feedback loop.** A deployed-but-unlinked page (`src/ui/`) that renders every kit component and all
 four shells from the real classes, **one section per route** (`ui.html#controls`), with a theme switch and Chrome's five
@@ -946,17 +964,16 @@ it is the only `archiver` caller and `scripts/` is not typechecked.
 - The composer's top edge is its resize line (`.composer__resizer`), not a divider: dragging it up grows the composer
   and the textarea scrolls inside it instead of growing, which is how a long prompt gets room. The floor leaves the
   textarea at its own minimum — three lines (`min-height: calc(3lh + 2 * var(--space-1))`) with the queue and the menu
-  bar at their natural height; the ceiling keeps `96px` of transcript on screen; a double-click returns to the natural
+  bar at their natural height; the ceiling keeps a sliver of transcript on screen; a double-click returns to the natural
   auto-grow, which runs from those three lines up to `max-height`. The bounds are the stylesheet's, read back with
-  `getComputedStyle`, so the prompt's line count is not duplicated in the script. The maths is `composerHeightFromDrag`
-  / `composerLimits` / `clampComposerHeight` / `composerHeightForChrome` in `src/app/composer-size.ts` and the limits
-  are measured, not hard-coded. **A row that appears above the prompt is paid for by the transcript, never by the
-  prompt**: `fit` in `Composer.tsx` measures the chrome (everything in the composer but the prompt band) and moves the
-  composer by exactly its change, so a queued prompt on a dragged composer grows it upward into the chat and leaves the
-  textarea the same height. The growth may pass the `96px` transcript sliver — a row the user just added outranks the
-  conversation — but never the prompt's own minimum and never the panel (`23-composer-resize` is both promises as a
-  test). A menu is not a row: the popovers float over the transcript, so opening one moves nothing. The height is
-  in-memory only — never a settings field — because a reopened panel should not open half full of prompt.
+  `getComputedStyle`, so the prompt's line count is not duplicated in the script. **A row that appears above the prompt
+  is paid for by the transcript, never by the prompt**: `fit` in `Composer.tsx` measures the chrome (everything in the
+  composer but the prompt band) and moves the composer by exactly its change, so a queued prompt on a dragged composer
+  grows it upward into the chat and leaves the textarea the same height. The growth may pass the transcript sliver — a
+  row the user just added outranks the conversation — but never the prompt's own minimum and never the panel
+  (`23-composer-resize` is both promises as a test). A menu is not a row: the popovers float over the transcript, so
+  opening one moves nothing. The height is in-memory only — never a settings field — because a reopened panel should not
+  open half full of prompt.
 - The composer is a **full-bleed stack** (`.composer__editor`): the menu bar on top, flush with the resize line, then
   the prompt band, then the meta row with the model in use, the meter and the actions. There is no border, radius or
   gutter anywhere, and the prompt band's darker surface (`--bg-sunken`) is what divides it from the bar above and the

@@ -59,15 +59,16 @@ Local rules:
   turn. Switching chats closes it — the rows belong to one chat, and a switch is only a switch when the id really moved,
   or a capture landing in a chat created in the same tick would open a menu the switch effect had just closed.
   `35-pages-menu` is the scenario.
-- `.composer__resizer` is the composer's top edge and its only resize affordance: the visible 2px rule is `::before`,
-  which lets the grab strip be 10px tall and overhang 4px into the transcript's own bottom padding. The limits are
-  measured when the gesture starts (`composerLimits` in `src/app/composer-size.ts`), so a queued prompt raises the floor
-  instead of being clipped. **The rows above the prompt are paid for by the transcript**: the `fit` effect measures the
-  chrome (`.composer` height minus the prompt band's) and moves a sized composer by exactly its change
-  (`composerHeightForChrome`), so a queued prompt grows the composer upward instead of shrinking the prompt — which is
-  what a sized composer used to do, hiding the textarea at its floor. A menu is not a row: the popovers float over the
-  transcript, so opening one moves nothing. A drag never takes focus from the prompt (`preventDefault` in `pointerdown`,
-  capture for the rest of it), and the height stays in memory — never settings, never `ui-state.v1`.
+- `.composer__resizer` is the composer's top edge and its only resize affordance: it is the kit's
+  `.separator--row --bold` and this file only positions it, so the visible 2px rule (`::before`), the grab strip and the
+  focus halo are one definition for every seam. The limits are measured when the gesture starts (`resizeLimits` in
+  `src/app/resize.ts`, driven by `usePaneResize`), so a queued prompt raises the floor instead of being clipped. **The
+  rows above the prompt are paid for by the transcript**: the `fit` effect measures the chrome (`.composer` height minus
+  the prompt band's) and moves a sized composer by exactly its change (`sizeForChrome`), so a queued prompt grows the
+  composer upward instead of shrinking the prompt — which is what a sized composer used to do, hiding the textarea at
+  its floor. A menu is not a row: the popovers float over the transcript, so opening one moves nothing. A drag never
+  takes focus from the prompt (`preventDefault` in `pointerdown`, capture for the rest of it), and the height stays in
+  memory — never settings, never `ui-state.v1`.
 - `.composer__box` holds the textarea alone, so its `--space-1` vertical padding is the only prompt chrome left: a click
   there focuses the textarea (`focusPrompt`, guarded by `BOX_CONTROL_SELECTOR`), because a click on a non-focusable
   element would otherwise drop the caret to `<body>`. `.slash` is the one control inside it and keeps its own clicks.

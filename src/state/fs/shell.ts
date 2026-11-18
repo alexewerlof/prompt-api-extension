@@ -47,16 +47,22 @@ export function shellEnv(): ShellEnv {
  * `lm`, never `user`: what the model can read is the question the shell answers, and a terminal
  * that ran as root would show a tree the model cannot have. That is also why the terminal page
  * calls this same function rather than bending the access level for its own convenience.
+ *
+ * **The caller decides the directory.** With none, it is the open chat's — which is what the
+ * `shell` tool means. The file explorer's terminal passes the folder it is showing, because a
+ * terminal that cannot `cd` is only useful if its prompt is where the user was looking. It is a
+ * per-call argument and never shell state: there is still no `cd`, so a command can never mean
+ * something different from what the prompt above it said.
  */
-export async function runShellCommand(command: string): Promise<ShellResult> {
-	const cwd = defaultCwd()
+export async function runShellCommand(command: string, cwd?: string): Promise<ShellResult> {
+	const directory = cwd ?? defaultCwd()
 	return runShell(command, {
-		cwd,
+		cwd: directory,
 		env: shellEnv(),
 		fs: {
-			stat: (path) => statPath(path, LM_ACCESS, cwd),
-			list: (path) => listPath(path, LM_ACCESS, cwd),
-			read: (path) => readText(path, LM_ACCESS, cwd),
+			stat: (path) => statPath(path, LM_ACCESS, directory),
+			list: (path) => listPath(path, LM_ACCESS, directory),
+			read: (path) => readText(path, LM_ACCESS, directory),
 		},
 		now: new Date(),
 		maxChars: MAX_TOOL_CHARS,

@@ -25,9 +25,6 @@ export default defineConfig({
 				settings: fileURLToPath(new URL('settings.html', import.meta.url)),
 				'markdown-view': fileURLToPath(new URL('markdown-view.html', import.meta.url)),
 				files: fileURLToPath(new URL('files.html', import.meta.url)),
-				// The shell's own terminal: deployed and unlinked like the gallery, so a command
-				// can be tried as the model runs it without a model in the loop.
-				terminal: fileURLToPath(new URL('terminal.html', import.meta.url)),
 				// The component gallery: deployed and unlinked, so the look of the kit can be
 				// inspected in a browser instead of in the built extension (see src/ui/AGENTS.md).
 				ui: fileURLToPath(new URL('ui.html', import.meta.url)),

@@ -352,6 +352,49 @@ export async function run(ctx) {
 	await page.waitForTimeout(250)
 	assert.notEqual(await ruleColour(), resting, 'hovering the line must darken it')
 
+	// The seam is one atom in both orientations. The composer's line is the row, and it is bold
+	// because it bounds the whole input area; the explorer's column seams are the same strip
+	// turned ninety degrees, a hairline because they divide two panes of equal weight.
+	const seamOf = (selector) =>
+		page.evaluate(
+			([scope, sel]) => {
+				const element = document.querySelector(`${scope} ${sel}`)
+				if (!element) return null
+				const rule = getComputedStyle(element, '::before')
+				return {
+					cursor: getComputedStyle(element).cursor,
+					grabWidth: element.getBoundingClientRect().width,
+					ruleWidth: rule.width,
+					ruleHeight: rule.height,
+					rulePainted: rule.content,
+					ruleColour: rule.backgroundColor,
+				}
+			},
+			[CONTAINERS, selector],
+		)
+	const column = await seamOf('.files__separator--tree')
+	assert.ok(column, 'the explorer sample must render its column seam')
+	assert.equal(column.cursor, 'col-resize', 'a column seam says it moves sideways')
+	assert.ok(column.grabWidth >= 8, `the column grab strip is only ${column.grabWidth}px wide`)
+	assert.equal(column.ruleWidth, '1px', `the column rule is ${column.ruleWidth} wide`)
+	assert.ok(Number.parseFloat(column.ruleHeight) > 100, 'the column rule runs the pane’s height')
+	assert.notEqual(column.rulePainted, 'none', 'the column rule is painted by the strip')
+
+	const pane = await seamOf('.files__separator--terminal')
+	assert.ok(pane, 'the explorer sample must render the terminal seam')
+	assert.equal(pane.cursor, 'ns-resize', 'the terminal seam is a row')
+	assert.equal(pane.ruleHeight, '1px', `a pane seam is ${pane.ruleHeight} thick`)
+
+	await page.mouse.move(0, 0)
+	await page.waitForTimeout(250)
+	await page.locator(`${CONTAINERS} .files__separator--tree`).hover()
+	await page.waitForTimeout(250)
+	assert.notEqual(
+		(await seamOf('.files__separator--tree')).ruleColour,
+		column.ruleColour,
+		'hovering a seam darkens it',
+	)
+
 	// The focus ring is the prompt's and only the prompt's: the menus above and the actions below
 	// sit outside the band, so focusing them cannot light it.
 	const ring = () =>

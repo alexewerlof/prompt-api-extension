@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { FsError } from './errors'
 import {
 	basename,
+	compactPath,
 	dirname,
 	expandHome,
 	extensionOf,
@@ -89,5 +90,36 @@ describe('isWithinMount', () => {
 		expect(isWithinMount('/home/user', '/home/user')).toBe(true)
 		expect(isWithinMount('/home/user2/x', '/home/user')).toBe(false)
 		expect(isWithinMount('/anything', '/')).toBe(true)
+	})
+})
+
+describe('compactPath', () => {
+	const long = '/home/user/.local/share/local-browser-ai/pages'
+
+	it('leaves a path that already fits alone', () => {
+		expect(compactPath('/etc', 24)).toBe('/etc')
+		expect(compactPath('/', 24)).toBe('/')
+	})
+
+	it('drops whole leading segments, keeping the end where the user is', () => {
+		expect(compactPath(long, 24)).toBe('…/local-browser-ai/pages')
+		expect(compactPath(long, 32)).toBe('…/share/local-browser-ai/pages')
+	})
+
+	it('never exceeds the room it was given', () => {
+		for (const max of [4, 8, 12, 16, 24, 32]) {
+			expect(compactPath(long, max).length).toBeLessThanOrEqual(max)
+		}
+	})
+
+	it('cuts inside a single segment only when even that cannot fit', () => {
+		const cut = compactPath('/var/chats/a-very-long-chat-name', 12)
+		expect(cut.startsWith('…')).toBe(true)
+		expect(cut.length).toBe(12)
+		expect(cut.endsWith('chat-name')).toBe(true)
+	})
+
+	it('normalises before measuring', () => {
+		expect(compactPath('/etc/', 4)).toBe('/etc')
 	})
 })

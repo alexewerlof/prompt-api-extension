@@ -1,43 +1,55 @@
 /*
- * The terminal: where its four regions go.
+ * The terminal pane: where its regions go.
  *
  * Everything visible is the kit's — `.page` owns the viewport, `.inline-code` renders a command,
- * `--bg-sunken` is the prompt band's surface. This file places the bar, the transcript, the
- * prompt and the `exit N` marker, and picks the one font only a terminal needs.
+ * `.button--icon` is the collapse control, `--bg-sunken` is the prompt band's surface. This file
+ * places the head, the transcript, the prompt and the `exit N` marker, and picks the one font
+ * only a terminal needs.
+ *
+ * The layout of the pane in the grid is `files.css`; everything here is `.terminal*`.
  *
  * The transcript is monospaced because it is the shell's own output: `ls -l` aligns its columns
  * with spaces, and a proportional face would break the alignment that makes the listing readable.
  */
 
-.terminal {
-	background: var(--bg);
-}
+/* ------------------------------------------------------------------------- the head */
 
-/* ------------------------------------------------------------------------ the bar */
-
-.terminal__bar {
+/* The kit's pane head, turned into a row: the directory on the leading edge and the collapse
+   control on the trailing one. */
+.terminal__head {
 	display: flex;
 	align-items: center;
-	min-height: 44px;
-	padding: var(--space-2) var(--space-5);
-	border-bottom: 1px solid var(--border);
-	background: var(--bg-raised);
-}
-
-.terminal__brand {
-	display: flex;
-	align-items: center;
+	justify-content: space-between;
 	gap: var(--space-3);
-	font-size: var(--text-sm);
-	font-weight: 500;
+}
+
+/* The path is the part that gives way, and it gives way at its *end*: the head has room for
+   most paths whole, and the prompt is where the leaf is spelled out when it does not. */
+.terminal__path {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-family: var(--font-mono);
 	color: var(--fg-muted);
+}
+
+.terminal__toggle {
+	flex: none;
+}
+
+/* Collapsed, the head is the whole pane, so its bottom rule would be a stray line at the foot
+   of the page. */
+.terminal--collapsed .terminal__head {
+	border-bottom: 0;
 }
 
 /* ------------------------------------------------------------------- the transcript */
 
 .terminal__scroll {
 	flex: 1;
-	min-height: 0;
+	/* The floor the separator measures, so the transcript can never be dragged to nothing: three
+	   lines, like the prompt's own minimum in the composer. */
+	min-height: calc(3lh);
 	overflow-y: auto;
 	padding: var(--space-4) var(--space-5);
 	font-family: var(--font-mono);
@@ -53,8 +65,7 @@
 
 /*
  * One block per command: the rule above it is what separates it from the one before, which is the
- * only thing the transcript needs to stop reading as one long wall of text. The first block has no
- * rule — the bar already ends there.
+ * only thing the transcript needs to stop reading as one long wall of text.
  */
 .terminal__entry {
 	padding-block: var(--space-3);
@@ -101,21 +112,36 @@
 	background: var(--bg-sunken);
 }
 
+/* The prompt reads as one word — `lm:/etc$` — so its parts are flush: the gap a flex row would
+   have put between them would say `lm :/etc $`, which is not how a prompt is written. */
 .terminal__prompt {
 	display: flex;
-	gap: var(--space-2);
+	align-items: baseline;
+	gap: 0;
+	min-width: 0;
 	font-family: var(--font-mono);
 	font-size: var(--text-sm);
 	white-space: nowrap;
 	cursor: text;
 }
 
-/* The account is the quiet half of the prompt; the `$` is the part that means "type here". */
+/* The account is the quiet half of the prompt; the directory and the `$` are what say "you are
+   here, type". The path truncates from its end as a last resort — `compactPath` already keeps
+   the leaf, so what is cut here is only an unreasonable name. */
 .terminal__user {
+	flex: none;
 	color: var(--fg-muted);
 }
 
+.terminal__where {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--fg-faint);
+}
+
 .terminal__sign {
+	flex: none;
 	color: var(--fg-faint);
 }
 

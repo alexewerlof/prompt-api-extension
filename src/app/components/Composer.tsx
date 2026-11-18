@@ -16,16 +16,8 @@ import { estimateTokens } from '../../core/context/tokens'
 import { thinkingForModel } from '../../core/settings'
 import { formatTokens } from '../../core/util'
 import { getModelInfo } from '../../providers/catalog'
-import {
-	DRAG_THRESHOLD,
-	RESIZE_STEP,
-	clampComposerHeight,
-	composerHeightForChrome,
-	composerHeightFromDrag,
-	composerLimits,
-	isResetGesture,
-	type ComposerLimits,
-} from '../composer-size'
+import { clampSize, resizeLimits, sizeForChrome } from '../resize'
+import { usePaneResize } from '../use-pane-resize'
 import { ContextMeter } from './ContextMeter'
 import { PagesMenu } from './PagesMenu'
 import { PromptTemplateMenu, ToolsMenu } from './ComposerMenus'
@@ -89,35 +81,53 @@ export function Composer({
 	const composerRef = useRef<HTMLDivElement>(null)
 	const [slashOpen, setSlashOpen] = useState(false)
 	/**
-	 * The height the user dragged the composer to, or `null` for the natural one the textarea's
-	 * auto-grow produces. In-memory only: a reopened panel starts at the natural size, because
-	 * a panel that opened half full of prompt would be a surprise.
-	 */
-	const [height, setHeight] = useState<number | null>(null)
-	/** The two ends of the current gesture, for the line's own accessible value. */
-	const [limits, setLimits] = useState<ComposerLimits | null>(null)
-	/** While the pointer is down, stylesheet rules keep the resize cursor over the box. */
-	const [resizing, setResizing] = useState(false)
-	/** The gesture in flight: a drag is measured from where it started, not from the last frame. */
-	const dragRef = useRef<{
-		pointerId: number
-		startY: number
-		startHeight: number
-		limits: ComposerLimits
-		/** Whether the pointer actually travelled, which is what makes it a drag. */
-		moved: boolean
-	} | null>(null)
-	/** When the last drag-free click on the line ended, for the double-click reset. */
-	const lastClickRef = useRef(0)
-	/**
 	 * The height of everything above the prompt at the last fit (the menu bar, the queue, the
 	 * error line), so a change there can be given to the transcript instead of the prompt.
 	 * `null` until the first measurement of a sized composer.
 	 */
 	const chromeRef = useRef<number | null>(null)
 
-	const hasPages = pages.length > 0
+	/**
+	 * What the DOM says about the gesture about to start: the composer's height now, the
+	 * textarea's share of it (every other row keeps its own), and the room above. Measured,
+	 * never guessed — the page list and the queue change how tall the chrome is.
+	 */
+	const readLayout = () => {
+		const composer = composerRef.current
+		const textarea = textareaRef.current
+		if (!composer || !textarea) return null
+		const size = composer.getBoundingClientRect().height
+		// The composer does not own the transcript, so it is looked up once per gesture.
+		const peerSize = document.querySelector('.transcript')?.getBoundingClientRect().height ?? 0
+		const limits = resizeLimits({
+			size,
+			giveWaySize: textarea.clientHeight,
+			giveWayFloor: Number.parseFloat(getComputedStyle(textarea).minHeight) || 0,
+			peerSize,
+		})
+		return { size, peerSize, limits }
+	}
+
+	/**
+	 * The height the user dragged the composer to, or `null` for the natural one the textarea's
+	 * auto-grow produces. In-memory only: a reopened panel starts at the natural size, because
+	 * a panel that opened half full of prompt would be a surprise.
+	 *
+	 * The gesture is the shared seam in `use-pane-resize.ts`: the composer is a region pinned to
+	 * the panel's bottom edge, the prompt is the part of it that gives way, and the transcript
+	 * above is what the ceiling protects.
+	 */
+	const resize = usePaneResize({
+		axis: 'row',
+		anchor: 'end',
+		label: 'Resize prompt',
+		title: 'Drag to resize · double-click to reset',
+		measure: readLayout,
+	})
+	const { size: height, resizing, separatorProps, setSize, setLimits } = resize
 	const sized = height !== null
+
+	const hasPages = pages.length > 0
 	const streaming = run.status === 'streaming'
 	const busy = run.status !== 'idle'
 	const modelRef = conversation.model ?? settings.defaultModel
@@ -155,30 +165,6 @@ export function Composer({
 	}, [draft, sized])
 
 	/**
-	 * What the DOM says about the gesture about to start: the composer's height now, the
-	 * textarea's share of it (every other row keeps its own), and the room above. Measured,
-	 * never guessed — the page list and the queue change how tall the chrome is.
-	 */
-	const measureLimits = (): ({ height: number; transcriptHeight: number } & ComposerLimits) | null => {
-		const composer = composerRef.current
-		const textarea = textareaRef.current
-		if (!composer || !textarea) return null
-		const height = composer.getBoundingClientRect().height
-		// The composer does not own the transcript, so it is looked up once per gesture.
-		const transcriptHeight = document.querySelector('.transcript')?.getBoundingClientRect().height ?? 0
-		return {
-			height,
-			transcriptHeight,
-			...composerLimits({
-				height,
-				promptHeight: textarea.clientHeight,
-				promptFloor: Number.parseFloat(getComputedStyle(textarea).minHeight) || 0,
-				transcriptHeight,
-			}),
-		}
-	}
-
-	/**
 	 * A row that arrives above the prompt — a queued item, an error line — is paid for by the
 	 * transcript, never by the prompt: the composer grows upward by exactly what the row added
 	 * and gives it back when the row goes, so the height the user dragged is the height of the
@@ -193,7 +179,7 @@ export function Composer({
 	useEffect(() => {
 		if (!sized) return
 		const fit = () => {
-			const measured = measureLimits()
+			const measured = readLayout()
 			if (!measured) return
 			const composer = composerRef.current
 			const box = composer?.querySelector('.composer__box')
@@ -201,92 +187,22 @@ export function Composer({
 				composer && box ? composer.getBoundingClientRect().height - box.getBoundingClientRect().height : 0
 			const delta = chromeRef.current === null ? 0 : chrome - chromeRef.current
 			chromeRef.current = chrome
-			setLimits({ min: measured.min, max: measured.max })
-			setHeight((current) => {
+			setLimits(measured.limits)
+			setSize((current) => {
 				if (current === null) return null
 				if (delta !== 0) {
 					// The panel's own limit: the transcript may go to nothing, never negative.
-					const panel = measured.height + measured.transcriptHeight
-					return composerHeightForChrome(current, delta, measured.min, panel)
+					const panel = measured.size + measured.peerSize
+					return sizeForChrome(current, delta, measured.limits.min, panel)
 				}
-				return clampComposerHeight(current, measured)
+				return clampSize(current, measured.limits)
 			})
 		}
 		fit()
 		window.addEventListener('resize', fit)
 		return () => window.removeEventListener('resize', fit)
 		// `sized` is the gate; the rest are the rows that can change the measured floor.
-	}, [sized, queue.length, addPageError])
-
-	/**
-	 * The line's click, but not its drag: the pointer is captured so the gesture survives
-	 * leaving the 10px strip, and the default is prevented so a drag never takes the caret
-	 * away from the prompt. Nothing moves until the pointer has actually travelled.
-	 */
-	const startResize = (event: React.PointerEvent<HTMLDivElement>) => {
-		if (event.button !== 0) return
-		const measured = measureLimits()
-		if (!measured) return
-		event.preventDefault()
-		event.currentTarget.setPointerCapture(event.pointerId)
-		const { height: startHeight, min, max } = measured
-		dragRef.current = {
-			pointerId: event.pointerId,
-			startY: event.clientY,
-			startHeight,
-			limits: { min, max },
-			moved: false,
-		}
-		setLimits({ min, max })
-	}
-
-	const moveResize = (event: React.PointerEvent<HTMLDivElement>) => {
-		const drag = dragRef.current
-		if (!drag || drag.pointerId !== event.pointerId) return
-		const dy = event.clientY - drag.startY
-		if (!drag.moved) {
-			if (Math.abs(dy) < DRAG_THRESHOLD) return
-			drag.moved = true
-			setResizing(true)
-		}
-		setHeight(clampComposerHeight(composerHeightFromDrag(drag.startHeight, dy), drag.limits))
-	}
-
-	/**
-	 * Releasing decides what the gesture was: a drag keeps its height, a click either starts
-	 * the double-click clock or — if the previous click is inside its window — resets the
-	 * composer to the natural size.
-	 */
-	const endResize = (event: React.PointerEvent<HTMLDivElement>) => {
-		const drag = dragRef.current
-		if (!drag || drag.pointerId !== event.pointerId) return
-		dragRef.current = null
-		setResizing(false)
-		if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-			event.currentTarget.releasePointerCapture(event.pointerId)
-		}
-		if (drag.moved) return
-		const now = Date.now()
-		if (isResetGesture(lastClickRef.current, now)) {
-			lastClickRef.current = 0
-			setHeight(null)
-			setLimits(null)
-			return
-		}
-		lastClickRef.current = now
-	}
-
-	/** Arrow keys are the gesture a keyboard has: up grows, down shrinks, both clamped. */
-	const nudgeResize = (event: React.KeyboardEvent<HTMLDivElement>) => {
-		if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
-		event.preventDefault()
-		const measured = measureLimits()
-		if (!measured) return
-		const current = height ?? measured.height
-		const delta = event.key === 'ArrowUp' ? RESIZE_STEP : -RESIZE_STEP
-		setLimits({ min: measured.min, max: measured.max })
-		setHeight(clampComposerHeight(current + delta, measured))
-	}
+	}, [sized, queue.length, addPageError, setSize, setLimits])
 
 	useEffect(() => {
 		setSlashOpen(slashQuery !== null && slashMatches.length > 0)
@@ -390,23 +306,11 @@ export function Composer({
 			className={`composer${sized ? ' composer--sized' : ''}${resizing ? ' composer--resizing' : ''}`}
 			style={height === null ? undefined : { height }}
 		>
-			{/* The composer's top edge: the line replaces the divider it used to draw, and the
-			    strip around it is the grab area. */}
+			{/* The composer's top edge: the kit's separator replaces the divider it used to draw,
+			    and the strip around it is the grab area. `composer__resizer` only places it. */}
 			<div
-				className="composer__resizer"
-				role="separator"
-				aria-orientation="horizontal"
-				aria-label="Resize prompt"
-				aria-valuenow={height ?? undefined}
-				aria-valuemin={sized && limits ? limits.min : undefined}
-				aria-valuemax={sized && limits ? limits.max : undefined}
-				tabIndex={0}
-				title="Drag to resize · double-click to reset"
-				onPointerDown={startResize}
-				onPointerMove={moveResize}
-				onPointerUp={endResize}
-				onPointerCancel={endResize}
-				onKeyDown={nudgeResize}
+				className={`separator separator--row separator--bold composer__resizer${resizing ? ' separator--dragging' : ''}`}
+				{...separatorProps}
 			/>
 			{addPageError && (
 				<div className="composer__error">

@@ -1,19 +1,20 @@
 # `src/files` — agent guide
 
-The file explorer: the stored tree as the user sees it. A full page of its own (`files.html`), opened from the **Files**
-row at the foot of the Settings rail, from Settings → General → Data, and kept to one tab the way Settings is
-(`openFiles`).
+The file explorer: the stored tree as the user sees it, with the shell in its bottom pane. A full page of its own
+(`files.html`), opened from the **Files** row at the foot of the Settings rail, from Settings → General → Data, and kept
+to one tab the way Settings is (`openFiles`).
 
 Vocabulary for this area lives in `ontology.yml` under `filesystem` (filesystem, mount, inode, dent, link, mode, owner,
-account, working-directory, quarantine, page-library, rendered-file, transcript-file) plus `files` for the page itself
-(file-explorer, file-tree, file-listing, path-breadcrumb, file-search, file-search-result, files-route).
+account, working-directory, quarantine, page-library, rendered-file, transcript-file, terminal) plus `files` for the
+page itself (file-explorer, file-tree, file-listing, path-breadcrumb, file-search, file-search-result, files-route,
+pane-separator).
 
 Local rules:
 
-- **The look is the kit's.** `.files__*` here is the three-pane layout only: the bar, the breadcrumb, the tree rows
-  (`.nav-row--tree`), the `ls -l` table (`.table`) and the source pane (`.code-block`) are `src/styles/kit/` and all
-  appear in `ui.html` (`#containers`, `#data`). A rule that paints one of those belongs in the kit, and
-  `src/styles/kit.test.ts` enforces it.
+- **The look is the kit's.** `.files__*` here is the grid and nothing else: the bar, the breadcrumb, the tree rows
+  (`.nav-row--tree`), the `ls -l` table (`.table`), the source pane (`.code-block`) and the seams (`.separator`) are
+  `src/styles/kit/` and all appear in `ui.html` (`#containers`, `#data`). A rule that paints one of those belongs in the
+  kit, and `src/styles/kit.test.ts` enforces it.
 - The page reads as `user`, the account that owns the browser, so it sees every entry including
   `~/.local/share/local-browser-ai/pages/.incoming`, and it is why `listPath` takes `{ hidden: true }` here and never
   from a tool.
@@ -23,8 +24,13 @@ Local rules:
 - **A timestamp of `-` is a fact, not a gap.** `formatTimestamp(0)` is `-`, which is what a symlink and a rendered file
   whose source has no write time report. Never fall back to the read time: a listing whose rows all changed at the same
   instant is wrong about every one of them.
-- Three panes, three scroll containers. Never make the window the scroll parent — the bar and the pane headings have to
-  stay put while a long transcript scrolls under them.
+- **A desktop page, so the columns never stack.** A Chrome extension has no mobile build, so the three columns stay side
+  by side however narrow the window and the terminal keeps its row under them. The boundaries are seams that can be
+  dragged — `usePaneResize` and `resize.ts` in `src/app/`, the kit's `.separator` for the look — and each seam lives
+  inside the pane whose edge it moves, so it is bounded by that pane's row. Widths and heights are in memory only: a
+  reload opens at the stylesheet's own, exactly as the composer's height does.
+- Four regions, four scroll containers (tree, listing, contents, transcript). Never make the window the scroll parent —
+  the bar and the pane headings have to stay put while a long transcript scrolls under them.
 - The tree is directories only. A file is reached from the listing, because a tree that mixes both has to be read
   instead of scanned. Children load on first expand and reload on `revision`.
 - **A nested list has no indent of its own.** `.tree__children` must reset `padding: 0`, because the browser gives every
@@ -45,6 +51,23 @@ Local rules:
   directory goes with its contents, so its button says `Delete folder`.
 - It never writes. There is no rename, no move, no create and no chmod: those are capabilities the model reaches through
   tools and the user through Settings. This page exists to look and to remove.
+
+## The terminal pane
+
+- **It is mounted inside the directory on screen**, which is what stands in for `cd`. The shell has none, so the user
+  picks the folder with the tree and the prompt is already there: `runShellCommand(command, cwd)` takes the directory
+  per call, the prompt reads `lm:/etc$`, and a command in flight keeps the directory whose prompt it appeared under.
+  Nothing a command does can change what the next one means.
+- It runs as `lm`, through the same `runShellCommand` the model's `shell` tool calls, so what it prints is what the
+  model reads — including the refusals. `Ctrl+L` clears the screen (there is no `clear` command) and the transcript is
+  drawn from `result.segments`, one block per command.
+- **The prompt is never `disabled`** — a disabled element loses the caret in browsers stricter than Chromium's headless
+  build — so re-entry is guarded with a ref and the input stays mounted, enabled and focused. A collapsed pane unmounts
+  the body, so focus is handed to the toggle instead of falling to `<body>`.
+- The head names the full path and folds the body away; the seam above the pane resizes it, and a drag from the
+  collapsed head opens it. The transcript keeps a three-line `min-height`, which is the floor the seam measures.
+- `terminal.css` may style `.terminal*` only, and imports nothing but the kit. `56-files-panes` is the scenario for the
+  seams and the pane; `54-terminal` is the commands.
 
 ## The search
 

@@ -77,7 +77,10 @@ export function Containers() {
 							</div>
 						</div>
 						<div className="composer">
-							<div className="composer__resizer" aria-hidden="true" />
+							<div
+								className="separator separator--row separator--bold composer__resizer"
+								aria-hidden="true"
+							/>
 							<div className="composer__editor">
 								<div className="menubar composer__menubar">
 									<button type="button" className="menu-item">
@@ -284,9 +287,15 @@ export function Containers() {
 				</div>
 			</Group>
 
-			<Group title="File explorer shell" classes=".page .files · __bar · __panes · .breadcrumb · .tree">
+			<Group
+				title="File explorer shell"
+				classes=".page .files · __bar · __panes · __separator · .separator · .breadcrumb · .tree · .terminal"
+			>
 				<div className="ui__frame">
-					<div className="page files" style={{ height: 320 }}>
+					<div
+						className="page files"
+						style={{ height: 520, '--files-terminal-height': '150px' } as React.CSSProperties}
+					>
 						<header className="files__bar">
 							<div className="files__brand">
 								<FolderTree size={16} />
@@ -323,6 +332,10 @@ export function Containers() {
 						</header>
 						<div className="files__panes">
 							<section className="files__pane files__pane--tree">
+								<div
+									className="files__separator files__separator--tree separator separator--column"
+									aria-hidden="true"
+								/>
 								<p className="files__pane-head">Tree</p>
 								<ul className="tree">
 									<li>
@@ -364,13 +377,54 @@ export function Containers() {
 									</li>
 								</ul>
 							</section>
-							<section className="files__pane">
+							<section className="files__pane files__pane--listing">
 								<p className="files__pane-head">/home/user</p>
 								<p className="empty-text">This directory is empty.</p>
 							</section>
-							<section className="files__pane">
+							<section className="files__pane files__pane--contents">
+								<div
+									className="files__separator files__separator--contents separator separator--column"
+									aria-hidden="true"
+								/>
 								<p className="files__pane-head">Contents</p>
 								<p className="empty-text">Pick a file to read it.</p>
+							</section>
+							<section className="files__pane files__pane--terminal terminal">
+								<div
+									className="files__separator files__separator--terminal separator separator--row"
+									aria-hidden="true"
+								/>
+								<div className="files__pane-head terminal__head">
+									<span className="terminal__path">/home/user</span>
+									<button
+										type="button"
+										className="button button--ghost button--icon terminal__toggle"
+										aria-label="Collapse terminal"
+									>
+										<ChevronDown size={14} />
+									</button>
+								</div>
+								<div className="terminal__scroll" role="log" aria-label="Sample shell transcript">
+									<div className="terminal__entry">
+										<p className="terminal__command">ls -l</p>
+										<pre className="terminal__output">
+											drwxr-x--- 1 user agents 0 2026-11-18 19:00 Documents
+										</pre>
+									</div>
+								</div>
+								<div className="terminal__form">
+									<span className="terminal__prompt">
+										<span className="terminal__user">lm</span>
+										<span className="terminal__where">:/home/user</span>
+										<span className="terminal__sign">$</span>
+									</span>
+									<input
+										className="terminal__input"
+										placeholder="help"
+										aria-label="Command"
+										readOnly
+									/>
+								</div>
 							</section>
 						</div>
 					</div>

@@ -417,3 +417,83 @@
 	flex: none;
 	color: var(--fg-faint);
 }
+
+/* ---------------------------------------------------------------- separators */
+
+/*
+ * A seam that can be dragged: the composer's top edge, the terminal's, and the two between the
+ * file explorer's columns. One atom, because all four make the same promise — a line that says
+ * it moves, and a grab strip comfortable enough to catch without an outline or a box. The
+ * gesture and the limits are `usePaneResize` and `resize.ts`; only the look is here.
+ *
+ * The strip is thicker than the rule it paints, so the line stays light while the target does
+ * not. A surface positions the strip against its own edge and says nothing about how it looks.
+ */
+.separator {
+	position: absolute;
+	touch-action: none;
+	z-index: 1;
+}
+
+.separator--row {
+	inset-inline: 0;
+	height: 10px;
+	cursor: ns-resize;
+}
+
+.separator--column {
+	inset-block: 0;
+	width: 10px;
+	cursor: col-resize;
+}
+
+/* The rule, painted at the strip's centre so the seam sits on the boundary it divides. */
+.separator::before {
+	content: '';
+	position: absolute;
+	background: var(--border);
+	transition: background var(--duration-fast);
+}
+
+.separator--row::before {
+	inset: 50% 0 auto;
+	height: 1px;
+	transform: translateY(-50%);
+}
+
+.separator--column::before {
+	inset: 0 auto 0 50%;
+	width: 1px;
+	transform: translateX(-50%);
+}
+
+/* A heavier seam where the line bounds a whole region rather than dividing two equals: the
+   composer's edge is the top of the input area, not the gap between two panes. */
+.separator--bold.separator--row::before {
+	height: 2px;
+}
+
+.separator--bold.separator--column::before {
+	width: 2px;
+}
+
+.separator:hover::before {
+	background: var(--border-strong);
+}
+
+/* A line cannot wear an outline without looking like a box, so focus is the line turning
+   accent plus a halo in the accent's soft tint. */
+.separator:focus-visible {
+	outline: none;
+}
+
+.separator:focus-visible::before {
+	background: var(--accent);
+	box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* The line is a control, so it says which edge is moving while it is dragged — the same signal
+   the prompt band gives when it has focus. */
+.separator--dragging::before {
+	background: var(--accent);
+}

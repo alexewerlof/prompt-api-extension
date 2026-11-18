@@ -86,6 +86,31 @@ export function extensionOf(name: string): string | undefined {
 	return name.slice(cut + 1).toLowerCase()
 }
 
+/**
+ * A path shortened from its **front**, for the one place where the end of a path matters more
+ * than the beginning: a prompt naming where the next command runs. A shell's `PS1` is read at a
+ * glance, and `…/local-browser-ai/pages` says where you are while `~/.local/share/local-brow…`
+ * says where you have been.
+ *
+ * Whole leading segments go first, with a `…` standing in for them; a single segment too long
+ * for the room is the only thing cut inside itself.
+ */
+export function compactPath(path: string, max: number): string {
+	const normalized = normalizePath(path)
+	if (normalized.length <= max) return normalized
+	const segments = pathSegments(normalized)
+	const leaf = segments.at(-1) ?? ''
+	// Reversed, so `ancestors[0]` is the segment just above the leaf and a prefix of them is
+	// always the *tail* of the path, which is what a shortened path must keep.
+	const ancestors = segments.slice(0, -1).reverse()
+	for (let kept = ancestors.length; kept > 0; kept -= 1) {
+		const tail = [...ancestors.slice(0, kept).reverse(), leaf].join(ROOT)
+		// Two characters for the marker and its slash.
+		if (tail.length + 2 <= max) return `…${ROOT}${tail}`
+	}
+	return `…${normalized.slice(-Math.max(1, max - 1))}`
+}
+
 /** True when `path` is `mount` or sits below it. Segment-aware: `/home/user2` is not in `/home/user`. */
 export function isWithinMount(path: string, mount: string): boolean {
 	const normalized = normalizePath(path)

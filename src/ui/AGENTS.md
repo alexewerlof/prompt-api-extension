@@ -20,8 +20,9 @@ Two consequences shape everything else:
   complete with a blank tail, which is worse than a small image. `52-ui-gallery` asserts every group is under one screen
   for exactly this reason.
 
-It is also a **scoping test**: `main.tsx` imports all four surface stylesheets at once, so a rule that escapes its page
-shows up as damage here, whichever route it lands on.
+It is also a **scoping test**: `main.tsx` imports all five surface stylesheets at once (`app`, `settings`, `files`,
+`files/terminal`, `markdown-view`), so a rule that escapes its page shows up as damage here, whichever route it lands
+on.
 
 ## The shell
 

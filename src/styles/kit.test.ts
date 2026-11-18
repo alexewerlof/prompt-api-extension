@@ -34,6 +34,7 @@ const ALL = [
 	'src/settings/settings.css',
 	'src/files/files.css',
 	'src/markdown-view/markdown-view.css',
+	'src/files/terminal.css',
 	'src/app/tailwind.css',
 	'src/ui/ui.css',
 ]
@@ -42,6 +43,7 @@ const SURFACES = [
 	'src/app/app.css',
 	'src/settings/settings.css',
 	'src/files/files.css',
+	'src/files/terminal.css',
 	'src/markdown-view/markdown-view.css',
 ]
 
@@ -60,6 +62,7 @@ const ATOMS = [
 	'menu-item',
 	'popover',
 	'nav-row',
+	'separator',
 ]
 
 function stripComments(css: string): string {

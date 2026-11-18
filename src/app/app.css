@@ -599,48 +599,13 @@
 	background: var(--bg);
 }
 
-/* The whole top edge is the drag target; the 2px rule is painted by ::before so the grab area
-   can be 10px tall without the line itself getting heavy. The rule spans the composer's full
-   width, so it reads as the boundary of the whole input area, and it overhangs 4px into the
-   transcript's bottom padding, which puts the seam inside the target instead of one pixel
-   above it. */
+/* The line itself is the kit's `.separator--row --bold` — the grab strip, the 2px rule, the
+   hover and the focus halo all come from there. This file only places it, overhanging 4px into
+   the transcript's bottom padding so the seam sits inside the target instead of one pixel
+   above it, and the rule spans the composer's full width so it reads as the boundary of the
+   whole input area. */
 .composer__resizer {
-	position: absolute;
 	inset: -4px 0 auto;
-	height: 10px;
-	cursor: ns-resize;
-	touch-action: none;
-	z-index: 1;
-}
-
-.composer__resizer::before {
-	content: '';
-	position: absolute;
-	inset: 4px 0 auto;
-	height: 2px;
-	background: var(--border);
-	transition: background var(--duration-fast);
-}
-
-.composer__resizer:hover::before {
-	background: var(--border-strong);
-}
-
-/* A line cannot wear an outline without looking like a box, so focus is the line turning
-   accent plus a halo in the accent's soft tint. */
-.composer__resizer:focus-visible {
-	outline: none;
-}
-
-.composer__resizer:focus-visible::before {
-	background: var(--accent);
-	box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
-/* The line is a control, so it says which edge grew: the accent while it is being dragged is
-   the same signal the box gives when it has focus. */
-.composer--resizing .composer__resizer::before {
-	background: var(--accent);
 }
 
 /* While a drag is in flight the pointer stays a resize arrow even over the prompt and the
@@ -710,7 +675,7 @@
 /* Sized: the height the user dragged, shared between the menu bar and the box. The box fills
    what the rows around it leave and the textarea scrolls inside it, so a long draft no longer
    grows the composer past the height on screen — and a sliver of transcript is always left
-   above it (see `composerLimits`). */
+   above it (see `resizeLimits`). */
 .composer--sized {
 	min-height: 0;
 }
