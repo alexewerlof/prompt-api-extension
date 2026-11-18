@@ -266,7 +266,7 @@ Two layers, in that order of dependency:
   `mounts.ts` (the table below).
 - `src/state/fs/` stores it. `store.ts` holds the dent tree in memory and is the only writer; `fs.ts` is the API
   (`stat`, `list`, `read`, `write`, `makeDirectory`, `createSymlink`, `createHardLink`, `removePath`); `providers.ts`
-  renders the mounts that are projections; `redact.ts` is the only place a settings string is built.
+  renders the mounts that are projections.
 
 **Three stores, DB v4.** `inodes` (keyPath `id`) holds content, owner and mode; `dents` (keyPath `[parent, name]`) holds
 names; `revisions` (keyPath `[inode, revision]`) is append-only undo history, 20 per inode. A path is a walk over dents,
@@ -281,37 +281,39 @@ roots carry one meaning each — how long will this still be here:
 
 ```text
 /etc                                          passwd, group — who the mode column names, rendered
-/etc/local-browser-ai                         rendered from settings, secrets redacted, no write bits
 /home/user                                    ~  Documents, plus the XDG dot-directories
 /home/user/.config/local-browser-ai           the user's configuration
 /home/user/.local/share/local-browser-ai      memory/, skills/, pages/ — this extension's data
-/proc                                         tabs/<id>.json, mounts, version, cpuinfo — rendered
-/usr/share                                    what ships with the extension: the manual
+/proc                                         tabs/<id>.json, version, cpuinfo — rendered
 /tmp                                          scratch, emptied on every start
 /var/chats/<id>                               one chat: transcript.md, summary.md, pages/, memory/
 ```
 
+The same table is what the **`mount` command** prints, and that is the only way the model learns it: there is no
+`/proc/mounts` and no manual under `/usr/share`, because a file is a path that has to be guessed before it can be read,
+while `mount` is already named in the tool description. A row carries a `note`, which is the one-line answer to "what is
+this directory for", and `mountFstype`/`mountFlags` supply the type and the options the command prints.
+
 **The user's data follows XDG.** Configuration lives under `~/.config/local-browser-ai`, app data under
 `~/.local/share/local-browser-ai`, because that is where Linux puts them and the point of the tree is that an SLM does
 not have to be taught it. Both are dot-directories, so `ls ~` does not show them — which is what POSIX does and why
-`/proc/mounts` exists: it is the file that states every full path, including the ones a listing hides. Do not "fix" the
-hiding by un-hiding dot entries; fix discovery by keeping `/proc/mounts` complete.
+`mount` states every full path. Do not "fix" the hiding by un-hiding dot entries; fix discovery by keeping `mount`
+complete.
 
 **`/tmp` is emptied on every start**, because a browser session start is this app's boot and scratch that outlived a
 restart would be worse than scratch that vanished: the model and the user would both assume it was kept on purpose.
 Nothing a user expects to persist may live there — a chat's own files, memory and the page library all survive.
 
-**`/proc` holds only what the browser already tells a page.** `tabs/<id>.json` (the `tabs` permission), `mounts` (the
-table above), `version` (the manifest and the user agent) and `cpuinfo` (`navigator.hardwareConcurrency` and the
-platform). Nothing here may cost a permission: history, bookmarks and downloads would, and RAM or clock speed are not
-exposed to an extension at all, so `cpuinfo` names the fields it cannot report rather than inventing numbers.
+**`/proc` holds only what the browser already tells a page.** `tabs/<id>.json` (the `tabs` permission), `version` (the
+manifest and the user agent) and `cpuinfo` (`navigator.hardwareConcurrency` and the platform). Nothing here may cost a
+permission: history, bookmarks and downloads would, and RAM or clock speed are not exposed to an extension at all, so
+`cpuinfo` names the fields it cannot report rather than inventing numbers.
 
-`/home`, `/var` and `/usr` are above the mounts and are not rows of their own: `findMount` falls back to `ROOT_MOUNT`
+`/home` and `/var` are above the mounts and are not rows of their own: `findMount` falls back to `ROOT_MOUNT`
 (`dr-xr-x---`), so a directory between the root and a mount resolves and is read-only by construction. `/etc` **is** a
-row — it renders `/etc/passwd` and `/etc/group` — and `/etc/local-browser-ai` is a more specific row beside it, which is
-the same nesting `/var/chats` uses (a mount that renders a file next to stored directories). `isMountAncestor` is the
-other half — `removePath` refuses a directory that holds a mount, because deleting `/home` would take the user's data
-with it and the next boot would rebuild it empty.
+row: it renders `/etc/passwd` and `/etc/group` from the account table, and nothing under it is stored. `isMountAncestor`
+is the other half — `removePath` refuses a directory that holds a mount, because deleting `/home` would take the user's
+data with it and the next boot would rebuild it empty.
 
 **The accounts are `/etc/passwd` and `/etc/group`.** A mode names an owner and a group, so the two files that say what
 those names are belong at the standard path (`src/core/fs/accounts.ts` renders both, `accountsEntries` serves them).
@@ -338,16 +340,16 @@ the tree: it duplicated what `/proc/tabs` already reports (`active: true`).
 **Nothing under `/proc` is stored.** `runtimeEntries` renders every file on each read, so the listing has `virtual:`
 inodes and no row in `inodes` — the files disappear by themselves when a tab closes, because nothing has to be deleted
 to make that true. The facts behind them (`openTabsStore`, `readRuntimeFacts`) are pushed into `filesystemContext` at
-boot rather than read per listing; a storage estimate on every `ls` would be a cost with no benefit.
+boot rather than read per listing; a user-agent probe on every `ls` would be a cost with no benefit.
 
 **A rendered file is dated by its source, or it says `-`.** `ProviderEntry.at` is the modification time a provider
 reports and `statOfProvider` never substitutes the read time — a listing whose rows all claimed to have changed at the
 same instant told the model nothing and was wrong about every one of them. So a tab's file is dated by `lastAccessed`, a
-chat's `transcript.md` by `conversation.updatedAt`, `index.md` by its newest chat, and `/proc/version`, `/etc/passwd`,
-`/etc/group` and the shipped docs by the build's install stamp (the manifest version, stamped when it first ran —
+chat's `transcript.md` by `conversation.updatedAt`, `index.md` by its newest chat, and `/proc/version`, `/etc/passwd`
+and `/etc/group` by the build's install stamp (the manifest version, stamped when it first ran —
 `src/platform/boot.ts`). `/proc/cpuinfo` is the one file dated by a session, and the session stamp is written only by
-`runtime.onStartup`: a worker that woke later cannot know when the browser started, so it does not claim to.
-`/proc/mounts` and `/etc/local-browser-ai/*.md` have no time of their own and show `-`.
+`runtime.onStartup`: a worker that woke later cannot know when the browser started, so it does not claim to. A rendered
+file whose source carries no write time of its own shows `-`.
 
 **A capture is a record and a file, and they answer different questions.** The `pages` record keeps the frozen block the
 prompt carries and is never re-rendered; its markdown is _also_ written to
@@ -374,19 +376,20 @@ a file the model created, and the owner column of `ls -l` is provenance for free
 model wrote. Bits decide whether a write happens; `denied` only decides whether the refusal is silent or a question — so
 a mode can never be widened by answering a prompt, only by `chmod` (which is a user action, not a tool).
 
-**A provider renders, it does not store.** `/etc/providers.md` is built from the settings document on every read, and a
-chat's `transcript.md` from the conversation record, which is why `transcript.md` costs nothing to keep current while a
-run streams a token at a time — and why the model can re-read what compaction dropped. A provider may add files to a
+**A provider renders, it does not store.** `/etc/passwd` is built from the account table on every read, and a chat's
+`transcript.md` from the conversation record, which is why `transcript.md` costs nothing to keep current while a run
+streams a token at a time — and why the model can re-read what compaction dropped. A provider may add files to a
 directory that also holds real ones (`/var/chats` renders `index.md` and holds the chat directories), so "has a
 provider" is not "is read-only": `assertWritable` checks the path, not the mount. Dot entries are hidden, which is what
 keeps `~/.local/share/local-browser-ai/pages/.incoming` out of a listing; that directory is `drwx------ user:user`, so
 the model has no bits at all and cannot read a capture before it is scrubbed.
 
 **The shell is the tree's tool, and it is one tool.** `shell` takes one argument, `command`, and runs a read-only
-command line over the stored tree: `pwd`, `date`, `uname`, `whoami`, `help`, `ls [-l]`, `cat`, `head [-n N]`,
-`tail [-n N]`, `grep [-i] [-n]`, `wc [-l] [-w] [-c]`. `date` answers the clock question in three lines instead of a
-schema, and the shell is the read half of the file tools; writes stay structured tools, because an approval needs a
-shape and an edit needs a uniqueness precondition a command line cannot express.
+command line over the stored tree: `cat`, `date`, `find [-name pattern] [-maxdepth N] [-type f|d]`, `grep [-i] [-n]`,
+`head [-n N]`, `help`, `ls [-l]`, `mount`, `pwd`, `tail [-n N]`, `uname`, `wc [-l] [-w] [-c]`, `whoami`. `date` answers
+the clock question in three lines instead of a schema, `mount` answers "where does anything live", `find` answers "where
+is that file", and the shell is the read half of the file tools; writes stay structured tools, because an approval needs
+a shape and an edit needs a uniqueness precondition a command line cannot express.
 
 **The model is told what it can run, and can ask again.** `SHELL_TOOL_DESCRIPTION` is generated from the registry in
 `src/core/fs/bin/registry.ts`, so a command cannot ship without appearing in the request and the description cannot
@@ -394,11 +397,12 @@ advertise one that does not exist; `help` prints the same list (and `help <comma
 model recovers the list after a clip or late in a long chat. Both are the same formatter (`describe.ts`), so the two
 cannot drift. Nothing else in the repo lists commands — a hand-written list is a bug.
 
-The command set is deliberately small, and the missing parts are the feature: no pipes, redirection, globs, variables,
+The command set is deliberately small, and the missing parts are the feature: no pipes, redirection, variables,
 backticks, escapes, stdin, network or programs, and no `cd`. The parser refuses each **by name**
 (`pipes are not supported; pass the path to grep instead`), because a refusal a model can act on costs one step and a
-generic syntax error costs three. `grep` matches literal text; a `RegExp` cannot be interrupted, so one pathological
-pattern would freeze the panel.
+generic syntax error costs three. `grep` matches literal text and `find -name` reads `*` and `?` itself, because a
+`RegExp` cannot be interrupted and one pathological pattern would freeze the panel; `*` is literal everywhere else, and
+a character class is refused by name with the two wildcards to use instead.
 
 Layout: `src/core/fs/bin/<name>.ts` is one command — a pure function of `(argv, ctx)`, registered in `COMMANDS`;
 `src/core/fs/shell/` is the shared library (tokeniser, option parser, output shapes, line helpers) and is where the
@@ -424,7 +428,7 @@ link.
 keeps the working directory, the transcript and the tab list current. The page tools still read `PageSnapshot`, and
 memory still lives in `memory.v1`. Moving them onto the tree, and the write tools that replace them, are the next steps.
 **Prompt templates are a UI concept and stay out of the tree.** A template is inserted into the composer, and the model
-receives its text as the prompt it was sent. A copy under `/usr/share` invited it to "read the templates" and quote one
+receives its text as the prompt it was sent. A copy in the tree once invited it to "read the templates" and quote one
 back instead of answering, so there is none; the only place a template exists is `settings.promptTemplates`. That is
 also what makes Reset possible: `templateDrifted` compares the stored copy with the one **this build** ships, so
 Settings shows a `changed` badge and a Reset only when the texts really differ — a version that changed nothing shows

@@ -38,11 +38,13 @@ or anything else that serves an OpenAI-compatible API.
 - **Built-in tools.** The model can read an added page, list its sections, search across every page in the chat, read
   the current selection, search the web with your default search engine, and open links in a new tab (with your
   approval). It can also look around the browser's own file tree with a read-only shell (`ls`, `cat`, `head`, `tail`,
-  `grep`, `wc`, `date`, `uname`, `whoami`, `help`, `pwd`) — one tool instead of five readers, and no way to write. The
-  command list is generated from the shell's own registry, so it cannot fall behind the code, and `help` prints it again
-  mid-conversation. A web search opens the results in a new tab, waits for you to allow that site — granting the search
-  engine permanently is the one grant worth keeping — and then reads them. A page the model opens asks the same way, and
-  you can always answer by adding the page from the right-click menu instead.
+  `grep`, `find`, `mount`, `wc`, `date`, `uname`, `whoami`, `help`, `pwd`) — one tool instead of five readers, and no
+  way to write. `mount` is the map of the tree, so the model learns where anything lives without a doc file, and
+  `find -name '*.md'` answers "where is that file" without walking it by hand. The command list is generated from the
+  shell's own registry, so it cannot fall behind the code, and `help` prints it again mid-conversation. A web search
+  opens the results in a new tab, waits for you to allow that site — granting the search engine permanently is the one
+  grant worth keeping — and then reads them. A page the model opens asks the same way, and you can always answer by
+  adding the page from the right-click menu instead.
 - **Memory.** A flat list of notes that survives across chats. An always-on memory is injected into every turn, an auto
   memory only when your message matches it, and a tool-only memory stays in storage until the model searches for it with
   `recall`. The model saves new memories with `remember` without asking, but changing one it already saved asks first.

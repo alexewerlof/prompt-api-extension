@@ -83,10 +83,32 @@ export async function run(ctx) {
 	await type(page, 'date')
 	await waitForOutput(page, 'ISO week')
 
-	// A search across a rendered file, with the line number that makes a hit findable.
-	await type(page, 'grep -n home /proc/mounts')
-	await waitForOutput(page, '/proc/mounts:')
-	assert.match(await page.locator('.terminal__output').last().textContent(), /\/proc\/mounts:\d+:.*\/home\/user/)
+	// The tree's map is a command, not a file: one line per mount, with what `lm` may do and
+	// what the directory holds. This is where the dot-directories' full paths come from.
+	await type(page, 'mount')
+	await waitForCommand(page, 'mount')
+	const mounts = await page.locator('.terminal__output').last().textContent()
+	assert.match(mounts, /local-browser-ai on \/tmp type idb \(rw,shared,cleared-on-start\) — /)
+	assert.match(mounts, /local-browser-ai on \/etc type render \(ro\) — /)
+	assert.match(mounts, /\/home\/user\/\.local\/share\/local-browser-ai\/memory/)
+
+	// Finding a path by name, with the one wildcard form the shell has. Unquoted, because `*` is
+	// an ordinary character here and only `find -name` reads it — the echo quotes it, since a `*`
+	// word is not one of the tokens `shellQuote` leaves bare.
+	await type(page, 'find / -maxdepth 2 -name pass*')
+	await waitForCommand(page, 'find / -maxdepth 2 -name "pass*"')
+	assert.equal(await page.locator('.terminal__output').last().textContent(), '/etc/passwd')
+
+	await type(page, 'find / -maxdepth 1 -type d')
+	await waitForCommand(page, 'find / -maxdepth 1 -type d')
+	assert.deepEqual((await page.locator('.terminal__output').last().textContent()).split('\n'), [
+		'/',
+		'/etc',
+		'/home',
+		'/proc',
+		'/tmp',
+		'/var',
+	])
 
 	// The account, and the system facts /proc/version reports.
 	await type(page, 'whoami')

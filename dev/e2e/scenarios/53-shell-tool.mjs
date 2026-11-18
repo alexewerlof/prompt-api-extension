@@ -13,7 +13,7 @@ export const name = '53-shell-tool'
  */
 export async function run(ctx) {
 	const server = await startFakeModelServer({
-		chunks: ['The tree holds etc, home, proc, tmp, usr and var.'],
+		chunks: ['The tree holds etc, home, proc, tmp and var.'],
 		toolScript: (body, index) =>
 			index > 0 || body.messages.some((message) => message.role === 'tool') ? 'text' : 'tool-call',
 		toolCall: { name: 'shell', arguments: JSON.stringify({ command: 'ls /' }) },
@@ -31,7 +31,6 @@ export async function run(ctx) {
 		await page.locator('.composer__input').fill('What is in the file tree?')
 		await page.locator('button[aria-label="Submit"]').click()
 		await page.waitForFunction(() => document.body.innerText.includes('The tree holds etc, home'))
-
 		await expandSteps(page)
 		assert.match(await page.locator('.tool__name').textContent(), /Using the shell/)
 		assert.equal(await page.locator('.tool[data-state="complete"]').count(), 1)
@@ -43,6 +42,9 @@ export async function run(ctx) {
 		assert.ok(shell, 'the shell tool should be in the request')
 		assert.match(shell.function.description, /ls \[-l\] \[path \.\.\.\]/)
 		assert.match(shell.function.description, /no pipes/)
+		// The two commands that replaced the shipped docs: the map, and finding a path by name.
+		assert.match(shell.function.description, /mount/)
+		assert.match(shell.function.description, /find \[path \.\.\.\] \[-name pattern\]/)
 		assert.deepEqual(Object.keys(shell.function.parameters.properties), ['command'])
 
 		// The result: the echo names the working directory, and the listing is GNU-shaped.

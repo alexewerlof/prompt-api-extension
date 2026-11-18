@@ -2,10 +2,12 @@ import type { CommandEntry } from '../shell/types'
 import { cat } from './cat'
 import { date } from './date'
 import { shellDescription } from './describe'
+import { find } from './find'
 import { grep } from './grep'
 import { head } from './head'
 import { createHelpCommand } from './help'
 import { ls } from './ls'
+import { mount } from './mount'
 import { pwd } from './pwd'
 import { tail } from './tail'
 import { uname } from './uname'
@@ -26,9 +28,11 @@ import { whoami } from './whoami'
 const builtIns: Readonly<Record<string, CommandEntry>> = {
 	cat,
 	date,
+	find,
 	grep,
 	head,
 	ls,
+	mount,
 	pwd,
 	tail,
 	uname,

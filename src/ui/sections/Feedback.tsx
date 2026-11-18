@@ -82,9 +82,7 @@ export function Feedback() {
 
 			<Group title="Notice inline and undo" classes=".notice--inline · .notice--undo">
 				<Col>
-					<p className="notice notice--inline notice--bad">
-						EACCES: permission denied, delete '/etc/local-browser-ai'
-					</p>
+					<p className="notice notice--inline notice--bad">EACCES: permission denied, delete '/etc/passwd'</p>
 					<div className="notice notice--undo">
 						<MemoryStick size={14} />
 						<span>Deleted “Sandboxed tools”.</span>

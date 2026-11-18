@@ -4,8 +4,7 @@ import { FsError } from '../../core/fs/errors'
 import { renderListing } from '../../core/fs/listing'
 import { LM_ACCESS, USER_ACCESS } from '../../core/fs/mode'
 import { chatDirectory, HOME, MEMORY_DIR, PAGE_LIBRARY, SCRATCH, SKILLS_DIR } from '../../core/fs/mounts'
-import { defaultSettings } from '../../core/settings'
-import type { AppSettings, Conversation } from '../../core/types'
+import type { Conversation } from '../../core/types'
 import {
 	createHardLink,
 	createSymlink,
@@ -25,10 +24,6 @@ import * as store from './store'
 
 const CHAT = 'c1'
 const CWD = `/var/chats/${CHAT}`
-
-function settingsWith(overrides: Partial<AppSettings> = {}): AppSettings {
-	return { ...defaultSettings(), ...overrides }
-}
 
 function conversationWith(messages: Conversation['messages']): Conversation {
 	return {
@@ -80,7 +75,7 @@ describe('initFilesystem', () => {
 	it('creates the standard tree once and is safe to run again', async () => {
 		await initFilesystem()
 		const roots = (await listPath('/')).map((entry) => entry.name)
-		expect(roots).toEqual(['etc', 'home', 'proc', 'tmp', 'usr', 'var'])
+		expect(roots).toEqual(['etc', 'home', 'proc', 'tmp', 'var'])
 
 		// `.config` and `.local` are dot entries, so a POSIX listing does not show them.
 		const home = (await listPath(HOME)).map((entry) => entry.name)
@@ -145,7 +140,8 @@ describe('writing and reading', () => {
 
 	it('refuses a write the mode does not grant, without asking', async () => {
 		expect(await code(writeText(`${SKILLS_DIR}/x.md`, 'x'))).toBe('EACCES')
-		expect(await code(writeText('/etc/local-browser-ai/settings.md', 'x'))).toBe('EACCES')
+		// `/etc` is rendered by the accounts provider, so nothing there can be written.
+		expect(await code(writeText('/etc/passwd', 'root:x:0:0'))).toBe('EACCES')
 	})
 
 	it('writes memory without a grant, because the directory is group-writable', async () => {
@@ -155,7 +151,9 @@ describe('writing and reading', () => {
 	})
 
 	it('lets the user write anywhere, including a read-only mount', async () => {
-		expect(await code(writeText('/usr/share/notes.md', 'x', USER_ACCESS))).toBe('EACCES')
+		// `/etc` is a virtual mount, so even the user cannot write there; a directory whose mode
+		// only denies the model is where the difference shows.
+		expect(await code(writeText('/etc/notes.md', 'x', USER_ACCESS))).toBe('EACCES')
 		expect(await code(writeText(`${SKILLS_DIR}/x.md`, 'x', USER_ACCESS))).toBe('ok')
 	})
 
@@ -278,39 +276,11 @@ describe('directories and removal', () => {
 })
 
 describe('rendered mounts', () => {
-	it('renders the settings, with credentials replaced by their state', async () => {
-		setFilesystemContext({
-			conversationId: CHAT,
-			settings: settingsWith({
-				providers: [
-					{
-						id: 'local',
-						label: 'Local',
-						baseURL: 'http://127.0.0.1:8080',
-						apiKey: 'sk-do-not-leak',
-						headers: { Authorization: 'Bearer nope' },
-						models: ['gemma'],
-					},
-				],
-			}),
-		})
-
-		const names = (await listPath('/etc/local-browser-ai')).map((entry) => entry.name)
-		expect(names).toEqual(['context.md', 'providers.md', 'settings.md', 'tools.md'])
-
-		const providers = await readText('/etc/local-browser-ai/providers.md')
-		expect(providers).toContain('Local')
-		expect(providers).toContain('(set, hidden)')
-		expect(providers).toContain('Authorization')
-		expect(providers).not.toContain('sk-do-not-leak')
-		expect(providers).not.toContain('Bearer nope')
-	})
-
 	it('names the accounts and groups the mode column uses', async () => {
 		setFilesystemContext({ conversationId: CHAT, installedAt: 1_700_000_000_000 })
 
 		const names = (await listPath('/etc')).map((entry) => entry.name)
-		expect(names).toEqual(['group', 'local-browser-ai', 'passwd'])
+		expect(names).toEqual(['group', 'passwd'])
 
 		const passwd = (await readText('/etc/passwd')).trimEnd().split('\n')
 		expect(passwd).toHaveLength(ACCOUNTS.length)
@@ -342,13 +312,6 @@ describe('rendered mounts', () => {
 		expect((await statPath('transcript.md')).mtime).toBe(1_700_000_001_000)
 		expect((await statPath('/proc/version')).mtime).toBe(1_700_000_000_000)
 		expect((await statPath('/proc/cpuinfo')).mtime).toBe(1_700_000_000_500)
-		// The mount table is generated from figures that carry no write time of their own.
-		expect((await statPath('/proc/mounts')).mtime).toBe(0)
-
-		const mountsLine = renderListing(await listPath('/proc'))
-			.split('\n')
-			.find((row) => row.endsWith(' mounts'))
-		expect(mountsLine?.endsWith(' - mounts')).toBe(true)
 	})
 
 	it('renders the chat transcript and its summary next to the stored files', async () => {
@@ -409,7 +372,7 @@ describe('rendered mounts', () => {
 		})
 
 		const proc = (await listPath('/proc')).map((entry) => entry.name)
-		expect(proc).toEqual(['cpuinfo', 'mounts', 'tabs', 'version'])
+		expect(proc).toEqual(['cpuinfo', 'tabs', 'version'])
 
 		const tabs = (await listPath('/proc/tabs')).map((entry) => entry.name)
 		expect(tabs).toEqual(['7.json', '9.json'])
@@ -459,36 +422,6 @@ describe('rendered mounts', () => {
 		expect(await code(writeText('/proc/tabs/7.json', '{}'))).toBe('ENOENT')
 	})
 
-	it('renders /proc/mounts in the kernel six-column shape, with the XDG paths', async () => {
-		setFilesystemContext({
-			conversationId: CHAT,
-			storage: { used: '12 MB', available: '4.1 GB' },
-		})
-		const mounts = await readText('/proc/mounts')
-		const lines = mounts.trimEnd().split('\n')
-
-		// device mountpoint fstype options dump pass — and nothing invented.
-		for (const line of lines) expect(line.split(' ')).toHaveLength(6)
-		expect(lines.every((line) => line.startsWith('local-browser-ai '))).toBe(true)
-
-		const row = (mount: string) => lines.find((line) => line.split(' ')[1] === mount)
-		expect(row('/etc/local-browser-ai')).toContain('render')
-		expect(row('/etc/local-browser-ai')).toContain('ro')
-		expect(row(MEMORY_DIR)).toContain('idb')
-		expect(row(MEMORY_DIR)).toContain('rw')
-		// `/proc` is a kernel filesystem by name, and it renders everything it lists.
-		expect(row('/proc')).toContain(' proc ')
-		// The chat root stores directories and renders `index.md` beside them, so it is stored.
-		expect(row('/var/chats')).toContain(' idb ')
-		// Every stored mount shares one backend, so the figures ride on each of them.
-		expect(row(MEMORY_DIR)).toContain('used=12MB')
-		expect(row(MEMORY_DIR)).toContain('avail=4.1GB')
-		expect(row(SCRATCH)).toContain('cleared-on-start')
-		// The dot-directories are the point: a POSIX listing hides them, this file does not.
-		expect(row(MEMORY_DIR)).toBeDefined()
-		expect(row(PAGE_LIBRARY)).toBeDefined()
-	})
-
 	it('renders /proc/version and /proc/cpuinfo with the facts a page can see', async () => {
 		setFilesystemContext({
 			conversationId: CHAT,
@@ -511,17 +444,6 @@ describe('rendered mounts', () => {
 		setFilesystemContext({ conversationId: CHAT })
 		expect(await readText('/proc/version')).toContain('version not reported')
 		expect(await readText('/proc/cpuinfo')).toContain('processor\t: 0')
-		// No storage figure means no `used=` option; the row is still a row.
-		expect(await readText('/proc/mounts')).not.toContain('used=')
-	})
-
-	it('keeps prompt templates out of the model’s reach', async () => {
-		// Templates are a composer convenience: the model receives the text as its prompt.
-		expect((await listPath('/usr/share')).map((entry) => entry.name)).toEqual(['doc'])
-		expect((await listPath('/usr/share/doc/local-browser-ai')).map((entry) => entry.name)).toEqual([
-			'filesystem.md',
-			'tools.md',
-		])
 	})
 
 	it('refuses to write a tab, which the browser owns', async () => {

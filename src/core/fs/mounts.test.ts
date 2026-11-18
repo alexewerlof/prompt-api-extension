@@ -3,10 +3,12 @@ import { canWrite, LM_ACCESS } from './mode'
 import {
 	chatDirectory,
 	CHAT_ROOT,
-	describeMounts,
 	findMount,
 	HOME,
 	MEMORY_DIR,
+	mountFlags,
+	mountFstype,
+	MOUNT_DEVICE,
 	PAGE_LIBRARY,
 	SKILLS_DIR,
 	isMountAncestor,
@@ -42,12 +44,10 @@ describe('findMount', () => {
 		expect(canWrite(ROOT_MOUNT, LM_ACCESS)).toBe(false)
 	})
 
-	it('gives the accounts their own mount above the settings one', () => {
+	it('gives the accounts their own mount', () => {
 		expect(findMount('/etc')?.path).toBe('/etc')
 		expect(findMount('/etc/passwd')?.path).toBe('/etc')
 		expect(findMount('/etc/group')?.path).toBe('/etc')
-		// A more specific row wins, so the settings stay beside the accounts.
-		expect(findMount('/etc/local-browser-ai/settings.md')?.path).toBe('/etc/local-browser-ai')
 	})
 })
 
@@ -65,9 +65,9 @@ describe('the mount table', () => {
 		expect(isWritableMountPoint(HOME)).toBe(false)
 	})
 
-	it('keeps configuration, the shipped tree and the quarantine read-only for the model', () => {
-		expect(isWritableMountPoint('/etc/local-browser-ai')).toBe(false)
-		expect(isWritableMountPoint('/usr/share/doc')).toBe(false)
+	it('keeps configuration, the browser state and the quarantine read-only for the model', () => {
+		expect(isWritableMountPoint('/etc')).toBe(false)
+		expect(isWritableMountPoint('/proc')).toBe(false)
 		expect(isWritableMountPoint('/proc/tabs')).toBe(false)
 		expect(isWritableMountPoint(`${PAGE_LIBRARY}/.incoming`)).toBe(false)
 	})
@@ -76,7 +76,7 @@ describe('the mount table', () => {
 		expect(findMount(SKILLS_DIR)?.denied).toBe('ask')
 		expect(findMount(`${HOME}/Documents`)?.denied).toBe('ask')
 		expect(findMount(MEMORY_DIR)?.denied).toBe('fail')
-		expect(findMount('/etc/local-browser-ai')?.denied).toBe('fail')
+		expect(findMount('/etc')?.denied).toBe('fail')
 	})
 
 	it('grants the model no access at all to the capture quarantine', () => {
@@ -87,9 +87,8 @@ describe('the mount table', () => {
 
 	it('states every mount once', () => {
 		const roots = mountRoots()
-		expect(roots).toContain('/etc/local-browser-ai')
 		expect(roots).toContain(HOME)
-		expect(roots).toContain('/usr/share')
+		expect(roots).toContain('/proc')
 		expect(roots).toContain(SCRATCH)
 		expect(roots).toContain(CHAT_ROOT)
 		expect(new Set(MOUNTS.map((mount) => mount.path)).size).toBe(MOUNTS.length)
@@ -99,11 +98,19 @@ describe('the mount table', () => {
 		expect(MOUNTS.every((mount) => mount !== undefined && typeof mount.path === 'string')).toBe(true)
 	})
 
-	it('describes itself for the tool description, marking what is writable', () => {
-		const text = describeMounts()
-		expect(text).toContain(`${MEMORY_DIR} (writable)`)
-		expect(text).toContain(`${HOME} (read-only)`)
-		expect(text).toContain('/etc/local-browser-ai (read-only)')
+	it('derives the type and the flags `mount` prints', () => {
+		const byPath = (path: string) => MOUNTS.find((mount) => mount.path === path)!
+
+		expect(MOUNT_DEVICE).toBe('local-browser-ai')
+		expect(mountFstype(byPath('/etc'))).toBe('render')
+		expect(mountFstype(byPath(CHAT_ROOT))).toBe('idb')
+		// A kernel filesystem names itself rather than being derived.
+		expect(mountFstype(byPath('/proc'))).toBe('proc')
+
+		// Every stored mount shares one backend; the scratchpad is also emptied at every start.
+		expect(mountFlags(byPath(HOME))).toEqual(['shared'])
+		expect(mountFlags(byPath(SCRATCH))).toEqual(['shared', 'cleared-on-start'])
+		expect(mountFlags(byPath('/etc'))).toEqual([])
 	})
 
 	it('treats the directories above the mounts as the tree spine', () => {

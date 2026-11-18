@@ -5,12 +5,19 @@
  * same option, `-ln` is two switches, `--` ends the options, and anything else is an error that
  * names the flag. Long options are deliberately absent — `--lines=5` is one more shape to get
  * wrong and nothing here needs it.
+ *
+ * One exception, because `find` needs it: an entry of `values` with more than one character is a
+ * **whole-token** option — `-name '*.md'`, `-maxdepth 2`, or `-name=*.md` — split off before the
+ * single-character cluster loop, so `-name` can never be read as `-n ame`.
  */
 
 export interface ArgSpec {
 	/** Short flags that take no value, e.g. `'l'` for `-l`. */
 	switches?: string
-	/** Short flags that take a value, e.g. `['n']` for `-n 5` and `-n5`. */
+	/**
+	 * Flags that take a value: one character (`'n'`, for `-n 5` and `-n5`) or a whole token
+	 * (`'name'`, for `-name 5` and `-name=5`).
+	 */
 	values?: readonly string[]
 	/** Accept `-3` as `-n 3`, the way `head -3` and `tail -3` work. */
 	numericShorthand?: boolean
@@ -24,6 +31,21 @@ export interface ParsedArgs {
 }
 
 export type ArgsResult = { ok: true; args: ParsedArgs } | { ok: false; error: string }
+
+/**
+ * A whole-token value option, as `-name`, `-name value` or `-name=value`.
+ *
+ * Only names longer than one character are candidates, so nothing here can shadow `-n`, and the
+ * caller's `takesValue` set decides which names are options at all.
+ */
+function wholeToken(arg: string, takesValue: ReadonlySet<string>): { flag: string; inline?: string } | undefined {
+	if (!arg.startsWith('-') || arg.startsWith('--')) return undefined
+	const body = arg.slice(1)
+	const equals = body.indexOf('=')
+	const flag = equals === -1 ? body : body.slice(0, equals)
+	if (flag.length < 2 || !takesValue.has(flag)) return undefined
+	return { flag, inline: equals === -1 ? undefined : body.slice(equals + 1) }
+}
 
 /**
  * Split an argument list into switches, options and operands.
@@ -51,6 +73,19 @@ export function parseArgs(argv: string[], spec: ArgSpec): ArgsResult {
 
 		if (arg === '--') {
 			optionsEnded = true
+			continue
+		}
+
+		const whole = wholeToken(arg, takesValue)
+		if (whole) {
+			if (whole.inline !== undefined) {
+				values.set(whole.flag, whole.inline)
+				continue
+			}
+			const next = argv[index + 1]
+			if (next === undefined) return { ok: false, error: `option -${whole.flag} needs a value` }
+			index += 1
+			values.set(whole.flag, next)
 			continue
 		}
 

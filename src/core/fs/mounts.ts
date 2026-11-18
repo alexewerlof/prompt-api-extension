@@ -13,12 +13,14 @@ import { FS_GROUP, type FsIdentity } from './types'
  * The roots encode what a model actually needs to know, which is *how long will this still be
  * here*:
  *
- *   /etc        who the accounts are, and this extension's configuration
+ *   /etc        who the accounts are
  *   /home/user  the user's durable data (~)
  *   /proc       live and revocable: the attached tab
- *   /usr/share  what ships with the extension
  *   /tmp        scratch for this chat
  *   /var/chats  the stored chats, one directory per chat
+ *
+ * The table is also what the `mount` command prints, so it is the model's map of the tree
+ * rather than a fact only the code knows.
  *
  * A mount's mode is the mode of the **mount point**. Everything below it carries its own mode
  * on its inode, which is where POSIX puts it — a chat directory is `drwxrwx---` because that
@@ -28,7 +30,7 @@ import { FS_GROUP, type FsIdentity } from './types'
 export type MountKind = 'real' | 'virtual'
 
 /** The providers a mount can name. Each is implemented in the state layer. */
-export type MountProviderId = 'settings' | 'system' | 'runtime' | 'chats' | 'accounts'
+export type MountProviderId = 'runtime' | 'chats' | 'accounts'
 
 export interface Mount {
 	path: string
@@ -48,10 +50,10 @@ export interface Mount {
 	 * the refusal, which is why it cannot silently widen access.
 	 */
 	denied: 'fail' | 'ask'
-	/** One line a directory listing shows for this mount point. */
+	/** One line answering "what is this directory for"; the `mount` command prints it after the options. */
 	note: string
 	/**
-	 * What `/proc/mounts` reports in its third column, when the derived one would be wrong.
+	 * What `mount` reports as the filesystem type, when the derived one would be wrong.
 	 *
 	 * Derived by default: a mount whose contents are rendered is `render`, one that stores them is
 	 * `idb`. `/proc` names itself instead, the way the kernel's own entries do, and `/var/chats`
@@ -67,8 +69,8 @@ export const HOME = '/home/user'
  *
  * `XDG_CONFIG_HOME` holds configuration a user changed; `XDG_DATA_HOME` holds the data that
  * belongs to the application. Both are dot-directories, so `ls ~` does not show them — that is
- * what POSIX does with a dot entry, and the model learns the paths from `/proc/mounts` and the
- * manual rather than from a listing that would lie about the convention.
+ * what POSIX does with a dot entry, and the model learns the paths from `mount` rather than
+ * from a listing that would lie about the convention.
  */
 export const XDG_CONFIG = `${HOME}/.config/local-browser-ai`
 export const XDG_DATA = `${HOME}/.local/share/local-browser-ai`
@@ -88,16 +90,6 @@ export const MOUNTS: readonly Mount[] = [
 		mode: 0o550,
 		denied: 'fail',
 		note: 'Who the accounts and groups in the mode column are.',
-	},
-	{
-		path: '/etc/local-browser-ai',
-		kind: 'virtual',
-		provider: 'settings',
-		owner: 'user',
-		group: FS_GROUP,
-		mode: 0o550,
-		denied: 'fail',
-		note: 'The settings in force, read-only, with keys and tokens redacted.',
 	},
 	{
 		path: HOME,
@@ -179,18 +171,8 @@ export const MOUNTS: readonly Mount[] = [
 		group: FS_GROUP,
 		mode: 0o550,
 		denied: 'fail',
-		note: 'Live browser state: tabs, mounts, version, cpuinfo. Gone when the browser closes.',
+		note: 'Live browser state: tabs, version, cpuinfo. Gone when the browser closes.',
 		fstype: 'proc',
-	},
-	{
-		path: '/usr/share',
-		kind: 'virtual',
-		provider: 'system',
-		owner: 'user',
-		group: FS_GROUP,
-		mode: 0o550,
-		denied: 'fail',
-		note: 'What ships with the extension: the manual.',
 	},
 	{
 		path: SCRATCH,
@@ -277,15 +259,37 @@ export function mountRoots(): string[] {
 }
 
 /**
- * The table the tool description carries.
+ * The device column.
  *
- * Tool schemas are not counted by the context meter, so the layout can be stated once, where
- * the model reads it before its first call, instead of being discovered one `ls` at a time.
+ * One backend serves every mount, so there is one device name — the same shape `mount` prints on
+ * a real machine (`/dev/sda1 on / type ext4 (rw)`), which is what makes the output readable to a
+ * model that has seen the command before.
  */
-export function describeMounts(): string {
-	return MOUNTS.map(
-		(mount) => `${mount.path} (${isWritableMountPoint(mount.path) ? 'writable' : 'read-only'}) — ${mount.note}`,
-	).join('\n')
+export const MOUNT_DEVICE = 'local-browser-ai'
+
+/**
+ * The type column: `render` for contents produced on read, `idb` for the one that stores them.
+ *
+ * `/proc` overrides it in the table, so `mount` reports the kernel filesystem by name rather than
+ * inventing a third kind; `/var/chats` stays `idb` because it renders `index.md` *beside* real
+ * chat directories.
+ */
+export function mountFstype(mount: Mount): string {
+	return mount.fstype ?? (mount.kind === 'virtual' ? 'render' : 'idb')
+}
+
+/**
+ * What the mount's contents are like, after `rw`/`ro`.
+ *
+ * Only the two facts a reader needs beyond the mode: every stored mount shares one backend, and
+ * one scratch directory is emptied at every start. Both are properties of the row, not of the
+ * moment, so they belong beside the table rather than in the command that prints it.
+ */
+export function mountFlags(mount: Mount): string[] {
+	const flags: string[] = []
+	if (mountFstype(mount) === 'idb') flags.push('shared')
+	if (mount.path === SCRATCH) flags.push('cleared-on-start')
+	return flags
 }
 
 /**

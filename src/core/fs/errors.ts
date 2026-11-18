@@ -49,8 +49,13 @@ export function fsErrorCode(error: unknown): FsErrorCode {
  */
 export function describeFsError(command: string, path: string, error: unknown): string {
 	const message = isFsError(error) ? error.message : error instanceof Error ? error.message : String(error)
+	// `find` walks directories, so it names a path rather than a file it tried to open.
 	const verb =
-		command === 'ls' || command === 'stat' ? 'cannot access' : command === 'cd' ? 'cannot cd to' : 'cannot open'
+		command === 'ls' || command === 'stat' || command === 'find'
+			? 'cannot access'
+			: command === 'cd'
+				? 'cannot cd to'
+				: 'cannot open'
 	return `${command}: ${verb} '${path}': ${message}`
 }
 

@@ -4,7 +4,7 @@ import { testContext } from './testing-context'
 
 const tree = {
 	'/home/user/Documents/a.md': 'alpha\n',
-	'/home/user/.config/local-browser-ai/settings.md': 'redacted\n',
+	'/home/user/.config/local-browser-ai/config.md': 'redacted\n',
 }
 const ctx = testContext(tree, { cwd: '/home/user/Documents' })
 
@@ -44,7 +44,7 @@ describe('runShell', () => {
 	it('names the commands it has when given one it does not', async () => {
 		const result = await runShell('curl example.com', ctx)
 		expect(result.output).toBe(
-			'/home/user/Documents$ curl example.com\ncommand not found: curl (commands: cat date grep head help ls pwd tail uname wc whoami)',
+			'/home/user/Documents$ curl example.com\ncommand not found: curl (commands: cat date find grep head help ls mount pwd tail uname wc whoami)',
 		)
 		expect(result.status).toBe(2)
 	})

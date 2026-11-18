@@ -66,7 +66,9 @@ export async function run(ctx) {
 	const handle = state.symlinks.find(
 		(entry) =>
 			/^p\d+$/.test(entry.name) &&
-			/^\/home\/user\/Downloads\/pages\/example-com-pricing-\d{8}-\d{6}\.md$/.test(entry.target),
+			/^\/home\/user\/\.local\/share\/local-browser-ai\/pages\/example-com-pricing-\d{8}-\d{6}\.md$/.test(
+				entry.target,
+			),
 	)
 	assert.ok(handle, 'the chat reaches the capture through a handle that points into the page library')
 }

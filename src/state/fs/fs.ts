@@ -519,15 +519,14 @@ interface TreeEntry {
  *
  * Mount points are created as real directories even when a provider renders their contents:
  * they need an inode to hold children, and an empty directory plus a rendered file is exactly
- * what `/usr/share` and `/etc/local-browser-ai` are.
+ * what `/etc` and `/var/chats` are.
  *
  * The user's data follows XDG: configuration under `.config`, app data under `.local/share`.
- * Both are dot-directories, so `ls ~` does not show them — that is the convention, and
- * `/proc/mounts` is where the model learns the full paths.
+ * Both are dot-directories, so `ls ~` does not show them — that is the convention, and `mount`
+ * is where the model learns the full paths.
  */
 const STANDARD_TREE: readonly TreeEntry[] = [
 	{ path: '/etc', mode: 0o550 },
-	{ path: '/etc/local-browser-ai', mode: 0o550 },
 	{ path: '/home', mode: 0o550 },
 	{ path: HOME },
 	{ path: `${HOME}/Documents` },
@@ -541,10 +540,6 @@ const STANDARD_TREE: readonly TreeEntry[] = [
 	{ path: PAGE_LIBRARY },
 	{ path: `${PAGE_LIBRARY}/.incoming`, mode: MODE_DIR_PRIVATE, group: 'user' },
 	{ path: '/proc', mode: 0o550 },
-	{ path: '/usr', mode: 0o550 },
-	{ path: '/usr/share', mode: 0o550 },
-	{ path: '/usr/share/doc', mode: 0o550 },
-	{ path: '/usr/share/doc/local-browser-ai', mode: 0o550 },
 	{ path: SCRATCH, mode: MODE_DIR_SCRATCH },
 	{ path: '/var', mode: 0o550 },
 	{ path: '/var/chats', mode: 0o550 },

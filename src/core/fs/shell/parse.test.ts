@@ -82,11 +82,23 @@ describe('parseShellLine', () => {
 		expect(error('cat a | grep b')).toBe('pipes are not supported; pass the path to grep instead')
 		expect(error('ls > out.txt')).toBe('redirection is not supported; this shell is read-only')
 		expect(error('cat < in.txt')).toBe('redirection is not supported; this shell has no stdin')
-		expect(error('ls *.md')).toBe('globbing is not supported; pass a directory to ls')
-		expect(error('ls a?.md')).toBe('globbing is not supported; pass a directory to ls')
 		expect(error('cat $HOME/x')).toBe('variables are not supported; write the value out')
 		expect(error('cat `pwd`/x')).toBe('command substitution is not supported')
 		expect(error('cat a\\ b')).toBe('escapes are not supported; use quotes')
+	})
+
+	it('passes wildcards through, because only find expands them', () => {
+		// No glob expansion happens here: `ls *.md` looks for a file named `*.md`, which is a
+		// POSIX shell's own answer once nothing on the shell will expand it.
+		expect(words('ls *.md')).toEqual([['ls', '*.md']])
+		expect(words("find . -name '*.md'")).toEqual([['find', '.', '-name', '*.md']])
+		expect(words('find . -name a?.md')).toEqual([['find', '.', '-name', 'a?.md']])
+	})
+
+	it('still refuses a character class, naming the wildcards it has instead', () => {
+		// Unquoted, because quoting is what makes any metacharacter literal — and `find` is the
+		// command that would have wanted a class.
+		expect(error('find . -name [ab].md')).toBe('character classes are not supported; in find -name use * and ?')
 	})
 
 	it('refuses a lone & but allows the && between two commands', () => {

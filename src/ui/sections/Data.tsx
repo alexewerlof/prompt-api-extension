@@ -216,9 +216,9 @@ export function Data() {
 
 			<Group title="Source listing" classes=".code-block · --fill · --small · .inline-code">
 				<Col>
-					<pre className="code-block code-block--small">{`dr-xr-x---    2 user user  4096 2026-11-16 12:40 /etc/local-browser-ai
-drwxrwx---    3 user user  4096 2026-11-16 12:40 /var/chats/chat_a1b2c3
--rw-r--r--    1 lm   agents  1204 2026-11-16 12:40 /home/user/Documents/notes.md`}</pre>
+					<pre className="code-block code-block--small">{`dr-xr-x---    2 user agents 4096 2026-11-16 12:40 /etc
+drwxrwx---    3 user agents 4096 2026-11-16 12:40 /var/chats/chat_a1b2c3
+-rw-r--r--    1 lm   agents 1204 2026-11-16 12:40 /home/user/Documents/notes.md`}</pre>
 					<Row>
 						<code className="inline-code">drwxrwx---</code>
 						<span className="hint">A mode string, inline in prose.</span>

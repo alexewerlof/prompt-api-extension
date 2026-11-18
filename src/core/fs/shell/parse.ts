@@ -29,17 +29,20 @@ export const MAX_SEGMENTS = 4
  *
  * Each message names the feature, not the character: `|` alone means nothing to a model that
  * has to work out why. `$` covers variables; the backtick covers substitution; `\` covers
- * escapes, which quoting replaces. Nothing here is refused inside quotes — a quoted `*` is the
- * literal character, which is what `ls "*"` should look for.
+ * escapes, which quoting replaces.
+ *
+ * `*` and `?` are deliberately **not** here: this shell never expands a glob, so they are
+ * ordinary characters everywhere except `find -name`, which reads them itself. Refusing them
+ * would reject the one command that wants them, and a quoted `'*.md'` was always accepted. `[`
+ * and `]` stay refused, because character classes are the one wildcard form `find` does not have
+ * and a bracket that silently means nothing is worse than a sentence naming the alternative.
  */
 const REFUSALS: Readonly<Record<string, string>> = {
 	'|': 'pipes are not supported; pass the path to grep instead',
 	'>': 'redirection is not supported; this shell is read-only',
 	'<': 'redirection is not supported; this shell has no stdin',
-	'*': 'globbing is not supported; pass a directory to ls',
-	'?': 'globbing is not supported; pass a directory to ls',
-	'[': 'globbing is not supported; quote a literal bracket',
-	']': 'globbing is not supported; quote a literal bracket',
+	'[': 'character classes are not supported; in find -name use * and ?',
+	']': 'character classes are not supported; in find -name use * and ?',
 	$: 'variables are not supported; write the value out',
 	'`': 'command substitution is not supported',
 	'\\': 'escapes are not supported; use quotes',

@@ -98,6 +98,6 @@ export function renderGroup(groups: readonly GroupAccount[] = GROUPS): string {
 	return `${rows.join('\n')}\n`
 }
 
-/** Where the two files live. `/etc` is the mount, `/etc/local-browser-ai` its own. */
+/** Where the two files live. `/etc` is the mount that renders them. */
 export const PASSWD_PATH = '/etc/passwd'
 export const GROUP_PATH = '/etc/group'

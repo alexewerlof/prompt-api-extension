@@ -158,11 +158,11 @@ export function TerminalApp() {
 				{entries.length === 0 ? (
 					<p className="terminal__welcome">
 						Type <code className="inline-code">help</code> to list the commands. Try{' '}
-						<code className="inline-code">ls -l /</code>, <code className="inline-code">pwd</code>,{' '}
-						<code className="inline-code">date</code>,{' '}
-						<code className="inline-code">grep -n mounts /proc/mounts</code>.
+						<code className="inline-code">mount</code>, <code className="inline-code">ls -l /</code>,{' '}
+						<code className="inline-code">find . -name *.md</code>,{' '}
+						<code className="inline-code">grep -n lm /etc/passwd</code>.
 						<br />
-						Read-only: no pipes, no redirection, no globs, no network.
+						Read-only: no pipes, no redirection, no network.
 					</p>
 				) : (
 					entries.map((entry) => (

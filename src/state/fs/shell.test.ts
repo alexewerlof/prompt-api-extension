@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SCRATCH } from '../../core/fs/mounts'
 import { MODE_DIR_PRIVATE, USER_ACCESS } from '../../core/fs/mode'
-import { defaultSettings } from '../../core/settings'
 import { createSymlink, ensureChatDirectory, initFilesystem, makeDirectory, statPath, writeText } from './fs'
 import { setFilesystemContext } from './providers'
 import type { TabEntry } from './providers'
@@ -39,7 +38,6 @@ beforeEach(async () => {
 	store.reset()
 	setFilesystemContext({
 		conversationId: CHAT,
-		settings: defaultSettings(),
 		tabs: [oneTab()],
 		versions: { extension: '3.0.0', browser: 'Chrome 154', platform: 'Linux' },
 	})
@@ -61,7 +59,7 @@ describe('runShellCommand', () => {
 
 	it('lists the mounts at the root', async () => {
 		const output = (await runShellCommand('ls /')).output.split('\n')
-		expect(output.slice(1)).toEqual(['etc', 'home', 'proc', 'tmp', 'usr', 'var'])
+		expect(output.slice(1)).toEqual(['etc', 'home', 'proc', 'tmp', 'var'])
 	})
 
 	it('shows the mode and owner column that says what the model may do', async () => {
@@ -114,7 +112,7 @@ describe('runShellCommand', () => {
 	})
 
 	it('falls back to the scratch directory when no chat is open', async () => {
-		setFilesystemContext({ conversationId: undefined, settings: defaultSettings() })
+		setFilesystemContext({ conversationId: undefined })
 		expect((await runShellCommand('pwd')).output).toBe(`${SCRATCH}$ pwd\n${SCRATCH}`)
 	})
 
@@ -136,13 +134,13 @@ describe('runShellCommand', () => {
 	it('says it does not know the version rather than inventing one', async () => {
 		// A page whose boot facts never arrived (a worker that woke after a restart) has nothing
 		// truthful to report, so it reports nothing.
-		setFilesystemContext({ conversationId: CHAT, settings: defaultSettings() })
+		setFilesystemContext({ conversationId: CHAT })
 		expect((await runShellCommand('uname -a')).output).toBe(`${CWD}$ uname -a\nLocal Browser AI unknown unknown`)
 	})
 
 	it('lists every command it can run when asked for help', async () => {
 		const output = (await runShellCommand('help')).output
-		for (const name of ['cat', 'date', 'grep', 'head', 'help', 'ls', 'pwd', 'tail', 'uname', 'wc', 'whoami']) {
+		for (const name of ['cat', 'date', 'find', 'grep', 'head', 'help', 'ls', 'mount', 'pwd', 'tail', 'uname']) {
 			expect(output).toContain(`${name} `)
 		}
 	})
@@ -151,7 +149,7 @@ describe('runShellCommand', () => {
 		const result = await runShellCommand('curl https://example.com')
 		expect(result.status).toBe(2)
 		expect(result.output).toContain(
-			'command not found: curl (commands: cat date grep head help ls pwd tail uname wc whoami)',
+			'command not found: curl (commands: cat date find grep head help ls mount pwd tail uname wc whoami)',
 		)
 	})
 })

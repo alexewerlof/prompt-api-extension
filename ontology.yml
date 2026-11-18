@@ -13,7 +13,7 @@
 # or pipeline stage gets a line here in the same change that adds it.
 
 meta:
-    version: 22
+    version: 23
     updated: 2026-11-17
     status: contract
     shipped: false
@@ -101,10 +101,12 @@ filesystem:
     tab-file: one open tab as a single JSON file, because its fields are one record; it names the tab, its window, its position in that window's strip, its url, title and load status, its group and opener, and its favicon, while the file's own mtime is when the tab was last the visible one; code /proc/tabs/<id>.json, runtimeEntries, renderTab, TabEntry, TabStatus; ui Tabs; not tab directory, tab folder, tab record
     tab-list: every open tab, rendered on read, readable with no capture and no grant; code /proc/tabs, openTabsStore, refreshOpenTabs, OpenTab; ui Tabs; not tab panel, tab bar, open pages
     xdg-root: the directory a Linux convention puts configuration or app data in, so the tree needs no teaching; code XDG_CONFIG, XDG_DATA, MEMORY_DIR, SKILLS_DIR; not app folder, data dir, dot dir
-    runtime-file: a `/proc` entry rendered from what the browser already reports, never stored; code /proc/mounts, /proc/version, /proc/cpuinfo, runtimeEntries, readRuntimeFacts; not system file, status file
-    rendered-file: a path a mount produces on read instead of storing, such as /etc/providers.md or a chat's transcript; code MountProvider, providerEntries, ProviderEntry; not virtual file, generated file, view
+    runtime-file: a `/proc` entry rendered from what the browser already reports, never stored; code /proc/version, /proc/cpuinfo, /proc/tabs/<id>.json, runtimeEntries, readRuntimeFacts; not system file, status file, mounts file
+    rendered-file: a path a mount produces on read instead of storing, such as /etc/passwd or a chat's transcript; code MountProvider, providerEntries, ProviderEntry; not virtual file, generated file, view
     transcript-file: the chat so far, rendered from the conversation record so the model can re-read what compaction dropped; code transcript.md, renderTranscript, summary.md; not history, log, export
-    shell: the read-only command line the model uses to look around the tree; one tool (`shell`) whose one argument is a command line; it runs as `lm`, so the modes decide what it can reach, and it has no pipes, redirection, globs, variables, programs or network; code src/core/fs/bin, src/core/fs/shell, runShell, runShellCommand, registry.ts, COMMANDS, describe.ts, SHELL_TOOL_DESCRIPTION, createHelpCommand; ui Run shell command, Using the shell; not terminal, console, bash, interpreter
+    shell: the read-only command line the model uses to look around the tree; one tool (`shell`) whose one argument is a command line; it runs as `lm`, so the modes decide what it can reach, and it has no pipes, redirection, variables, programs or network, while `*` and `?` are literal except in `find -name`; code src/core/fs/bin, src/core/fs/shell, runShell, runShellCommand, registry.ts, COMMANDS, describe.ts, SHELL_TOOL_DESCRIPTION, createHelpCommand; ui Run shell command, Using the shell; not terminal, console, bash, interpreter
+    mount-command: the command that prints the mount table, one `mount`-style line per row, with what `lm` may write and what the directory holds; it replaced the shipped manual and `/proc/mounts`, because a command is named in the tool description while a file is a path to be guessed; code bin/mount.ts, MOUNT_DEVICE, mountFstype, mountFlags, MOUNTS, note; ui (read by the model as `mount`); not /proc/mounts, manual, documentation file
+    find-command: the command that answers "where is that file", filtering by basename with `*` and `?` and bounding the walk with `-maxdepth` and `-type`; the matcher is linear and is not a `RegExp`, because a pattern from the model cannot be interrupted; code bin/find.ts, matchName, DEFAULT_MAXDEPTH, -name, -maxdepth, -type; ui (read by the model as `find`); not glob, regex, grep, locate
     command: one verb of the shell, a pure function of an argument list and a context; a command is not a tool — the tool is `shell`, and a command is what its argument names; the tool description and `help` are both generated from the registry, so the model's list and the shell's behaviour cannot disagree; code CommandEntry, Command, src/core/fs/bin/<name>.ts, usage, summary; not tool, function, subcommand
     shell-port: the three filesystem calls a command is given, so a command never resolves a path and never imports the store; code ShellFs, statPath/listPath/readText binding in src/state/fs/shell.ts, testFs; not adapter, driver, backend
     terminal: the unlinked page that runs the model's own shell for inspection, as `lm` and with no model in the loop; it prints the tool result verbatim, so what it shows is what the model reads; code terminal.html, src/terminal, TerminalApp, Ctrl+L; ui Terminal, Running as lm; not console, shell page, repl, devtools

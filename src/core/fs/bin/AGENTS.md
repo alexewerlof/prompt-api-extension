@@ -37,9 +37,19 @@ export const ls: CommandEntry = {
 
 ## The shell it is not
 
-No pipes, no redirection, no globs, no variables, no command substitution, no stdin, no programs, no network, no `cd`.
-The parser refuses each by name (`../shell/parse.ts`), and the tool description says so once. `grep` matches literal
-text; a `RegExp` cannot be interrupted, so a pathological pattern would hang the panel.
+No pipes, no redirection, no variables, no command substitution, no stdin, no programs, no network, no `cd`. The parser
+refuses each by name (`../shell/parse.ts`), and the tool description says so once. `grep` matches literal text; a
+`RegExp` cannot be interrupted, so a pathological pattern would hang the panel.
+
+**`*` and `?` are ordinary characters**, because nothing in this shell expands a glob: they reach the command exactly as
+typed, and only `find -name` reads them — through the linear matcher in `find.ts`, never a `RegExp`. A character class
+(`[ab]`) is still refused by name, with the two wildcards to use instead. So a command that takes a path must _not_
+invent glob support; `ls '*.md'` is a file name, not a pattern.
+
+**`mount` is the tree's map, and the only one.** It prints one `mount`-style line per row of `MOUNTS`
+(`local-browser-ai on /etc type render (ro) — what the directory holds`), so a new mount is a fact the model can find
+without a doc file. There is deliberately no `/proc/mounts` and no shipped manual: a command is named in the tool
+description, and a path has to be guessed first.
 
 ## Testing
 
@@ -50,6 +60,10 @@ in the app imports them. Use them rather than the stores:
 const ctx = testContext({ '/home/user/Documents/a.md': 'hello\n' })
 expect(await cat.run(['cat', 'Documents/a.md'], ctx)).toEqual({ text: 'hello\n', status: 0 })
 ```
+
+A command with a **multi-letter option** passes it as one word: `find.run(['find', '.', '-name', '*.md'], ctx)`. The
+shared `parseArgs` (`../shell/args.ts`) treats a `values` entry longer than one character as a whole-token option
+(`-name x`, `-name=x`), so `-name` is never read as `-n ame`; `-l`, `-ln` and `-n 5` behave as they always did.
 
 Test what a model would read: the exact output shape (GNU's columns, headers, blank lines), the refusal sentences, and
 the codes — `ENOENT`, `EISDIR`, `EACCES` from a mode. `src/state/fs/shell.test.ts` covers the port against the real

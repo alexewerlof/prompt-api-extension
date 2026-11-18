@@ -44,9 +44,15 @@ describe('SHELL_TOOL_DESCRIPTION', () => {
 	it('names the features it does not have, so the model does not try them', () => {
 		expect(SHELL_TOOL_DESCRIPTION).toContain('no pipes')
 		expect(SHELL_TOOL_DESCRIPTION).toContain('redirection')
-		expect(SHELL_TOOL_DESCRIPTION).toContain('globs')
 		expect(SHELL_TOOL_DESCRIPTION).toContain('variables')
 		expect(SHELL_TOOL_DESCRIPTION).toContain('network')
+	})
+
+	it('says where the wildcards do and do not work', () => {
+		// `*` is literal everywhere except `find -name`, and the model must not infer a glob from
+		// `ls` either way: the sentence names both halves.
+		expect(SHELL_TOOL_DESCRIPTION).toContain('`*` and `?` are ordinary characters')
+		expect(SHELL_TOOL_DESCRIPTION).toContain('in `find -name`')
 	})
 
 	it('says that grep matches literal text', () => {

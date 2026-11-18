@@ -20,7 +20,7 @@ let syncedChatId: string | null = null
 export async function initFilesystemState(): Promise<void> {
 	await initFilesystem()
 	// `/proc` reports what the browser will say, so it is read once here rather than on every
-	// listing — a storage estimate per `ls` would be a cost with no benefit.
+	// listing — a user-agent probe per `ls` would be a cost with no benefit.
 	setFilesystemContext({ ...filesystemContext(), ...(await readRuntimeFacts()) })
 	void adoptConversation(conversationStore.get())
 	conversationStore.subscribe(() => syncConversation())

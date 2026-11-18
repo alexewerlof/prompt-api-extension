@@ -1,21 +1,14 @@
-import { formatBytes } from '../../core/util'
 import { getManifest } from '../../platform/chrome'
 import { readBootStamps } from '../../platform/boot'
-import { storageEstimate } from '../database'
 
 /**
- * What `/proc/mounts`, `/proc/version` and `/proc/cpuinfo` report.
+ * What `/proc/version` and `/proc/cpuinfo` report.
  *
  * Kept in one place because they are all "what the browser will tell a page", and none of them
- * may cost a permission: `navigator.storage`, `navigator.userAgent` and
- * `navigator.hardwareConcurrency` are available to any page, `getManifest` is already loaded, and
- * nothing here touches `chrome.tabs`.
- *
- * Storage is formatted here rather than in the provider so the provider stays a string renderer,
- * and every stored mount can show the same shared figures.
+ * may cost a permission: `navigator.userAgent` and `navigator.hardwareConcurrency` are available
+ * to any page, `getManifest` is already loaded, and nothing here touches `chrome.tabs`.
  */
 export interface RuntimeFacts {
-	storage?: { used: string; available: string }
 	versions?: { extension: string; browser: string; platform: string }
 	hardwareConcurrency?: number
 	/** When this build first ran, for `/proc/version` and the shipped files. `0` when unknown. */
@@ -55,7 +48,6 @@ function describePlatform(userAgent: string): string {
  */
 export async function readRuntimeFacts(): Promise<RuntimeFacts> {
 	const userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent
-	const estimate = await storageEstimate()
 	const boot = await readBootStamps()
 	const facts: RuntimeFacts = {
 		versions: {
@@ -68,12 +60,6 @@ export async function readRuntimeFacts(): Promise<RuntimeFacts> {
 	}
 	if (typeof navigator !== 'undefined' && typeof navigator.hardwareConcurrency === 'number') {
 		facts.hardwareConcurrency = navigator.hardwareConcurrency
-	}
-	if (estimate && estimate.quota > 0) {
-		facts.storage = {
-			used: formatBytes(estimate.usage),
-			available: formatBytes(Math.max(0, estimate.quota - estimate.usage)),
-		}
 	}
 	return facts
 }
