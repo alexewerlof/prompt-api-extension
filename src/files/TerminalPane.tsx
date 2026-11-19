@@ -153,12 +153,12 @@ export function TerminalPane({ cwd, onNavigate }: { cwd: string; onNavigate: (pa
 		setCollapsed(false)
 		try {
 			const result = await runShellCommand(command, cwd)
-			// A parsed line is one entry per segment (`pwd; ls` is two), and a refused one never
-			// became a command, so its refusal is the whole answer. Either way this *replaces* the
-			// previous result: the pane shows one command at a time.
+			// A parsed line is one entry per pipeline (`pwd; ls` is two, `find . | wc -l` is one),
+			// and a refused one never became a command, so its refusal is the whole answer. Either
+			// way this *replaces* the previous result: the pane shows one command at a time.
 			setLines(
-				result.segments.length > 0
-					? result.segments
+				result.pipelines.length > 0
+					? result.pipelines
 					: [{ command, text: result.output, status: result.status }],
 			)
 		} finally {
@@ -260,15 +260,15 @@ export function TerminalPane({ cwd, onNavigate }: { cwd: string; onNavigate: (pa
 						<p className="terminal__welcome">
 							Type <code className="inline-code">help</code> to list the commands. Try{' '}
 							<code className="inline-code">mount</code>, <code className="inline-code">ls -l</code>,{' '}
-							<code className="inline-code">find . -name *.md</code>,{' '}
-							<code className="inline-code">grep -n lm /etc/passwd</code>.
+							<code className="inline-code">grep -n lm /etc/passwd</code>, or a pipeline like{' '}
+							<code className="inline-code">find . -name *.md | head -n 5</code>.
 							<br />
-							Read-only: no pipes, no redirection, no network. The path in the prompt is the folder the
-							command runs in.
+							Read-only: no redirection, no network. The path in the prompt is the folder the command runs
+							in.
 						</p>
 					) : (
-						lines.map((line) => (
-							<div key={line.command} className="terminal__entry">
+						lines.map((line, index) => (
+							<div key={`${index}-${line.command}`} className="terminal__entry">
 								<p className="terminal__command">{line.command}</p>
 								{line.text !== '' && <pre className="terminal__output">{line.text}</pre>}
 								{line.status !== 0 && <p className="terminal__status">exit {line.status}</p>}

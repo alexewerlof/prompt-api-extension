@@ -204,4 +204,34 @@ export async function run(ctx) {
 		'home',
 		'the prompt still names /home',
 	)
+
+	// ---- the shell's commands are a directory -----------------------------------------
+	// `/bin` is rendered from the command registry, so "what can I run" is a listing rather than
+	// a second tool, and the explorer draws it like any other directory: mode, owner and date.
+	await page.locator('.tree__label[title="/bin"]').click()
+	await ctx.waitFor((want) => location.hash === want, '#/bin')
+	await ctx.waitFor(() => document.querySelectorAll('.listing tbody tr').length > 10)
+	const commands = await page.evaluate(() =>
+		[...document.querySelectorAll('.listing tbody tr')].map((row) =>
+			[...row.querySelectorAll('td')].map((cell) => cell.textContent ?? ''),
+		),
+	)
+	assert.ok(commands.length >= 10, `expected the commands, got ${commands.length}`)
+	const names = commands.map((cells) => cells[0])
+	assert.deepEqual(names, [...names].sort(), 'ls /bin is the registry, already sorted')
+	for (const cells of commands) {
+		assert.equal(cells[1], '-rwxr-xr-x', `${cells[0]} is executable and readable`)
+		assert.equal(cells[2], 'user:agents', `${cells[0]} owner`)
+		assert.match(cells[4] ?? '', /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/, `${cells[0]} is dated by the build`)
+	}
+	// A rendered file is part of the tree rather than something in it, so no row offers a delete.
+	assert.equal(await page.locator('.listing tbody button[aria-label^="Delete"]').count(), 0)
+
+	// Reading one is the point: the usage line a model retries a mistyped call from.
+	await page.locator('.listing__name', { hasText: 'grep' }).click()
+	await ctx.waitFor((want) => location.hash === want, '#/bin/grep')
+	await ctx.waitFor(() => document.querySelector('.files__pane--contents pre') !== null)
+	const record = await page.locator('.files__pane--contents pre').textContent()
+	assert.match(record, /^# grep — /)
+	assert.match(record, /# usage: grep \[-i\] \[-n\] text \[path \.\.\.\]/)
 }

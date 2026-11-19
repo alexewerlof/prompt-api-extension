@@ -1,7 +1,8 @@
 import { describeFsError } from '../errors'
 import { DEFAULT_SEARCH_DEPTH, MAX_SEARCH_MATCHES, MAX_SEARCH_PATHS, matchName, searchTree } from '../search'
 import { parseArgs, parseCount } from '../shell/args'
-import { failure, output, plural, usageError } from '../shell/output'
+import { joinLines } from '../shell/lines'
+import { plural, streamed, usageError } from '../shell/output'
 import type { CommandEntry, ShellContext } from '../shell/types'
 import type { DentType } from '../types'
 
@@ -28,7 +29,7 @@ interface Filters {
  */
 export const find: CommandEntry = {
 	usage: USAGE,
-	summary: 'search the tree by name; -name takes * and ?, -maxdepth bounds the depth',
+	summary: 'search the tree by name; -name takes * and ?',
 	run: async (argv, ctx) => {
 		const parsed = parseArgs(argv.slice(1), { values: ['name', 'maxdepth', 'type'] })
 		if (!parsed.ok) return usageError('find', parsed.error, USAGE)
@@ -75,22 +76,38 @@ async function walkTree(ctx: ShellContext, filters: Filters, roots: string[]) {
 	const lines = result.entries.map((entry): string =>
 		entry.kind === 'match' ? entry.match.display : describeFsError('find', entry.error.display, entry.error.error),
 	)
-	const failed = result.entries.some((entry) => entry.kind === 'error')
+	const matches = result.entries.flatMap((entry) => (entry.kind === 'match' ? [entry.match.display] : []))
+	const failures = result.entries.flatMap((entry) =>
+		entry.kind === 'error' ? [describeFsError('find', entry.error.display, entry.error.error)] : [],
+	)
 
-	const notes: string[] = []
+	const bounds: string[] = []
 	if (result.truncatedMatches) {
-		notes.push(`find: stopped after ${MAX_SEARCH_MATCHES} matches; narrow the search`)
+		bounds.push(`find: stopped after ${MAX_SEARCH_MATCHES} matches; narrow the search`)
 	}
 	if (result.truncatedPaths) {
-		notes.push(`find: stopped after ${plural(MAX_SEARCH_PATHS, 'path')}; search a narrower directory`)
+		bounds.push(`find: stopped after ${plural(MAX_SEARCH_PATHS, 'path')}; search a narrower directory`)
 	}
 	const tail = result.unreadable > 0 ? [`find: skipped ${plural(result.unreadable, 'path')} it could not read`] : []
 
 	if (lines.length === 0) {
 		const what = filters.pattern === undefined ? 'no paths' : `no matches for "${filters.pattern}"`
-		return failure([`find: ${what} in ${roots.join(' ')}`, ...notes, ...tail].join('\n'))
+		const message = `find: ${what} in ${roots.join(' ')}`
+		return {
+			text: [message, ...bounds, ...tail].join('\n'),
+			stdout: '',
+			notes: [message, ...bounds, ...tail],
+			status: 1,
+		}
 	}
 
-	const text = [...lines, ...notes, ...tail].join('\n')
-	return failed ? failure(text) : output(text)
+	// Only the paths are data: `find` piped into anything is a list of paths, and an unreachable
+	// root is a note beside it rather than a line the next command would count as a file. A
+	// directory the walk could not list deep down does not fail the command, as before.
+	const text = [...lines, ...bounds, ...tail].join('\n')
+	return streamed(text, {
+		stdout: joinLines(matches),
+		notes: [...failures, ...bounds, ...tail],
+		status: failures.length > 0 ? 1 : 0,
+	})
 }

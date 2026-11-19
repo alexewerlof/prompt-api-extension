@@ -28,6 +28,28 @@ export function misuse(text: string): CommandOutput {
 	return { text, status: 2 }
 }
 
+/**
+ * A result whose pipe payload or diagnostics differ from what it prints.
+ *
+ * A pipe carries data, and a diagnostic is not data: `find` reporting an unreachable root, or
+ * `grep` reporting no matches, must reach the model without being counted by the `wc -l` on the
+ * other side of the `|`. So a command that mixes the two says which is which — `text` is printed,
+ * `stdout` is piped (defaulting to the text), and `notes` is printed beside the result but never
+ * piped. A single command's shape is unchanged, which is why most commands still use `output`.
+ */
+export function streamed(
+	text: string,
+	options: { stdout?: string; notes?: string[]; status?: number } = {},
+): CommandOutput {
+	const { stdout, notes = [], status = 0 } = options
+	return {
+		text,
+		status,
+		...(stdout !== undefined && stdout !== text ? { stdout } : {}),
+		...(notes.length > 0 ? { notes } : {}),
+	}
+}
+
 /** `head: invalid option -- 'c'` followed by the line that would have worked. */
 export function usageError(command: string, reason: string, usage: string): CommandOutput {
 	return misuse(`${command}: ${reason}\nusage: ${usage}`)
@@ -65,6 +87,17 @@ export function fileHeader(path: string): string {
 }
 
 /**
+ * Join what a pipe carries, the way `joinParts` joins what a reader sees.
+ *
+ * One newline sits between two chunks whatever the previous one ended with, so a file that ends
+ * without a newline cannot glue its last line to the next file's first — a merge a model has no
+ * way to notice, and the reason `cat` does not simply concatenate.
+ */
+export function joinStream(chunks: string[]): string {
+	return joinParts(chunks.map((text) => ({ text })))
+}
+
+/**
  * Clip a whole result, once, at the end.
  *
  * The marker names the narrower commands rather than saying "truncated": a model that knows how
@@ -73,7 +106,7 @@ export function fileHeader(path: string): string {
  */
 export function clipOutput(text: string, maxChars = MAX_TOOL_CHARS): string {
 	if (text.length <= maxChars) return text
-	return `${text.slice(0, maxChars)}\n… (output clipped at ${maxChars} characters; narrow it: head -n 40 <file>, tail -n 20 <file>, grep -n <text> <dir>)`
+	return `${text.slice(0, maxChars)}\n… (output clipped at ${maxChars} characters; narrow it: head -n 40 <file>, tail -n 20 <file>, grep -n <text> <dir>, or pipe one command into another)`
 }
 
 /**

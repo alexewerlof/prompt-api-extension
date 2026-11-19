@@ -32,10 +32,19 @@ describe('tail', () => {
 	it('refuses -f by name, since there is nothing to follow', async () => {
 		const result = await run('tail -f long.md')
 		expect(result.status).toBe(2)
-		expect(result.text).toBe(`tail: invalid option -- 'f'\nusage: tail [-n N] file ...`)
+		expect(result.text).toBe(`tail: invalid option -- 'f'\nusage: tail [-n N] [file ...]`)
 	})
 
-	it('says there is no stdin rather than waiting for one', async () => {
-		expect((await run('tail')).status).toBe(1)
+	it('says there is no input rather than waiting for one', async () => {
+		expect(await run('tail')).toEqual({
+			text: 'tail: no input; pass a file name, or put this command after a |',
+			status: 1,
+		})
+	})
+
+	it('prints the last lines of the pipe above it', async () => {
+		// The call this exists for: the tail of what a `find` or a `grep` produced.
+		const piped = testContext({}, { stdin: 'one\ntwo\nthree\n' })
+		expect(await tail.run(['tail', '-n', '2'], piped)).toEqual({ text: 'two\nthree\n', status: 0 })
 	})
 })

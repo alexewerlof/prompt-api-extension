@@ -9,8 +9,10 @@ import { createHelpCommand } from './help'
 import { ls } from './ls'
 import { mount } from './mount'
 import { pwd } from './pwd'
+import { sort } from './sort'
 import { tail } from './tail'
 import { uname } from './uname'
+import { uniq } from './uniq'
 import { wc } from './wc'
 import { whoami } from './whoami'
 
@@ -34,8 +36,10 @@ const builtIns: Readonly<Record<string, CommandEntry>> = {
 	ls,
 	mount,
 	pwd,
+	sort,
 	tail,
 	uname,
+	uniq,
 	wc,
 	whoami,
 }

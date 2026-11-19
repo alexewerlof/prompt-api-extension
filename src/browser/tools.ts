@@ -440,8 +440,10 @@ export function buildTools(
 					.string()
 					.trim()
 					.min(1)
-					.max(400)
-					.describe('One command line, e.g. "ls -l /home/user/Documents" or "grep -n pricing /var/chats".'),
+					.max(600)
+					.describe(
+						'One command line, e.g. "ls -l /home/user/Documents" or "find /var/chats -name *.md | grep -n pricing | head -n 5".',
+					),
 			}),
 			execute: async ({ command }) => {
 				const result = await context.runShell(command)

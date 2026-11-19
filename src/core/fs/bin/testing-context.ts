@@ -29,6 +29,8 @@ export interface TestContextOptions extends Partial<TestFsOptions> {
 	now?: Date
 	maxChars?: number
 	env?: Partial<ShellEnv>
+	/** What a `|` would have handed this command. `undefined` means nothing is piped in. */
+	stdin?: string
 }
 
 export function testContext(tree: Record<string, TreeEntry | string>, options: TestContextOptions = {}): ShellContext {
@@ -40,5 +42,6 @@ export function testContext(tree: Record<string, TreeEntry | string>, options: T
 		fs: testFs(tree, { cwd, home, access: options.access }),
 		now: options.now ?? new Date('2026-11-17T13:05:31.123Z'),
 		maxChars: options.maxChars ?? MAX_TOOL_CHARS,
+		stdin: options.stdin,
 	}
 }

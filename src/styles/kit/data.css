@@ -54,6 +54,10 @@
 
 .table__muted {
 	color: var(--fg-faint);
+	/* A value in a cell is one value: an owner, a date, an `—`. Wrapping `2026-11-18 20:34` at
+	   the space turns a column into two lines of unreadable halves, and a squeezed column should
+	   make the table scroll instead. */
+	white-space: nowrap;
 }
 
 /* A value that is a machine word — a mode, an owner, an id. */

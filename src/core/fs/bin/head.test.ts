@@ -39,17 +39,25 @@ describe('head', () => {
 		expect(result.status).toBe(1)
 		expect(result.text).toBe(`head: cannot open 'nope': No such file or directory\n==> short.md <==\none\n`)
 	})
-	it('says there is no stdin rather than waiting for one', async () => {
-		expect(await run('head')).toEqual({ text: 'head: no stdin in this shell; pass a file name', status: 1 })
+	it('says there is no input rather than waiting for one', async () => {
+		expect(await run('head')).toEqual({
+			text: 'head: no input; pass a file name, or put this command after a |',
+			status: 1,
+		})
+	})
+
+	it('prints the first lines of the pipe above it, with no header', async () => {
+		const piped = testContext({}, { stdin: 'one\ntwo\nthree\n' })
+		expect(await head.run(['head', '-n', '2'], piped)).toEqual({ text: 'one\ntwo\n', status: 0 })
 	})
 
 	it('refuses a count that is not a whole number', async () => {
 		const result = await run('head -n 1e3 long.md')
 		expect(result.status).toBe(2)
-		expect(result.text).toBe(`head: invalid number of lines: '1e3'\nusage: head [-n N] file ...`)
+		expect(result.text).toBe(`head: invalid number of lines: '1e3'\nusage: head [-n N] [file ...]`)
 	})
 
 	it('refuses -c, the byte form it does not implement', async () => {
-		expect((await run('head -c 10 long.md')).text).toContain('usage: head [-n N] file ...')
+		expect((await run('head -c 10 long.md')).text).toContain('usage: head [-n N] [file ...]')
 	})
 })

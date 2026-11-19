@@ -45,8 +45,12 @@ describe('grep', () => {
 	})
 
 	it('reports no matches with status 1 instead of printing nothing', async () => {
+		const message = `grep: no matches for "zzz" in Documents`
 		expect(await run('grep zzz Documents')).toEqual({
-			text: `grep: no matches for "zzz" in Documents`,
+			text: message,
+			// Nothing matched, so the pipe receives nothing to count.
+			stdout: '',
+			notes: [message],
 			status: 1,
 		})
 	})
@@ -58,7 +62,49 @@ describe('grep', () => {
 	})
 
 	it('names a hit under the path as it was typed', async () => {
-		expect((await run('grep see')).text).toBe('./notes.md:nothing to see')
+		expect((await run('grep see .')).text).toBe('./notes.md:nothing to see')
+	})
+
+	it('searches the pipe above it, with no path prefix on a hit', async () => {
+		// The call this exists for: `find . -name '*.md' | grep pricing`. The paths are already
+		// the answer, so repeating the whole tree in front of each line would be noise.
+		const piped = testContext(tree, { stdin: './a.md\n./notes.md\n' })
+		expect(await grep.run(['grep', 'md'], piped)).toEqual({
+			text: './a.md\n./notes.md',
+			stdout: './a.md\n./notes.md\n',
+			status: 0,
+		})
+	})
+
+	it('numbers the lines of a pipe with -n', async () => {
+		const piped = testContext(tree, { stdin: 'alpha\nbeta\nalpha\n' })
+		expect((await grep.run(['grep', '-n', 'alpha'], piped)).text).toBe('1:alpha\n3:alpha')
+	})
+
+	it('hands the pipe nothing when nothing matched', async () => {
+		const piped = testContext(tree, { stdin: 'alpha\n' })
+		const result = await grep.run(['grep', 'zzz'], piped)
+		expect(result.stdout).toBe('')
+		expect(result.text).toBe('grep: no matches for "zzz" in -')
+		expect(result.status).toBe(1)
+	})
+
+	it('says when it stopped at the match cap, on a pipe as well as in a tree', async () => {
+		// A search that quietly stopped is indistinguishable from one that found nothing, and a
+		// piped `find` produces far more lines than this shell will report.
+		const piped = testContext(tree, { stdin: Array.from({ length: 300 }, () => 'alpha').join('\n') })
+		const result = await grep.run(['grep', 'alpha'], piped)
+		expect(result.text).toContain('grep: stopped after 200 matches; narrow the search')
+		expect((result.stdout ?? '').split('\n').filter((line) => line !== '')).toHaveLength(200)
+	})
+
+	it('says there is no input when nothing is piped and no path is given', async () => {
+		// POSIX-strict: no path means the pipe, so a search of the working directory has to be
+		// spelled `.` — a command that quietly found nothing is worse than one sentence.
+		expect(await run('grep see')).toEqual({
+			text: 'grep: no input; pass a file name, or put this command after a |',
+			status: 1,
+		})
 	})
 
 	it('refuses a pattern engine it does not implement', async () => {

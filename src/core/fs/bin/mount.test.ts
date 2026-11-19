@@ -24,6 +24,10 @@ describe('mount', () => {
 		expect(row(lines, '/etc')).toMatch(
 			/^local-browser-ai on \/etc type render \((ro|ro,shared)\) — Who the accounts/,
 		)
+		// The shell's own commands are a place, not a second schema: `ls /bin` is the listing.
+		expect(row(lines, '/bin')).toBe(
+			'local-browser-ai on /bin type render (ro) — The shell commands you can run. One file per command.',
+		)
 	})
 
 	it('reports what the model may do, not what the filesystem is', async () => {

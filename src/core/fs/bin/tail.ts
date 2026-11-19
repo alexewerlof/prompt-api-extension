@@ -1,7 +1,7 @@
 import { runLineWindow } from '../shell/window'
 import type { CommandEntry } from '../shell/types'
 
-const USAGE = 'tail [-n N] file ...'
+const USAGE = 'tail [-n N] [file ...]'
 
 /**
  * `tail` — the end of a file.

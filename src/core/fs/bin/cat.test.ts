@@ -21,9 +21,32 @@ describe('cat', () => {
 		)
 	})
 
-	it('says there is no stdin rather than waiting for one', async () => {
+	it('says there is no input rather than waiting for one', async () => {
 		expect(await run('cat')).toEqual({
-			text: 'cat: no stdin in this shell; pass a file name',
+			text: 'cat: no input; pass a file name, or put this command after a |',
+			status: 1,
+		})
+	})
+
+	it('prints the pipe above it when given no operand', async () => {
+		// POSIX's rule, and the only input left once `|` exists.
+		expect(await cat.run(['cat'], testContext(tree, { stdin: 'piped text\n' }))).toEqual({
+			text: 'piped text\n',
+			status: 0,
+		})
+	})
+
+	it('takes the pipe between two files when - is named', async () => {
+		const result = await cat.run(
+			['cat', 'Documents/a.md', '-', 'Documents/b.md'],
+			testContext(tree, { stdin: 'middle\n' }),
+		)
+		expect(result.text).toBe('==> Documents/a.md <==\nalpha\n==> - <==\nmiddle\n==> Documents/b.md <==\nbeta\n')
+	})
+
+	it('refuses - when nothing is piped in', async () => {
+		expect(await run('cat -')).toEqual({
+			text: 'cat: no stdin; - means the output of the command before the |',
 			status: 1,
 		})
 	})
@@ -32,6 +55,13 @@ describe('cat', () => {
 		const result = await run('cat Documents/a.md nope')
 		expect(result.status).toBe(1)
 		expect(result.text).toBe(`==> Documents/a.md <==\nalpha\ncat: cannot open 'nope': No such file or directory`)
+	})
+
+	it('pipes the contents without the headers or the failure lines', async () => {
+		// A header is written for the reader; what the next stage receives is the two documents.
+		const result = await run('cat Documents/a.md nope Documents/b.md')
+		expect(result.stdout).toBe('alpha\nbeta\n')
+		expect(result.notes).toEqual([`cat: cannot open 'nope': No such file or directory`])
 	})
 
 	it('refuses a directory', async () => {

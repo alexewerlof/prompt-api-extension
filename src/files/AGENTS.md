@@ -81,7 +81,7 @@ Local rules:
   Nothing a command does can change what the next one means.
 - It runs as `lm`, through the same `runShellCommand` the model's `shell` tool calls, so what it prints is what the
   model reads — including the refusals. `Ctrl+L` clears the screen (there is no `clear` command) and the transcript is
-  drawn from `result.segments`, one block per command.
+  drawn from `result.pipelines`, one block per pipeline (`find . | wc -l` is one row, `pwd; ls` is two).
 - **The prompt is never `disabled`** — a disabled element loses the caret in browsers stricter than Chromium's headless
   build — so re-entry is guarded with a ref and the input stays mounted, enabled and focused. A collapsed pane unmounts
   the body, so focus is handed to the toggle instead of falling to `<body>`.

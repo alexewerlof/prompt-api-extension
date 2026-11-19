@@ -35,7 +35,18 @@ describe('wc', () => {
 		expect(result.text).toBe(`2 a.md\nwc: cannot open 'dir': Is a directory`)
 	})
 
-	it('says there is no stdin rather than waiting for one', async () => {
-		expect(await run('wc')).toEqual({ text: 'wc: no stdin in this shell; pass a file name', status: 1 })
+	it('says there is no input rather than waiting for one', async () => {
+		expect(await run('wc')).toEqual({
+			text: 'wc: no input; pass a file name, or put this command after a |',
+			status: 1,
+		})
+	})
+
+	it('counts the pipe above it with no name and no total', async () => {
+		// `grep pricing x | wc -l` has to answer with a number, not with a number and a label.
+		expect(await wc.run(['wc', '-l'], testContext(tree, { stdin: 'one\ntwo\nthree\n' }))).toEqual({
+			text: '3',
+			status: 0,
+		})
 	})
 })

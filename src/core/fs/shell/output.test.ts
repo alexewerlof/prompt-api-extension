@@ -8,8 +8,8 @@ describe('status helpers', () => {
 	})
 
 	it('uses status 2 for a command line that did not make sense', () => {
-		expect(usageError('head', `invalid option -- 'c'`, 'head [-n N] file ...')).toEqual({
-			text: `head: invalid option -- 'c'\nusage: head [-n N] file ...`,
+		expect(usageError('head', `invalid option -- 'c'`, 'head [-n N] [file ...]')).toEqual({
+			text: `head: invalid option -- 'c'\nusage: head [-n N] [file ...]`,
 			status: 2,
 		})
 	})

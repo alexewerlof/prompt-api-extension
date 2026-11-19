@@ -1,7 +1,7 @@
-import { describeFsError } from '../errors'
+import { inputError, readInputs } from './input'
 import { parseArgs, parseCount } from './args'
 import { joinLines, splitLines } from './lines'
-import { failure, joinParts, output, usageError, type OutputPart } from './output'
+import { joinParts, joinStream, streamed, usageError, type OutputPart } from './output'
 import type { CommandOutput, ShellContext } from './types'
 
 /**
@@ -32,26 +32,31 @@ export async function runLineWindow(argv: string[], ctx: ShellContext, window: L
 	const count = parseCount(raw)
 	if (count === undefined) return usageError(window.command, `invalid number of lines: '${raw}'`, window.usage)
 
-	const operands = parsed.args.operands
-	if (operands.length === 0) return failure(`${window.command}: no stdin in this shell; pass a file name`)
+	const input = await readInputs(window.command, parsed.args.operands, ctx)
+	if (!input.ok) return { text: input.text, status: 1 }
 
 	const parts: OutputPart[] = []
+	const chunks: string[] = []
+	const notes: string[] = []
 	let failed = false
-	for (const operand of operands) {
-		try {
-			const lines = splitLines(await ctx.fs.read(operand))
-			// A header only when several files were named, as GNU prints it: one file needs none.
-			parts.push({
-				header: operands.length > 1 ? operand : undefined,
-				text: joinLines(window.select(lines, count)),
-			})
-		} catch (error) {
-			// A path that cannot be read is reported beside the others, not instead of them.
-			parts.push({ text: describeFsError(window.command, operand, error) })
+
+	for (const entry of input.entries) {
+		if (entry.kind === 'error') {
+			// A path that cannot be read is reported beside the others, not instead of them — and
+			// it is a note, so a pipe does not receive a sentence as if it were a line of the file.
+			const message = inputError(window.command, entry)
+			parts.push({ text: message })
+			notes.push(message)
 			failed = true
+			continue
 		}
+
+		const text = joinLines(window.select(splitLines(entry.input.text), count))
+		// A header only when several inputs were named, as GNU prints it: one input needs none.
+		const named = input.entries.length > 1
+		parts.push({ header: named ? entry.input.name : undefined, text })
+		chunks.push(text)
 	}
 
-	const text = joinParts(parts)
-	return failed ? { text, status: 1 } : output(text)
+	return streamed(joinParts(parts), { stdout: joinStream(chunks), notes, status: failed ? 1 : 0 })
 }

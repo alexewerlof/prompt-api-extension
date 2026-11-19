@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ACCOUNTS } from '../../core/fs/accounts'
+import { COMMAND_NAMES } from '../../core/fs/bin/registry'
 import { FsError } from '../../core/fs/errors'
 import { renderListing } from '../../core/fs/listing'
 import { LM_ACCESS, USER_ACCESS } from '../../core/fs/mode'
-import { chatDirectory, HOME, MEMORY_DIR, PAGE_LIBRARY, SCRATCH, SKILLS_DIR } from '../../core/fs/mounts'
+import { BIN_DIR, chatDirectory, HOME, MEMORY_DIR, PAGE_LIBRARY, SCRATCH, SKILLS_DIR } from '../../core/fs/mounts'
 import type { Conversation } from '../../core/types'
 import {
 	createHardLink,
@@ -75,7 +76,7 @@ describe('initFilesystem', () => {
 	it('creates the standard tree once and is safe to run again', async () => {
 		await initFilesystem()
 		const roots = (await listPath('/')).map((entry) => entry.name)
-		expect(roots).toEqual(['etc', 'home', 'proc', 'tmp', 'var'])
+		expect(roots).toEqual(['bin', 'etc', 'home', 'proc', 'tmp', 'var'])
 
 		// `.config` and `.local` are dot entries, so a POSIX listing does not show them.
 		const home = (await listPath(HOME)).map((entry) => entry.name)
@@ -121,6 +122,33 @@ describe('initFilesystem', () => {
 		await initFilesystem()
 		expect(await readText('draft.md')).toBe('kept')
 		expect(await readText(`${MEMORY_DIR}/note.md`, USER_ACCESS)).toBe('kept')
+	})
+})
+
+describe('/bin', () => {
+	it('holds one executable per shell command, in the registry’s order', async () => {
+		// Generated from the registry, so `ls /bin` and the tool description name the same set.
+		expect((await listPath(BIN_DIR)).map((entry) => entry.name)).toEqual([...COMMAND_NAMES])
+	})
+
+	it('reads as a system directory: rwxr-xr-x, owned by the app, never writable', async () => {
+		const loaded = await statPath(`${BIN_DIR}/ls`)
+		expect(renderListing([loaded])).toContain('-rwxr-xr-x 1 user agents')
+		expect(loaded.type).toBe('file')
+		expect(loaded.size).toBeGreaterThan(0)
+		expect(await code(writeText(`${BIN_DIR}/ls`, 'nope', LM_ACCESS))).toBe('EACCES')
+	})
+
+	it('dates every command by the build that shipped it, not by the read', async () => {
+		const installedAt = Date.UTC(2026, 10, 17, 9, 30)
+		setFilesystemContext({ conversationId: CHAT, installedAt })
+		const stamps = (await listPath(BIN_DIR)).map((entry) => entry.mtime)
+		expect(stamps.every((stamp) => stamp === installedAt)).toBe(true)
+	})
+
+	it('says what the command is when it is read', async () => {
+		// The file is a record, not a program: the usage line is the reason to open it.
+		expect(await readText(`${BIN_DIR}/grep`)).toContain('usage: grep [-i] [-n] text [path ...]')
 	})
 })
 

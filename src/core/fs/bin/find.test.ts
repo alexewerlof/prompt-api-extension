@@ -17,7 +17,7 @@ const ctx = testContext(tree, { cwd: '/home/user' })
 async function lines(command: string, context = ctx): Promise<string[]> {
 	// Parsed the way the shell parses it, so quoting and stars behave as they would in a call.
 	const parsed = parseShellLine(command)
-	const words = parsed.ok ? parsed.segments[0]?.words : undefined
+	const words = parsed.ok ? parsed.pipelines[0]?.stages[0]?.words : undefined
 	if (!words) throw new Error(`unparseable: ${command}`)
 	return (await find.run(words, context)).text.split('\n')
 }

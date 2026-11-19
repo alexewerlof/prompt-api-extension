@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { canWrite, LM_ACCESS } from './mode'
 import {
+	BIN_DIR,
 	chatDirectory,
 	CHAT_ROOT,
 	findMount,
@@ -49,6 +50,11 @@ describe('findMount', () => {
 		expect(findMount('/etc/passwd')?.path).toBe('/etc')
 		expect(findMount('/etc/group')?.path).toBe('/etc')
 	})
+
+	it('gives the shell commands a /bin of their own, one level deep', () => {
+		expect(findMount(BIN_DIR)?.path).toBe(BIN_DIR)
+		expect(findMount(`${BIN_DIR}/grep`)?.path).toBe(BIN_DIR)
+	})
 })
 
 describe('the mount table', () => {
@@ -70,6 +76,14 @@ describe('the mount table', () => {
 		expect(isWritableMountPoint('/proc')).toBe(false)
 		expect(isWritableMountPoint('/proc/tabs')).toBe(false)
 		expect(isWritableMountPoint(`${PAGE_LIBRARY}/.incoming`)).toBe(false)
+	})
+
+	it('keeps /bin read-only although its files are world-executable', () => {
+		// The bits say r-x for group agents, which is what makes `ls -l /bin` read like a real one;
+		// what stops a write is the mount being rendered, not the mode.
+		const bin = findMount(BIN_DIR)
+		expect(bin && canWrite(bin, LM_ACCESS)).toBe(false)
+		expect(isWritableMountPoint(`${BIN_DIR}/ls`)).toBe(false)
 	})
 
 	it('asks before writing a skill, and never before writing memory', () => {
@@ -103,6 +117,7 @@ describe('the mount table', () => {
 
 		expect(MOUNT_DEVICE).toBe('local-browser-ai')
 		expect(mountFstype(byPath('/etc'))).toBe('render')
+		expect(mountFstype(byPath(BIN_DIR))).toBe('render')
 		expect(mountFstype(byPath(CHAT_ROOT))).toBe('idb')
 		// A kernel filesystem names itself rather than being derived.
 		expect(mountFstype(byPath('/proc'))).toBe('proc')

@@ -30,7 +30,7 @@ import { FS_GROUP, type FsIdentity } from './types'
 export type MountKind = 'real' | 'virtual'
 
 /** The providers a mount can name. Each is implemented in the state layer. */
-export type MountProviderId = 'runtime' | 'chats' | 'accounts'
+export type MountProviderId = 'runtime' | 'chats' | 'accounts' | 'commands'
 
 export interface Mount {
 	path: string
@@ -65,6 +65,15 @@ export interface Mount {
 export const HOME = '/home/user'
 
 /**
+ * The shell's commands as files.
+ *
+ * The one directory in this tree that is exactly what it would be on a Linux machine, because a
+ * model's idea of "what can I run" is `ls /bin` — a listing it has read a million times, holding
+ * the same names the tool description lists.
+ */
+export const BIN_DIR = '/bin'
+
+/**
  * The XDG roots, which is where Linux puts exactly these things.
  *
  * `XDG_CONFIG_HOME` holds configuration a user changed; `XDG_DATA_HOME` holds the data that
@@ -81,6 +90,19 @@ export const CHAT_ROOT = '/var/chats'
 export const SCRATCH = '/tmp'
 
 export const MOUNTS: readonly Mount[] = [
+	{
+		path: BIN_DIR,
+		kind: 'virtual',
+		provider: 'commands',
+		owner: 'user',
+		group: FS_GROUP,
+		// `drwxr-xr-x` and `-rwxr-xr-x` on the files: the shell's commands exist to be read and
+		// run, and nothing in this app writes them. The mode is what `ls -l` should say, which is
+		// why it is not the 0750 the user's own directories carry.
+		mode: 0o755,
+		denied: 'fail',
+		note: 'The shell commands you can run. One file per command.',
+	},
 	{
 		path: '/etc',
 		kind: 'virtual',

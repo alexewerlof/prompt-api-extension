@@ -526,6 +526,7 @@ interface TreeEntry {
  * is where the model learns the full paths.
  */
 const STANDARD_TREE: readonly TreeEntry[] = [
+	{ path: '/bin', mode: 0o755 },
 	{ path: '/etc', mode: 0o550 },
 	{ path: '/home', mode: 0o550 },
 	{ path: HOME },

@@ -21,25 +21,52 @@ export const ls: CommandEntry = {
   `cat: cannot open 'x': No such file or directory` with `describeFsError`. A command that wants to keep going after one
   bad path pushes a part instead of throwing.
 - **Never refuse in the wrong words.** A bad option is `usageError(command, reason, USAGE)`, which prints the usage
-  line; a missing stdin is one sentence naming that there is no stdin. A refusal the model can act on costs one step; a
-  generic parse error costs three.
+  line; an input that was not given is one sentence naming what to pass (`noInput`/`noStdin` in `../shell/input.ts`). A
+  refusal the model can act on costs one step; a generic parse error costs three.
 - **Return `CommandOutput`, not a string.** `output(text)`, `failure(text)` (status 1) and `misuse(text)` (status 2) are
-  the three shapes in `../shell/output.ts`.
+  the three shapes in `../shell/output.ts`; `streamed(text, { stdout, notes, status })` is the fourth, for a command
+  whose data and whose diagnostics are not the same text.
 - **Register the command in `registry.ts`.** `COMMANDS` there is the only list, sorted by name: the tool description
   (`SHELL_TOOL_DESCRIPTION`), `help`, the "command not found" line and the terminal all read it, so a command cannot
   ship without being discoverable and the description cannot advertise one that does not exist. `describe.test.ts` fails
   if the two disagree.
 - **A new command is discovered, not announced.** Nothing outside `registry.ts` lists commands, and the description is
-  generated; there is no second place to update. If a list of names appears anywhere else, it is a bug.
+  generated; there is no second place to update. If a list of names appears anywhere else, it is a bug — and `/bin` is
+  not a second place either: `executables.ts` renders one file per registry entry, so a command cannot be installed
+  without a file and a file cannot name a command that is gone.
 - **`describe.ts` is pure and takes the registry as an argument.** It must not import it: `help` needs the same wording,
   and a module that both read the registry and was read by it would be a cycle. `registry.ts` owns the list,
   `describe.ts` owns the words.
 
+## Pipes and stdin
+
+`find . -name '*.md' | grep pricing | head -n 5` is one pipeline: stages joined by `|`, each handed the previous stage's
+output as `ctx.stdin` (`;` and `&&` join pipelines, as before). Three rules keep the model's result honest:
+
+1. **`text` is what a reader sees, `stdout` is what the next stage receives.** They are the same for most commands and
+   deliberately differ for the ones that mix data with diagnostics — `find` prints its unreachable roots but pipes only
+   paths, `grep` prints `no matches` but pipes nothing, `cat` prints headers but pipes only contents. Use `streamed` for
+   those and plain `output`/`failure` everywhere else, so a single command's output stays byte-identical.
+2. **`notes` is never piped.** A middle stage's notes are printed where its output would have been, because its text
+   became data and a diagnostic must not be counted by the command on the other side of the `|`.
+3. **The status is the last stage's**, except that a status 2 (a usage error: the command never ran) ends the pipeline.
+   A status 1 does not, so `grep zzz x | wc -l` prints `0` and exits 0, as GNU does.
+
+**A command with no path reads the pipe.** `readInputs(command, operands, ctx)` in `../shell/input.ts` is the one rule:
+operands name files, `-` names the pipe, and no operand at all means the pipe. With neither, a reader refuses in one
+sentence (`cat: no input; pass a file name, or put this command after a |`) — POSIX-strict, because `grep pricing`
+silently searching the working directory is exactly the confusion the old default caused. `undefined` stdin is "nothing
+was piped into me" and `''` is "a pipe delivered nothing"; `readInputs` and every reader must keep them apart.
+
+Readers are `cat`, `grep`, `head`, `tail`, `wc`, `sort` and `uniq`. `find`, `ls`, `pwd`, `date`, `uname`, `whoami`,
+`mount` and `help` never read stdin: they answer a question about the tree, and a pipe into one is a mistake worth
+ignoring rather than a second meaning.
+
 ## The shell it is not
 
-No pipes, no redirection, no variables, no command substitution, no stdin, no programs, no network, no `cd`. The parser
-refuses each by name (`../shell/parse.ts`), and the tool description says so once. `grep` matches literal text; a
-`RegExp` cannot be interrupted, so a pathological pattern would hang the panel.
+No redirection, no variables, no command substitution, no programs, no network, no `cd`, and no `||`. The parser refuses
+each by name (`../shell/parse.ts`), and the tool description says so once. `grep` matches literal text; a `RegExp`
+cannot be interrupted, so a pathological pattern would hang the panel.
 
 **`*` and `?` are ordinary characters**, because nothing in this shell expands a glob: they reach the command exactly as
 typed, and only `find -name` reads them — through the linear matcher in `../search.ts`, never a `RegExp`. A character

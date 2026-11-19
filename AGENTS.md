@@ -280,6 +280,7 @@ contents are stored (`real`) or rendered (`provider`), and what a denied write d
 roots carry one meaning each — how long will this still be here:
 
 ```text
+/bin                                          the shell's commands, one executable each — rendered
 /etc                                          passwd, group — who the mode column names, rendered
 /home/user                                    ~  Documents, plus the XDG dot-directories
 /home/user/.config/local-browser-ai           the user's configuration
@@ -386,10 +387,11 @@ the model has no bits at all and cannot read a capture before it is scrubbed.
 
 **The shell is the tree's tool, and it is one tool.** `shell` takes one argument, `command`, and runs a read-only
 command line over the stored tree: `cat`, `date`, `find [-name pattern] [-maxdepth N] [-type f|d]`, `grep [-i] [-n]`,
-`head [-n N]`, `help`, `ls [-l]`, `mount`, `pwd`, `tail [-n N]`, `uname`, `wc [-l] [-w] [-c]`, `whoami`. `date` answers
-the clock question in three lines instead of a schema, `mount` answers "where does anything live", `find` answers "where
-is that file", and the shell is the read half of the file tools; writes stay structured tools, because an approval needs
-a shape and an edit needs a uniqueness precondition a command line cannot express.
+`head [-n N]`, `help`, `ls [-l]`, `mount`, `pwd`, `sort [-n] [-r] [-u]`, `tail [-n N]`, `uname`, `uniq [-c]`,
+`wc [-l] [-w] [-c]`, `whoami`. `date` answers the clock question in three lines instead of a schema, `mount` answers
+"where does anything live", `find` answers "where is that file", and the shell is the read half of the file tools;
+writes stay structured tools, because an approval needs a shape and an edit needs a uniqueness precondition a command
+line cannot express.
 
 **The model is told what it can run, and can ask again.** `SHELL_TOOL_DESCRIPTION` is generated from the registry in
 `src/core/fs/bin/registry.ts`, so a command cannot ship without appearing in the request and the description cannot
@@ -397,30 +399,55 @@ advertise one that does not exist; `help` prints the same list (and `help <comma
 model recovers the list after a clip or late in a long chat. Both are the same formatter (`describe.ts`), so the two
 cannot drift. Nothing else in the repo lists commands — a hand-written list is a bug.
 
-The command set is deliberately small, and the missing parts are the feature: no pipes, redirection, variables,
-backticks, escapes, stdin, network or programs, and no `cd`. The parser refuses each **by name**
-(`pipes are not supported; pass the path to grep instead`), because a refusal a model can act on costs one step and a
+**`/bin` is that list as files.** One executable per command, rendered from the same registry, so “what can I run” is
+also answered by `ls -l /bin` — the command a model has read a million times — and `cat /bin/grep` re-reads one usage
+line after a clip. The files are `-rwxr-xr-x 1 user agents`, dated by the install stamp, because a command ships with
+the build and nothing writes one: the mode is what `ls -l` should say, and the mount being rendered is what actually
+refuses a write. A file is a **record** (summary, usage, “not a separate program”), never a program, and it carries no
+`#!/bin/sh` because there is no interpreter here to name.
+
+The command set is deliberately small, and the missing parts are the feature: no redirection, variables, backticks,
+escapes, network, installed programs or `cd`. The parser refuses each **by name**
+(`redirection is not supported; this shell is read-only`), because a refusal a model can act on costs one step and a
 generic syntax error costs three. `grep` matches literal text and `find -name` reads `*` and `?` itself, because a
 `RegExp` cannot be interrupted and one pathological pattern would freeze the panel; `*` is literal everywhere else, and
 a character class is refused by name with the two wildcards to use instead.
 
+**A pipeline is a first-class shape, and its two halves are different things.**
+`find . -name '*.md' | grep pricing | head -n 5` is one pipeline: stages joined by `|`, each handed the previous stage's
+output as `ctx.stdin`, with `;` and `&&` joining pipelines as before (`MAX_PIPELINES` and `MAX_STAGES` are both 4). So a
+command result carries **`stdout`** (what the next stage receives) apart from `text` (what a reader sees) and `notes`
+(diagnostics — printed beside the result, never piped). That split is the whole design: without it a middle `grep` would
+hand `grep: no matches for "x"` to `wc -l` as a line of text, and the count would be wrong in a way nobody could see. A
+single command's `text` is byte-identical to what it always was, which is why most commands still just call
+`output`/`failure` and only the ones that mix data with diagnostics use `streamed`.
+
+**A command with no path reads the pipe above it**, which is POSIX's rule and now the only sane one: `-` names the pipe
+explicitly, so `cat a.md - b.md` puts one between two files, and a command given neither a path nor a `|` says so
+(`grep: no input; pass a file name, or put this command after a |`) instead of quietly searching the working directory.
+That is why `grep pricing` alone is a mistake and `grep pricing .` is not — a command that found nothing and a command
+that read nothing must not look alike. A stage that could not run at all (status 2, a usage error) ends the pipeline;
+one that ran and failed does not, so `grep zzz x | wc -l` prints `0` and exits 0, as GNU does.
+
 Layout: `src/core/fs/bin/<name>.ts` is one command — a pure function of `(argv, ctx)`, registered in `COMMANDS`;
-`src/core/fs/shell/` is the shared library (tokeniser, option parser, output shapes, line helpers) and is where the
-tests are thickest; `src/state/fs/shell.ts` is the only file that binds a context to `statPath`/`listPath`/`readText` as
-`LM_ACCESS`. Commands therefore take a `ShellFs` port and never import `src/state`, which is what lets them be tested
-against an in-memory tree in milliseconds and keeps path resolution — `~`, `..` clamped at the root — in one place.
+`src/core/fs/shell/` is the shared library (tokeniser, pipeline parser, option parser, output shapes, the stdin rule in
+`input.ts`, line helpers) and is where the tests are thickest; `src/state/fs/shell.ts` is the only file that binds a
+context to `statPath`/`listPath`/`readText` as `LM_ACCESS`. Commands therefore take a `ShellFs` port and never import
+`src/state`, which is what lets them be tested against an in-memory tree in milliseconds and keeps path resolution —
+`~`, `..` clamped at the root — in one place.
 
 Two rules follow from the harness. **The described command list is a built constant and nowhere else**: composed from
 the registry's own `usage` lines, with no working directory and no file count in it — put either there and every turn
-rewrites the prefix and throws away the provider's cache. And **the result echoes `<cwd>$ <command>` per segment**,
-clipped once at the end with a marker naming the narrower commands, because the working directory belongs in the tail of
-the request, not in the system prompt. The same run also comes back as `segments` — the command line and its output,
-without the echo — so a surface that draws a prompt of its own never has to take the model's string apart.
+rewrites the prefix and throws away the provider's cache. And **the result echoes `<cwd>$ <pipeline>` once per
+pipeline**, clipped at the end with a marker naming the narrower commands, because the working directory belongs in the
+tail of the request, not in the system prompt; one echo for the whole pipeline, because one exit status belongs to it.
+The same run also comes back as `pipelines` — the pipeline and its output, without the echo — so a surface that draws a
+prompt of its own never has to take the model's string apart.
 
 **The terminal is how the shell is inspected, and it lives in the explorer.** `src/files/TerminalPane.tsx` is the bottom
 pane of `files.html`: it calls the same `runShellCommand` as `lm`, so what it prints is what the model reads — including
-the `.incoming` refusal a terminal running as the user would have hidden. It draws one block per command from
-`result.segments` (the command bold, the cwd left out because the prompt names it), `Ctrl+L` clears the screen because
+the `.incoming` refusal a terminal running as the user would have hidden. It draws one block per pipeline from
+`result.pipelines` (the command bold, the cwd left out because the prompt names it), `Ctrl+L` clears the screen because
 `clear` is not a command, and it is deliberately not a product surface: no Settings row, no rail link.
 
 **The pane is mounted inside the directory on screen, which is what stands in for `cd`.** The shell has no `cd`, so the

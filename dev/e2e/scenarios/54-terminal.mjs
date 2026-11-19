@@ -75,6 +75,8 @@ export async function run(ctx) {
 	const listing = await page.locator('.terminal__output').last().textContent()
 	assert.match(listing, /dr-xr-x--- 1 user agents \d+ \d{4}-\d{2}-\d{2} \d{2}:\d{2} etc/)
 	assert.match(listing, /tmp/)
+	// The shell's commands are a directory of executables, so they read as one.
+	assert.match(listing, /drwxr-xr-x 1 user agents \d+ \d{4}-\d{2}-\d{2} \d{2}:\d{2} bin/)
 
 	// A rendered file, read as the model reads it.
 	await type(page, 'cat /etc/passwd')
@@ -106,6 +108,7 @@ export async function run(ctx) {
 	await waitForCommand(page, 'find / -maxdepth 1 -type d')
 	assert.deepEqual((await page.locator('.terminal__output').last().textContent()).split('\n'), [
 		'/',
+		'/bin',
 		'/etc',
 		'/home',
 		'/proc',
@@ -119,6 +122,27 @@ export async function run(ctx) {
 	await waitForCommand(page, 'whoami')
 	assert.equal(await page.locator('.terminal__entry').count(), 1, 'the pane holds one result')
 	assert.equal(await page.locator('.terminal__output').last().textContent(), 'lm')
+	await type(page, 'find / -maxdepth 2 -name pass* | grep etc')
+	await waitForCommand(page, 'find / -maxdepth 2 -name "pass*" | grep etc')
+	assert.equal(await page.locator('.terminal__output').last().textContent(), '/etc/passwd')
+	assert.equal(await page.locator('.terminal__entry').count(), 1)
+
+	// Three stages, and a stage that has to read the pipe rather than a path.
+	await type(page, 'cat /etc/passwd | grep -n lm | head -n 1')
+	await waitForCommand(page, 'cat /etc/passwd | grep -n lm | head -n 1')
+	assert.match(await page.locator('.terminal__output').last().textContent(), /^2:lm:x:1001:1000:/)
+
+	// A diagnostic is not data: the no-match sentence is printed beside the count, not counted, so
+	// the number on the last line is what `wc` saw — nothing.
+	await type(page, 'grep zzz /etc | wc -l')
+	await waitForCommand(page, 'grep zzz /etc | wc -l')
+	assert.equal(await page.locator('.terminal__output').last().textContent(), 'grep: no matches for "zzz" in /etc\n0')
+
+	// Two more partners a pipeline reaches for, and an echo that stays one line for the whole
+	// pipeline because one exit status belongs to it.
+	await type(page, 'find / -maxdepth 1 -type d | sort -r | head -n 2')
+	await waitForCommand(page, 'find / -maxdepth 1 -type d | sort -r | head -n 2')
+	assert.equal(await page.locator('.terminal__output').last().textContent(), '/var\n/tmp\n')
 
 	await type(page, 'uname -a')
 	await waitForCommand(page, 'uname -a')
@@ -129,9 +153,27 @@ export async function run(ctx) {
 	await waitForCommand(page, 'help')
 	assert.match(await page.locator('.terminal__output').last().textContent(), /uname \[-a\]/)
 
-	// A refusal is a result, not a hang: pipes are named, and the exit code is shown.
-	await type(page, 'cat /etc/passwd | head -n 1')
-	await waitForOutput(page, 'pipes are not supported')
+	// The same list as files. `/bin` is rendered from the command registry, so what a command is
+	// installed as and what the tool description names cannot disagree — and `cat /bin/grep` is
+	// how a model re-reads one command's usage after a clip.
+	await type(page, 'ls -l /bin | head -n 2')
+	await waitForCommand(page, 'ls -l /bin | head -n 2')
+	// `head` prints its lines with a trailing newline, so the last split entry is empty.
+	const binaries = (await page.locator('.terminal__output').last().textContent()).trimEnd().split('\n')
+	assert.equal(binaries.length, 2)
+	assert.match(binaries[0], /^-rwxr-xr-x 1 user agents \d+ \d{4}-\d{2}-\d{2} \d{2}:\d{2} cat$/)
+	assert.match(binaries[1], / date$/)
+
+	await type(page, 'cat /bin/grep')
+	await waitForCommand(page, 'cat /bin/grep')
+	const record = await page.locator('.terminal__output').last().textContent()
+	assert.match(record, /^# grep — /)
+	assert.match(record, /# usage: grep \[-i\] \[-n\] text \[path \.\.\.\]/)
+	assert.match(record, /Not a separate program\.$/)
+
+	// A refusal is a result, not a hang: `||` is named, and only a usage error exits 2.
+	await type(page, 'ls /var || pwd')
+	await waitForOutput(page, '|| is not supported')
 	assert.match(await page.locator('.terminal__status').last().textContent(), /exit 2/)
 
 	// Ctrl+L clears the result back to the welcome line, because `clear` is not a command.

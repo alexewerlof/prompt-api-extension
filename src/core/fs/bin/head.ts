@@ -1,7 +1,7 @@
 import { runLineWindow } from '../shell/window'
 import type { CommandEntry } from '../shell/types'
 
-const USAGE = 'head [-n N] file ...'
+const USAGE = 'head [-n N] [file ...]'
 
 /**
  * `head` — the top of a file, which is how a model asks "what is in this?".

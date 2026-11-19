@@ -9,11 +9,11 @@ describe('describeCommand', () => {
 	it('writes one command as its usage line and its summary', () => {
 		expect(
 			describeCommand({
-				usage: 'head [-n N] file ...',
+				usage: 'head [-n N] [file ...]',
 				summary: 'print the first lines',
 				run: () => ({ text: '' }),
 			}),
-		).toBe('head [-n N] file ... — print the first lines')
+		).toBe('head [-n N] [file ...] — print the first lines')
 	})
 
 	it('writes the list one command per line', () => {
@@ -42,10 +42,17 @@ describe('SHELL_TOOL_DESCRIPTION', () => {
 	})
 
 	it('names the features it does not have, so the model does not try them', () => {
-		expect(SHELL_TOOL_DESCRIPTION).toContain('no pipes')
 		expect(SHELL_TOOL_DESCRIPTION).toContain('redirection')
 		expect(SHELL_TOOL_DESCRIPTION).toContain('variables')
 		expect(SHELL_TOOL_DESCRIPTION).toContain('network')
+	})
+
+	it('says that a pipe joins commands and that a command with no path reads it', () => {
+		// The one sentence that makes `find … | grep …` writable: the grammar, and where the input
+		// comes from when nothing is named.
+		expect(SHELL_TOOL_DESCRIPTION).toContain('| (a pipe)')
+		expect(SHELL_TOOL_DESCRIPTION).toContain('A command given no path reads the pipe above it')
+		expect(SHELL_TOOL_DESCRIPTION).not.toContain('no pipes')
 	})
 
 	it('says where the wildcards do and do not work', () => {

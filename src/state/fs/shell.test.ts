@@ -59,7 +59,7 @@ describe('runShellCommand', () => {
 
 	it('lists the mounts at the root', async () => {
 		const output = (await runShellCommand('ls /')).output.split('\n')
-		expect(output.slice(1)).toEqual(['etc', 'home', 'proc', 'tmp', 'var'])
+		expect(output.slice(1)).toEqual(['bin', 'etc', 'home', 'proc', 'tmp', 'var'])
 	})
 
 	it('shows the mode and owner column that says what the model may do', async () => {
@@ -140,7 +140,21 @@ describe('runShellCommand', () => {
 
 	it('lists every command it can run when asked for help', async () => {
 		const output = (await runShellCommand('help')).output
-		for (const name of ['cat', 'date', 'find', 'grep', 'head', 'help', 'ls', 'mount', 'pwd', 'tail', 'uname']) {
+		for (const name of [
+			'cat',
+			'date',
+			'find',
+			'grep',
+			'head',
+			'help',
+			'ls',
+			'mount',
+			'pwd',
+			'sort',
+			'tail',
+			'uname',
+			'uniq',
+		]) {
 			expect(output).toContain(`${name} `)
 		}
 	})
@@ -149,7 +163,14 @@ describe('runShellCommand', () => {
 		const result = await runShellCommand('curl https://example.com')
 		expect(result.status).toBe(2)
 		expect(result.output).toContain(
-			'command not found: curl (commands: cat date find grep head help ls mount pwd tail uname wc whoami)',
+			'command not found: curl (commands: cat date find grep head help ls mount pwd sort tail uname uniq wc whoami)',
 		)
+	})
+
+	it('narrows a real listing through a pipe', async () => {
+		// The whole point of the change, against the stored tree rather than an in-memory port.
+		const result = await runShellCommand('ls / | tail -n 2')
+		expect(result.output).toBe(`${CWD}$ ls / | tail -n 2\ntmp\nvar\n`)
+		expect(result.pipelines).toHaveLength(1)
 	})
 })

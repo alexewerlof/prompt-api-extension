@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_SEGMENTS, parseShellLine, renderCommand, shellQuote } from './parse'
+import { MAX_PIPELINES, MAX_STAGES, parseShellLine, renderCommand, renderPipeline, shellQuote } from './parse'
 
+/** Every stage of every pipeline, so an assertion about a plain command stays the same shape. */
 function words(line: string): string[][] {
 	const parsed = parseShellLine(line)
 	if (!parsed.ok) throw new Error(parsed.error)
-	return parsed.segments.map((segment) => segment.words)
+	return parsed.pipelines.flatMap((pipeline) => pipeline.stages.map((stage) => stage.words))
+}
+
+/** The pipelines, each as its stage words joined — the shape a `|` has to produce. */
+function shape(line: string): string[][] {
+	const parsed = parseShellLine(line)
+	if (!parsed.ok) throw new Error(parsed.error)
+	return parsed.pipelines.map((pipeline) => pipeline.stages.map((stage) => stage.words.join(' ')))
 }
 
 function error(line: string): string {
@@ -23,8 +31,8 @@ describe('parseShellLine', () => {
 	})
 
 	it('reads an empty line as no commands', () => {
-		expect(parseShellLine('')).toEqual({ ok: true, segments: [] })
-		expect(parseShellLine('   ')).toEqual({ ok: true, segments: [] })
+		expect(parseShellLine('')).toEqual({ ok: true, pipelines: [] })
+		expect(parseShellLine('   ')).toEqual({ ok: true, pipelines: [] })
 	})
 
 	it('groups inside single and double quotes', () => {
@@ -55,16 +63,45 @@ describe('parseShellLine', () => {
 		const parsed = parseShellLine('pwd; ls /tmp')
 		expect(parsed).toEqual({
 			ok: true,
-			segments: [
-				{ words: ['pwd'], connector: 'first' },
-				{ words: ['ls', '/tmp'], connector: 'always' },
+			pipelines: [
+				{ stages: [{ words: ['pwd'] }], connector: 'first' },
+				{ stages: [{ words: ['ls', '/tmp'] }], connector: 'always' },
 			],
 		})
 	})
 
 	it('chains with &&, which the runner runs only after a success', () => {
 		const parsed = parseShellLine('ls /nope && pwd')
-		expect(parsed.ok && parsed.segments.map((segment) => segment.connector)).toEqual(['first', 'and'])
+		expect(parsed.ok && parsed.pipelines.map((pipeline) => pipeline.connector)).toEqual(['first', 'and'])
+	})
+
+	it('joins two commands into one pipeline', () => {
+		expect(shape('find . -name *.md | grep pricing | head -n 3')).toEqual([
+			['find . -name *.md', 'grep pricing', 'head -n 3'],
+		])
+	})
+
+	it('counts a pipeline as one entry in a chain', () => {
+		// One echo and one exit status per entry, so `;` separates pipelines and `|` joins stages.
+		expect(shape('find . | wc -l; pwd')).toEqual([['find .', 'wc -l'], ['pwd']])
+		expect(shape('pwd && find . | tail -n 2')).toEqual([['pwd'], ['find .', 'tail -n 2']])
+	})
+
+	it('refuses a stage with no command, at either end or in the middle', () => {
+		const sentence = 'a pipeline stage is empty; name a command on both sides of |'
+		expect(error('| ls')).toBe(sentence)
+		expect(error('ls |')).toBe(sentence)
+		expect(error('ls | | tail')).toBe(sentence)
+		expect(error('find . |   ')).toBe(sentence)
+	})
+
+	it('refuses || by name, since the shell runs ; and && instead', () => {
+		expect(error('ls /nope || pwd')).toBe('|| is not supported; use ; to run a command whatever happened')
+	})
+
+	it('refuses a pipeline longer than the cap', () => {
+		const line = Array.from({ length: MAX_STAGES + 1 }, () => 'pwd').join(' | ')
+		expect(error(line)).toMatch(new RegExp(`at most ${MAX_STAGES} commands can be piped`))
 	})
 
 	it('ignores an empty segment, so a trailing separator is harmless', () => {
@@ -74,12 +111,11 @@ describe('parseShellLine', () => {
 	})
 
 	it('refuses a chain longer than the cap', () => {
-		const line = Array.from({ length: MAX_SEGMENTS + 1 }, () => 'pwd').join('; ')
-		expect(error(line)).toMatch(new RegExp(`at most ${MAX_SEGMENTS} commands`))
+		const line = Array.from({ length: MAX_PIPELINES + 1 }, () => 'pwd').join('; ')
+		expect(error(line)).toMatch(new RegExp(`at most ${MAX_PIPELINES} commands`))
 	})
 
 	it('names the feature it refuses, not the character', () => {
-		expect(error('cat a | grep b')).toBe('pipes are not supported; pass the path to grep instead')
 		expect(error('ls > out.txt')).toBe('redirection is not supported; this shell is read-only')
 		expect(error('cat < in.txt')).toBe('redirection is not supported; this shell has no stdin')
 		expect(error('cat $HOME/x')).toBe('variables are not supported; write the value out')
@@ -135,5 +171,21 @@ describe('shellQuote', () => {
 describe('renderCommand', () => {
 	it('echoes the parsed words, so a quoted argument stays visibly quoted', () => {
 		expect(renderCommand(['grep', 'two words', 'x.md'])).toBe('grep "two words" x.md')
+	})
+})
+
+describe('renderPipeline', () => {
+	it('joins the stages with the pipe the model wrote, quoting each stage on its own', () => {
+		expect(
+			renderPipeline({
+				stages: [{ words: ['find', '.', '-name', '*.md'] }, { words: ['grep', 'two words'] }],
+				connector: 'first',
+			}),
+		).toBe('find . -name "*.md" | grep "two words"')
+	})
+
+	it('leaves a single command exactly as renderCommand writes it', () => {
+		const words = ['ls', '-l', '/etc']
+		expect(renderPipeline({ stages: [{ words }], connector: 'first' })).toBe(renderCommand(words))
 	})
 })
