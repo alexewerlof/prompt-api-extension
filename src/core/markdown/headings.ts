@@ -3,7 +3,7 @@ import MarkdownIt from 'markdown-it'
 /**
  * The heading structure of a markdown document.
  *
- * One parser, two callers: the capture pipeline (`src/browser/extract/sections.ts`) splits a page
+ * One parser, two callers: the capture pipeline (`markdown/sections.ts`) splits a page
  * into chunks with these boundaries, and the `toc` command prints them. A second, hand-written
  * scan would let the two disagree, and the disagreement would be silent — a heading is a line
  * starting with `#` only when it is not inside a fenced code block, which is exactly the case a

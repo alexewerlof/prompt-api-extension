@@ -14,7 +14,12 @@ Local rules:
 - `context` is the assembled prompt, `page` is a page the user added, `contextWindow` is the capacity. Never a bare
   `context` for the latter two.
 - `PageSnapshot` is stored (handle, frozen `block`, sections); `CapturedPage` is what extraction returns before the page
-  joins a chat. Only `page-block.ts` turns one into the other, and it does so once — see `freezePage`.
+  joins a chat. Only `page-block.ts` turns one into the other, and it does so once — see `freezePage`. The same record
+  is what a pasted text becomes (`kind: 'paste'`, `filePath` instead of `url`), which is why `page-block.ts` renders two
+  blocks from one shape; `paste.ts` owns the size rule, the title and the one refusal both attachment kinds share.
+- `markdown/sections.ts` is the splitter that turns a document into outline and chunks. It lives here rather than beside
+  the extractor because this layer must not import `browser`, and `core` uses it too: a pasted text gets the same
+  outline a captured page does, so `toc` and the block cannot disagree about where a section starts.
 - `ContextPart.id` is a closed union shared with the meter; a page block is counted by the `page` part, not by
   `history`.
 - Settings are validated by zod and versioned by `SETTINGS_VERSION`; a document at any other version is replaced by the

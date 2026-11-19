@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { FileText, Plus, Trash2 } from 'lucide-react'
+import { ClipboardPaste, FileText, Plus, Trash2 } from 'lucide-react'
+import { isPaste } from '../../core/paste'
 import type { PageSnapshot } from '../../core/types'
 import { stampIso, stampTime, stampTooltip } from '../../core/util'
 import { lastPageAddedStore } from '../../state/pages'
@@ -24,6 +25,16 @@ function hostOf(url: string): string {
 	} catch {
 		return url
 	}
+}
+
+/** The trailing word of a row: where the attachment came from, or where a paste's text lives. */
+function originOf(page: PageSnapshot): string {
+	return isPaste(page) ? 'pastes' : hostOf(page.url)
+}
+
+/** The row's own title, so a paste with an empty first line still has a name. */
+function titleOf(page: PageSnapshot): string {
+	return page.title || (isPaste(page) ? 'Pasted text' : hostOf(page.url))
 }
 
 /**
@@ -120,6 +131,7 @@ export function PagesMenu({
 				(page) =>
 					page.title.toLowerCase().includes(needle) ||
 					page.url.toLowerCase().includes(needle) ||
+					(page.filePath ?? '').toLowerCase().includes(needle) ||
 					hostOf(page.url).includes(needle),
 			)
 		: pages
@@ -177,48 +189,69 @@ export function PagesMenu({
 					{matches.length > 0 && (
 						<ol className="pages-menu__list" id={PAGES_LIST_ID} aria-label="Pages in this chat">
 							{matches.map((page) => {
-								const title = page.title || hostOf(page.url)
+								const paste = isPaste(page)
+								const title = titleOf(page)
 								const pending = !page.messageId
 								const stamp = stampTime(page.capturedAt, reference)
+								const label = paste ? (page.filePath ?? title) : page.url
+								// A page can be brought back on screen; a pasted text is a file and has
+								// nowhere to open, so its row is a label. The trash can is still a button.
+								const chip = (
+									<>
+										{paste ? (
+											<ClipboardPaste className="page-chip__icon" size={12} />
+										) : page.faviconUrl ? (
+											<img
+												className="page-chip__icon"
+												src={page.faviconUrl}
+												alt=""
+												width={12}
+												height={12}
+											/>
+										) : (
+											<FileText size={12} />
+										)}
+										<span className="page-chip__title">{title}</span>
+										{/* `dateTime` is the machine-readable instant; the tooltip spells
+										    it out in the user's own locale, so the row is never the only
+										    thing a reader gets. */}
+										<time
+											className="page-chip__stamp"
+											dateTime={stampIso(page.capturedAt)}
+											title={stampTooltip(page.capturedAt)}
+										>
+											{stamp}
+										</time>
+										<span className="page-chip__host">{originOf(page)}</span>
+									</>
+								)
 								return (
 									<li
 										key={page.id}
 										className={`pages-menu__item${pending ? ' pages-menu__item--pending' : ''}`}
 									>
-										<button
-											type="button"
-											className="page-chip page-chip--list"
-											onClick={() => {
-												close()
-												onOpen(page)
-											}}
-											title={page.url}
-											aria-label={`Open ${title} — ${page.url}${stamp ? `, added ${stamp}` : ''}`}
-										>
-											{page.faviconUrl ? (
-												<img
-													className="page-chip__icon"
-													src={page.faviconUrl}
-													alt=""
-													width={12}
-													height={12}
-												/>
-											) : (
-												<FileText size={12} />
-											)}
-											<span className="page-chip__title">{title}</span>
-											{/* `dateTime` is the machine-readable instant; the tooltip spells
-											    it out in the user's own locale, so the row is never the only
-											    thing a reader gets. */}
-											<time
-												className="page-chip__stamp"
-												dateTime={stampIso(page.capturedAt)}
-												title={stampTooltip(page.capturedAt)}
+										{paste ? (
+											<div
+												className="page-chip page-chip--list page-chip--static"
+												title={label}
+												aria-label={`Pasted text ${title}${stamp ? `, pasted ${stamp}` : ''}`}
 											>
-												{stamp}
-											</time>
-											<span className="page-chip__host">{hostOf(page.url)}</span>
-										</button>
+												{chip}
+											</div>
+										) : (
+											<button
+												type="button"
+												className="page-chip page-chip--list"
+												onClick={() => {
+													close()
+													onOpen(page)
+												}}
+												title={page.url}
+												aria-label={`Open ${title} — ${page.url}${stamp ? `, added ${stamp}` : ''}`}
+											>
+												{chip}
+											</button>
+										)}
 										{pending && (
 											<button
 												type="button"

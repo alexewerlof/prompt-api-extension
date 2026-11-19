@@ -53,7 +53,12 @@ export async function run(ctx) {
 	const documents = state.documents.filter((entry) => entry.text.includes('url: https://example.com/pricing'))
 	assert.ok(documents.length >= 1, 'a captured page becomes a document')
 
-	const [document] = documents
+	// Another scenario captures the same page a second time with revised prices, so the profile can
+	// hold both versions — and `getAll` returns inodes in key order, not capture order. The document
+	// this test is about is the one carrying the shim's own text.
+	const document = documents.find((entry) => entry.text.includes('The Teams plan costs 25 EUR per month per seat'))
+	assert.ok(document, 'a captured page becomes a document whose body is its markdown')
+
 	assert.equal(document.owner, 'user', 'a capture is the user’s action, not the model’s')
 	assert.equal(document.mode, 0o640, 'a document, not an executable')
 

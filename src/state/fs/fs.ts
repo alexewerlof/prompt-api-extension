@@ -22,6 +22,7 @@ import {
 	MEMORY_DIR,
 	MOUNTS,
 	PAGE_LIBRARY,
+	PASTE_DIR,
 	ROOT_MOUNT,
 	SCRATCH,
 	SKILLS_DIR,
@@ -624,7 +625,8 @@ export async function initFilesystem(): Promise<void> {
 }
 
 /**
- * Create one chat's directory: `pages/` for its page handles and `memory/` for its own layer.
+ * Create one chat's directory: `pages/` for its page handles, `pastes/` for the texts the user
+ * filed from the composer, and `memory/` for its own layer.
  *
  * Called when a chat is opened, because a chat that is never opened needs no directory and a
  * deleted chat should take its files with it.
@@ -634,6 +636,9 @@ export async function ensureChatDirectory(conversationId: string): Promise<strin
 	const dir = chatDirectory(conversationId)
 	await ensureDirectory({ path: dir, mode: MODE_DIR_SHARED })
 	await ensureDirectory({ path: `${dir}/pages` })
+	// A paste is the user's own text, so the model reads it and does not rewrite it: 0750 lets
+	// it list the directory and read a file, and nothing more.
+	await ensureDirectory({ path: `${dir}/${PASTE_DIR}` })
 	await ensureDirectory({ path: `${dir}/memory`, mode: MODE_DIR_SHARED })
 	return dir
 }

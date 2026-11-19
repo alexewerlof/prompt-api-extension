@@ -29,6 +29,7 @@ import { enabledBuiltInTools, normalizeSettings } from '../core/settings'
 import { freezePage } from '../core/context/page-block'
 import type { OmniboxPrompt } from '../core/omnibox'
 import type { PageAccessRequest } from '../core/page-access'
+import { attachmentRefusal } from '../core/paste'
 import type { PageSource } from '../core/types'
 import type { PageSnapshot } from '../core/types'
 import { hasPageTools, type TabAttachment } from '../browser/tools'
@@ -61,23 +62,15 @@ export const bootStatusStore = new Store<'loading' | 'ready'>('loading')
 function pageReadable(): { ok: true } | { ok: false; message: string } {
 	const settings = normalizeSettings(settingsStore.get())
 	const ref = conversationStore.get().model ?? settings.defaultModel
-	if (!ref) return { ok: false, message: 'Add a provider in Settings before adding a page.' }
-
-	const provider = settings.providers.find((entry) => entry.id === ref.providerId)
-	if (!provider) {
-		return {
-			ok: false,
-			message: 'The selected provider was removed. Pick another model in the composer.',
-		}
-	}
-
-	if (!hasPageTools(enabledBuiltInTools(settings))) {
-		return {
-			ok: false,
-			message: 'The shell is turned off. Enable it in Settings → Tools to add and read pages.',
-		}
-	}
-	return { ok: true }
+	const message = attachmentRefusal(
+		{
+			model: ref,
+			providerFound: ref ? settings.providers.some((entry) => entry.id === ref.providerId) : false,
+			shell: hasPageTools(enabledBuiltInTools(settings)),
+		},
+		'page',
+	)
+	return message ? { ok: false, message } : { ok: true }
 }
 
 export interface AddPageOptions {

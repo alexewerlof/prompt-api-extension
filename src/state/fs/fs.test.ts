@@ -365,7 +365,7 @@ describe('rendered mounts', () => {
 		await writeText('draft.md', 'mine')
 
 		const names = (await listPath('.')).map((entry) => entry.name)
-		expect(names).toEqual(['draft.md', 'pages', 'memory', 'transcript.md'].sort())
+		expect(names).toEqual(['draft.md', 'pages', 'pastes', 'memory', 'transcript.md'].sort())
 
 		const transcript = await readText('transcript.md')
 		expect(transcript).toContain('# Pricing research')

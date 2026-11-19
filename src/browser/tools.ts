@@ -5,6 +5,7 @@ import { openUrl, getTabSelection, searchWeb } from './client'
 import type { SearchDisposition } from './protocol'
 import { clipToolText, MAX_TOOL_CHARS } from '../core/tool-text'
 import { SHELL_TOOL_DESCRIPTION } from '../core/fs/bin/registry'
+import { isPaste } from '../core/paste'
 import { MEMORY_MAX_TEXT, MEMORY_MAX_TITLE, recallMemories, type MemoryAccess } from '../core/memory'
 
 export interface ToolContext {
@@ -284,8 +285,16 @@ export function buildTools(
 				page: z.string().optional().describe(PAGE_HANDLE_HINT),
 			}),
 			execute: async ({ page: handle }) => {
-				const pages = requirePages(context)
-				const attachment = handle ? resolvePage(pages, handle) : pages.length === 1 ? pages[0] : null
+				// A selection belongs to a tab, and a pasted text never had one.
+				const captures = requirePages(context).filter((page) => !isPaste(page))
+				if (captures.length === 0) {
+					return {
+						text: '',
+						message:
+							'This chat holds a pasted text, which has no browser tab, so there is no selection. Read the file with the shell instead.',
+					}
+				}
+				const attachment = handle ? resolvePage(captures, handle) : captures.length === 1 ? captures[0] : null
 				const tabId = attachment?.tabIdHint
 				if (tabId === undefined) {
 					return {

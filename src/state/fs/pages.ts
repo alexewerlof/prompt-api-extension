@@ -3,6 +3,7 @@ import { renderFrontmatter } from '../../core/fs/frontmatter'
 import { chatDirectory, HOME, PAGE_LIBRARY } from '../../core/fs/mounts'
 import type { PageSnapshot } from '../../core/types'
 import { createSymlink, ensureChatDirectory, pathExists, removePath, writeText } from './fs'
+import { availablePath, captureStamp, slugify } from './naming'
 
 /**
  * A captured page, as a file.
@@ -23,32 +24,6 @@ import { createSymlink, ensureChatDirectory, pathExists, removePath, writeText }
  * file and the earlier handle keeps pointing at the bytes it always did. That is what makes "what
  * changed?" answerable, and it is why this writes rather than rewrites.
  */
-
-/** Directory names a page can be found by, without the punctuation a shell or a URL adds. */
-function slugify(value: string, max = 48): string {
-	const slug = value
-		.toLowerCase()
-		.replace(/^https?:\/\//, '')
-		.replace(/[^a-z0-9]+/g, '-')
-		.replace(/^-+/, '')
-		.replace(/-+$/, '')
-	return slug.slice(0, max).replace(/-+$/, '') || 'page'
-}
-
-/** Local time to the second, the stamp that tells two captures of one page apart. */
-function captureStamp(at: number): string {
-	const date = new Date(at)
-	const pad = (value: number) => String(value).padStart(2, '0')
-	return [
-		date.getFullYear(),
-		pad(date.getMonth() + 1),
-		pad(date.getDate()),
-		'-',
-		pad(date.getHours()),
-		pad(date.getMinutes()),
-		pad(date.getSeconds()),
-	].join('')
-}
 
 /** The library path a capture of this page would get: readable, unique, and free of the query. */
 export function pageFilePath(page: Pick<PageSnapshot, 'url' | 'title' | 'capturedAt'>): string {
@@ -102,23 +77,6 @@ export async function storePageFile(page: PageSnapshot): Promise<string | undefi
 	} catch {
 		return undefined
 	}
-}
-
-/**
- * The first free name at or after `path`.
- *
- * The stamp is to the second, and two captures can land inside one second — a search result and
- * the user's own add, or two tools reading two URLs. Overwriting the first would make one page's
- * text the other's, so the second gets `-2`.
- */
-async function availablePath(path: string): Promise<string> {
-	if (!(await pathExists(path, USER_ACCESS, HOME))) return path
-	const stem = path.replace(/\.md$/, '')
-	for (let suffix = 2; suffix < 100; suffix += 1) {
-		const candidate = `${stem}-${suffix}.md`
-		if (!(await pathExists(candidate, USER_ACCESS, HOME))) return candidate
-	}
-	return path
 }
 
 /** Remove the chat's handle for a page whose record was just deleted. Best effort. */

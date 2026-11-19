@@ -2,6 +2,7 @@ import type { AssistantModelMessage, JSONValue, ModelMessage, ToolResultPart } f
 import type { AppSettings, ChatMessage, Conversation, MemoryItem, PageRefPart, PageSnapshot } from '../types'
 import { describeEnvironment } from './environment'
 import { describeMemoryInjection, memoryInjectionLimit, selectMemoryInjection } from '../memory'
+import { isPaste } from '../paste'
 import { pageBlocksTokens } from './page-block'
 import { describeOpenTabHint, renderPromptTab } from './prompt-tab'
 import { estimateMessagesTokens, estimateTokens, type TokenBudget } from './tokens'
@@ -194,10 +195,19 @@ export function toModelMessages(conversation: Conversation, pages: PageSnapshot[
 	return messages
 }
 
-/** Label for the page row of the context meter. */
+/**
+ * Label for the attachment row of the context meter.
+ *
+ * One attachment is named by its title, because that is what the user added. Several are
+ * counted, and a paste is counted apart from a captured page: they are different kinds of
+ * thing and the row is the only place the difference shows.
+ */
 function pageLabel(pages: PageSnapshot[]): string {
-	if (pages.length === 1) return pages[0]?.title || 'Page'
-	return `${pages.length} pages`
+	const pastes = pages.filter(isPaste).length
+	const captures = pages.length - pastes
+	if (pastes === 0) return captures === 1 ? pages[0]?.title || 'Page' : `${captures} pages`
+	if (captures === 0) return pastes === 1 ? pages[0]?.title || 'Pasted text' : `${pastes} pasted texts`
+	return `${captures} ${captures === 1 ? 'page' : 'pages'} · ${pastes} ${pastes === 1 ? 'paste' : 'pastes'}`
 }
 
 /** Build the full request context and its token breakdown. */
@@ -297,8 +307,8 @@ export function buildContext(options: BuildContextOptions): AssembledContext {
 			tokens: pageBlocksTokens(allPages),
 			detail:
 				allPages.length === 1
-					? 'One page outline is in the conversation; the model reads sections with the shell.'
-					: `${allPages.length} page outlines are in the conversation; the model reads sections with the shell.`,
+					? 'One attachment outline is in the conversation; the model reads sections with the shell.'
+					: `${allPages.length} attachment outlines are in the conversation; the model reads sections with the shell.`,
 		})
 	}
 

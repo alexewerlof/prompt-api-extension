@@ -6,6 +6,19 @@ export const promptTemplateStore = new Store<string | null>(null)
 /** Set while a page is being captured, so the UI can show progress. */
 export const addPageBusyStore = new Store(false)
 export const addPageErrorStore = new Store<string | null>(null)
+/**
+ * Why a large paste stayed in the prompt instead of becoming a file.
+ *
+ * A paste that can be filed says nothing: the Pages menu opens on the new row, which is the
+ * same signal an added page gives. A paste that cannot be filed must say so, because the user
+ * pasted something expecting it to be handled, and "your 40,000 characters landed in the
+ * prompt" is the one thing they need to know.
+ */
+export const pasteErrorStore = new Store<string | null>(null)
+
+export function dismissPasteError(): void {
+	pasteErrorStore.set(null)
+}
 
 export function setDraft(value: string): void {
 	draftStore.set(value)

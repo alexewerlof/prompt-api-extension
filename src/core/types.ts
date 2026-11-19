@@ -158,6 +158,18 @@ export type PageRepresentation = 'article' | 'app' | 'text'
 export type PageSource = 'user' | 'search'
 
 /**
+ * What a chat attachment holds.
+ *
+ * `page` is a document captured from a tab; `paste` is text the user pasted into the
+ * composer, which was too large to send inline and was written into the chat's directory
+ * instead. The two share one record because everything downstream — claiming a block into a
+ * turn, archiving it on compaction, restoring it, the transcript card, the page menu — works
+ * on a snapshot rather than on where it came from. Absent means `page`, so a record stored
+ * before paste existed reads correctly. Every consumer that touches `url` branches on this.
+ */
+export type AttachmentKind = 'page' | 'paste'
+
+/**
  * One page the user added to a chat. Captured once and immutable afterwards: the full
  * text lives here, outside the conversation, and the model pulls what it needs with
  * the shell. */
@@ -170,12 +182,26 @@ export interface PageSnapshot {
 	 */
 	conversationId: string
 	/**
+	 * What this attachment is. Missing is a page, so a stored snapshot from before paste
+	 * support needs no migration.
+	 */
+	kind?: AttachmentKind
+	/**
 	 * The handle the model names this page by, e.g. `p1`. Deliberately not a URL: a
 	 * future fetch tool must not be able to confuse a captured page with the open web.
 	 */
 	handle: string
+	/** The page's address. Empty for a paste: it never came from the web. */
 	url: string
 	title: string
+	/**
+	 * The document in the chat's own directory, relative to it (`pastes/<name>.md`).
+	 *
+	 * Only a paste has one: its text lives in the filesystem, and this is the path the
+	 * block names and the shell reads. A capture's text is in the page library instead,
+	 * reachable through the `pages/<handle>` symlink.
+	 */
+	filePath?: string
 	faviconUrl?: string
 	/** Extracted, cleaned markdown. */
 	markdown: string

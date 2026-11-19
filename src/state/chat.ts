@@ -25,6 +25,7 @@ import {
 import { buildContext, messageText, type ContextPart } from '../core/context/assembly'
 import { buildSummaryPrompt, microCompact, planCompaction, usageRatio } from '../core/context/compaction'
 import { createBudget, estimateTokens, type TokenBudget } from '../core/context/tokens'
+import { isPaste } from '../core/paste'
 import { buildTools, type ToolContext } from '../browser/tools'
 import { getModelInfo, modelContextWindow, normalizeThinking, type ModelInfo } from '../providers/catalog'
 import { AppError, toAppError } from '../providers/errors'
@@ -385,7 +386,7 @@ export function setModel(ref: ModelRef): void {
 }
 
 /**
- * Add a captured page to the chat. Its block waits for the next turn: the page list
+ * Add an attachment to the chat. Its block waits for the next turn: the page list
  * shows it immediately, but the prompt only grows when a user message carries it.
  */
 export async function appendPage(page: PageSnapshot): Promise<void> {
@@ -396,7 +397,8 @@ export async function appendPage(page: PageSnapshot): Promise<void> {
 	// The record is what the prompt reads, but the markdown is a document: it goes to the page
 	// library so the model can read a range of it instead of the whole thing, and so a handle
 	// (`pages/p1`) stops being the only way to name it. Best effort — the page is already in.
-	await storePageFile(page)
+	// A paste has already been written into the chat's own `pastes/`, so it has no library copy.
+	if (!isPaste(page)) await storePageFile(page)
 	refreshContext()
 }
 

@@ -1,6 +1,18 @@
-import { parseHeadings } from '../../core/markdown/headings'
-import type { OutlineEntry, PageChunk } from '../../core/types'
-import { createId } from '../../core/util'
+import { parseHeadings } from './headings'
+import type { OutlineEntry, PageChunk } from '../types'
+import { createId } from '../util'
+
+/**
+ * A markdown document split at its headings.
+ *
+ * Two very different things need this: the capture pipeline, which turns a page into chunks a
+ * page snapshot stores, and a pasted text, which becomes a page-shaped attachment and needs the
+ * same outline so its block can list what it contains. One walk, so `toc`, the block and the
+ * extractor cannot disagree about where a section starts.
+ *
+ * It lives in `core` rather than next to the extractor because `core` must not import `browser`,
+ * and a second implementation would be the disagreement this avoids.
+ */
 
 /** Sections larger than this are split at paragraph boundaries. */
 const MAX_CHUNK_CHARS = 2400

@@ -275,6 +275,16 @@ export function chatDirectory(conversationId: string): string {
 	return `${CHAT_ROOT}/${chatSegment(conversationId)}`
 }
 
+/**
+ * The directory a chat keeps its pasted texts in.
+ *
+ * Inside the chat rather than in the shared page library: a captured page can belong to several
+ * chats, while a paste was typed into one, so there is nothing to share and no symlink to keep.
+ * The relative name (`pastes/<file>.md`) is what a block prints and what the shell resolves
+ * against the chat directory, which is the model's working directory.
+ */
+export const PASTE_DIR = 'pastes'
+
 /** The directories that are mount points, in table order. */
 export function mountRoots(): string[] {
 	return MOUNTS.map((mount) => mount.path)

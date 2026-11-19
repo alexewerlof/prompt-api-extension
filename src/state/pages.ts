@@ -1,8 +1,10 @@
 import { Store } from '../core/store'
 import { pageHandle } from '../core/context/page-block'
+import { isPaste } from '../core/paste'
 import type { PageSnapshot } from '../core/types'
 import { deletePages } from './database'
 import { forgetPageHandle } from './fs/pages'
+import { removePasteFile } from './fs/pastes'
 
 /**
  * Pages of the conversation on screen, in the order they were added.
@@ -54,15 +56,23 @@ export function nextPageHandle(pages: PageSnapshot[] = pagesStore.get()): string
 }
 
 /**
- * Take a page back out of the chat.
+ * Take an attachment back out of the chat.
  *
- * Only a page that has not reached a turn yet can go: once a turn carries its block the
- * page is part of the transcript, and the request that carried it has already been sent.
+ * Only one that has not reached a turn yet can go: once a turn carries its block the
+ * attachment is part of the transcript, and the request that carried it has already been sent.
+ *
+ * A page leaves its document behind — the library copy is shared, so removing it from one chat
+ * is not deleting it — while a paste takes its file with it, because the file was written for
+ * this chat and nothing else can read it.
  */
 export async function removePage(page: PageSnapshot): Promise<boolean> {
 	if (page.messageId) return false
 	await deletePages([page.id])
 	pagesStore.set(pagesStore.get().filter((entry) => entry.id !== page.id))
+	if (isPaste(page)) {
+		await removePasteFile(page)
+		return true
+	}
 	// The handle is a name; the capture in the library stays, because another chat may hold it
 	// too and the user asked to remove it from one conversation, not to delete the document.
 	await forgetPageHandle(page)
@@ -88,8 +98,10 @@ function documentKey(url: string): string {
  * captures again, which is how a chat ends up holding two versions of one page.
  */
 export function findAttachedPage(url: string, pages: PageSnapshot[] = pagesStore.get()): PageSnapshot | undefined {
+	if (!url) return undefined
 	const key = documentKey(url)
-	return pages.find((page) => documentKey(page.url) === key)
+	// A paste has no address, so it can never be the page a URL names.
+	return pages.find((page) => !isPaste(page) && documentKey(page.url) === key)
 }
 
 /**
@@ -122,5 +134,5 @@ export function siteKey(url: string): string | undefined {
 export function findSameSitePage(url: string, pages: PageSnapshot[] = pagesStore.get()): PageSnapshot | undefined {
 	const key = siteKey(url)
 	if (!key) return undefined
-	return pages.findLast((page) => siteKey(page.url) === key)
+	return pages.findLast((page) => !isPaste(page) && siteKey(page.url) === key)
 }

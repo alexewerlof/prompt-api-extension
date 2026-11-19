@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUp, BookMarked, ListOrdered, Play, Square, Trash2, TriangleAlert } from 'lucide-react'
+import { ArrowUp, BookMarked, ListOrdered, Play, Square, Trash2, TriangleAlert, X } from 'lucide-react'
 import type {
 	AppSettings,
 	Conversation,
@@ -9,10 +9,19 @@ import type {
 	ThinkingSelection,
 } from '../../core/types'
 import type { ContextSnapshot, RunState } from '../../state/chat'
-import { clearComposer, draftStore, promptTemplateStore, setDraft } from '../../state/composer'
+import {
+	clearComposer,
+	dismissPasteError,
+	draftStore,
+	pasteErrorStore,
+	promptTemplateStore,
+	setDraft,
+} from '../../state/composer'
+import { filePastedText, pasteFileRefusal } from '../../state/pastes'
 import { queueStore, removeQueuedPrompt } from '../../state/queue'
 import { updateSettings } from '../../state/settings'
 import { estimateTokens } from '../../core/context/tokens'
+import { shouldFilePaste } from '../../core/paste'
 import { thinkingForModel } from '../../core/settings'
 import { formatTokens } from '../../core/util'
 import { getModelInfo } from '../../providers/catalog'
@@ -77,6 +86,7 @@ export function Composer({
 	const draft = useStore(draftStore)
 	const activeTemplate = useStore(promptTemplateStore)
 	const queue = useStore(queueStore)
+	const pasteError = useStore(pasteErrorStore)
 	const textareaRef = useRef<HTMLTextAreaElement>(null)
 	const composerRef = useRef<HTMLDivElement>(null)
 	const [slashOpen, setSlashOpen] = useState(false)
@@ -202,7 +212,7 @@ export function Composer({
 		window.addEventListener('resize', fit)
 		return () => window.removeEventListener('resize', fit)
 		// `sized` is the gate; the rest are the rows that can change the measured floor.
-	}, [sized, queue.length, addPageError, setSize, setLimits])
+	}, [sized, queue.length, addPageError, pasteError, setSize, setLimits])
 
 	useEffect(() => {
 		setSlashOpen(slashQuery !== null && slashMatches.length > 0)
@@ -251,6 +261,28 @@ export function Composer({
 		if (!wantsSubmit) return
 		event.preventDefault()
 		submit()
+	}
+
+	/**
+	 * A paste too large to send becomes a file in this chat instead.
+	 *
+	 * The clipboard is read synchronously, because the event's `clipboardData` is empty after
+	 * the handler returns. A paste below the threshold is left alone: the browser inserts it
+	 * exactly as it always did, and the prompt is the right place for a paragraph. A paste that
+	 * could not be read once filed is left alone too — cancelling it would throw the text away —
+	 * and the notice says why it was not filed.
+	 */
+	const handlePaste = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
+		const pasted = event.clipboardData.getData('text/plain')
+		if (!shouldFilePaste(pasted)) return
+		const refusal = pasteFileRefusal(pasted)
+		if (refusal) {
+			pasteErrorStore.set(refusal)
+			return
+		}
+		// It is going to a file, so it must not also land in the prompt.
+		event.preventDefault()
+		void filePastedText(pasted)
 	}
 
 	/**
@@ -316,6 +348,24 @@ export function Composer({
 				<div className="composer__error">
 					<TriangleAlert size={14} />
 					<span>{addPageError}</span>
+				</div>
+			)}
+
+			{/* Why a large paste stayed in the prompt. A paste that became a file says nothing:
+			    the Pages menu opens on its new row, the same signal an added page gives. */}
+			{pasteError && (
+				<div className="notice notice--strip notice--warn">
+					<TriangleAlert size={14} />
+					<span>{pasteError}</span>
+					<span className="spacer" />
+					<button
+						type="button"
+						className="button button--ghost button--icon button--sm"
+						onClick={dismissPasteError}
+						title="Dismiss"
+					>
+						<X size={13} />
+					</button>
 				</div>
 			)}
 
@@ -434,6 +484,7 @@ export function Composer({
 							setDraft(event.target.value)
 							if (!event.target.value.trim()) promptTemplateStore.set(null)
 						}}
+						onPaste={handlePaste}
 						onKeyDown={handleKeyDown}
 						aria-label="Message"
 					/>

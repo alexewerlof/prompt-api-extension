@@ -59,6 +59,14 @@ Local rules:
   turn. Switching chats closes it — the rows belong to one chat, and a switch is only a switch when the id really moved,
   or a capture landing in a chat created in the same tick would open a menu the switch effect had just closed.
   `35-pages-menu` is the scenario.
+- **A paste over 2,000 characters is filed, not typed.** The textarea's `onPaste` reads `text/plain` synchronously and,
+  when `shouldFilePaste` says so, cancels the event and hands the text to `filePastedText` (`src/state/pastes.ts`); a
+  smaller paste is left to the browser. Nothing enters the draft: the pasted text becomes an attachment, and the master
+  rule — the block names the file, the model reads it with the shell — lives in the root `AGENTS.md`. A paste's row in
+  this menu and its card in the transcript are `.page-chip--static` / `.page-card__link--static` labels naming the file,
+  because there is no tab to reopen; the trash can is still a button while the paste waits for a turn. Filed is silent
+  (the menu opens on the new row); refused is not, and `pasteErrorStore` renders a `.notice--strip` above the editor,
+  which is a row the `fit` effect has to count like the queue and the error line.
 - `.composer__resizer` is the composer's top edge and its only resize affordance: it is the kit's
   `.separator--row --bold` and this file only positions it, so the visible 2px rule (`::before`), the grab strip and the
   focus halo are one definition for every seam. The limits are measured when the gesture starts (`resizeLimits` in

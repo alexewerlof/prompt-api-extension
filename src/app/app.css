@@ -543,6 +543,17 @@
 	text-decoration: underline;
 }
 
+/* A pasted text has no tab to bring back, so its card and its menu row are labels rather than
+   controls: nothing a click could do, so nothing that says it could. */
+.page-card__link--static,
+.page-chip--static {
+	cursor: default;
+}
+
+.page-card__link--static:hover .page-card__title {
+	text-decoration: none;
+}
+
 .page-card__link:focus-visible {
 	outline: 2px solid var(--accent);
 	outline-offset: 2px;

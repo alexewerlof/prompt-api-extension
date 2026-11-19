@@ -1,9 +1,9 @@
 import { Readability } from '@mozilla/readability'
+import { splitIntoSections } from '../../core/markdown/sections'
 import type { CapturedPage, PageRepresentation } from '../../core/types'
 import { createId, now } from '../../core/util'
 import type { InjectResult } from './inject/types'
 import { htmlToMarkdown } from './markdown'
-import { splitIntoSections } from './sections'
 
 /** Below this, Readability's output is treated as a failure and we fall back. */
 const MIN_ARTICLE_CHARS = 400

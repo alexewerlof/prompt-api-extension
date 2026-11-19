@@ -243,6 +243,22 @@ captured is born with `source: 'search'` — the tool passes it to `attachTab`, 
 page like any other. Keep the rows out of `pagesStore`'s reach — the menu is a view over the chat's pages, never a
 second copy.
 
+**A large paste becomes a file, not prompt text.** Pasting a log or a spec used to put all of it in the prompt, where it
+was paid for on that turn and on every turn after it. Above `PASTE_TO_FILE_CHARS` (2,000 characters, a constant rather
+than a setting, because it is a rule about the context budget) the composer's `onPaste` takes the text out of the draft,
+writes it to `/var/chats/<id>/pastes/<stamp>-<slug>.md` as `user`, and adds it as an **attachment** — a `PageSnapshot`
+with `kind: 'paste'` and the chat-relative `filePath`. Everything downstream is the existing page path: the block rides
+the next turn as a `page-ref`, compaction archives it, restore brings it back, the menu counts it. The block names the
+file and the commands that read it — `toc pastes/…`, `toc -s "## Heading"`, `cat` — because a pasted text is read with
+the shell, exactly as `pages/p1` is; `read_page` opens URLs and is never named. Nothing is inserted into the draft: the
+user still says what they want done with it. Filing is refused (and the text stays inline, with a notice above the
+prompt) when no model is set, the provider is gone or the shell is off, because a block without a shell is an outline
+nobody can read; `attachmentRefusal` in `src/core/paste.ts` is that one rule, shared with the page add. A paste has no
+URL and no tab, so `findAttachedPage` skips it, `get_selection` says so rather than reading a tab that never existed,
+and its row in the menu and its card in the transcript are labels naming the file rather than buttons. Removing a
+pending paste deletes its file, where removing a page leaves the shared library copy. `58-paste-file` is the promise as
+a test; the small-paste control asserts the paste event is _not_ intercepted.
+
 The composer itself draws no border, radius or gutter: the resize line, the menu bar, the prompt band and the meta row
 stack flush and spend the whole panel width. The model that is in use is named first in the meta row, before the context
 figures, and it is the one thing there that gives way: a long id is cut with an ellipsis and keeps the full id as its
@@ -370,6 +386,15 @@ symlink into it (`storePageFile` in `src/state/fs/pages.ts`, called from `append
 page usable — `head` a range of it, `grep` it, two versions side by side — while the handle keeps the short name a block
 can print. A capture is never overwritten: the name carries the second, and a same-second collision gets `-2`.
 `removePage` unlinks the handle and leaves the document, because another chat may hold it too.
+
+**A pasted text lives in its chat, not in the library.** A paste was typed into one chat, so there is nothing to share
+and no symlink to keep: `writePasteFile` (`src/state/fs/pastes.ts`) writes `/var/chats/<id>/pastes/<stamp>-<slug>.md`
+with `USER_ACCESS` and frontmatter carrying its title and the moment it arrived. The file is `-rw-r----- user agents`
+and `pastes/` is `0750`, like `pages/`, so the model lists and reads the directory and can write in neither — the user's
+own words are not the model's to rewrite. `PASTE_DIR` and the shared naming helpers (`slugify`, `captureStamp`,
+`availablePath` in `src/state/fs/naming.ts`) are what the two writers have in common; a second slug rule would name one
+document two ways. Unlike a capture, the write is **not** best effort: a page is already in the chat before its file is
+written, while a paste has no other copy, so a failed write is reported and the text stays in the prompt.
 
 **Their own modes, where POSIX puts them.** A mount's mode is the mode of the mount **point**; everything below carries
 its own mode on its inode. A chat directory is `drwxrwx---` because it was created that way, not because its mount says
