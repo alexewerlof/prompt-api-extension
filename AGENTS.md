@@ -291,16 +291,44 @@ Two layers, in that order of dependency:
   `ENOTEMPTY`/`ELOOP`/`EINVAL`/`ENOSPC` and the C library's own wording), `listing.ts` (`ls -l` with GNU's padded
   columns and an ISO timestamp), `frontmatter.ts` (a `key: value` subset, not YAML — the repo has no YAML parser),
   `mounts.ts` (the table below).
-- `src/state/fs/` stores it. `store.ts` holds the dent tree in memory and is the only writer; `fs.ts` is the API
-  (`stat`, `list`, `read`, `write`, `makeDirectory`, `createSymlink`, `createHardLink`, `removePath`); `providers.ts`
-  renders the mounts that are projections.
+- `src/state/fs/` stores it. `store.ts` holds the dent tree in memory and is the only writer, and `reload()` is how a
+  surface that had loaded it once catches up; `fs.ts` is the API (`stat`, `list`, `read`, `write`, `makeDirectory`,
+  `createSymlink`, `createHardLink`, `removePath`) plus `reconcileChatDirectories`; `providers.ts` renders the mounts
+  that are projections.
 
-**Three stores, DB v4.** `inodes` (keyPath `id`) holds content, owner and mode; `dents` (keyPath `[parent, name]`) holds
-names; `revisions` (keyPath `[inode, revision]`) is append-only undo history, 20 per inode. A path is a walk over dents,
-so a second name for a file is a second dent (a hard link), a file with no dents is unreachable and is collected, and
-`nlink` is `dentCount`. The dent tree is small enough to load once at boot and keep in memory; only content reads touch
-IndexedDB, which is what keeps this from being a resource hog. Writes go through one chain and are persisted before they
-are published.
+**One database, and only one.** `src/state/db/` owns it: `open.ts` (name, schema, the version), `chats.ts` (the chat
+headers and the append-only log), `kv.ts` (settings, memory and `meta`), `bus.ts` (a `BroadcastChannel` standing in for
+`chrome.storage.onChanged`). Chats, their logs, pages, queues, settings, memory and the stored filesystem are all rows
+in it, which is what lets a projection be _derived_ rather than copied — there is no second store for anything, and
+nothing in a projection can be stale by more than one read.
+
+`chrome.storage.session` is the one exception, and it is not data: a tab queued for a panel that is about to open, an
+omnibox prompt with a two-minute life, a tab group id. Their meaning is a browser run, so a durable store would
+resurrect ids from a browser that has closed.
+
+**There is no migration.** Nothing has shipped, so a database written by an earlier build is discarded and rebuilt in
+one `upgrade` (`DB_VERSION` only moves up, because a browser refuses a lower version). One schema, no compatibility
+branches, and no code that has to stay correct about a shape nothing can produce any more.
+
+**A chat is an append-only log.** `src/core/log/` is the domain: `events.ts` (the line types), `fold.ts`
+(`foldChat(header, events) → Conversation` — the only place a transcript comes from), `jsonl.ts` (the file), and
+`import.ts` (a stored conversation as a log, for tests and a later import). Lines: `chat.created`, `chat.retitled`,
+`chat.model`, `turn.started`, `message.started`, `request.sent` (the assembled **system prompt**, the context parts, the
+tool names — the only record that exists of what a model was actually asked), `step.finished`, `part.appended` (one line
+per _finished_ part rather than per delta), `tool.call`, `tool.result`, `turn.finished`, `message.reset`,
+`message.retracted`, `chat.summarized`, `page.attached`, `page.removed`.
+
+Nothing rewrites a line. `regenerate` appends `message.retracted`; the overflow retry appends `message.reset`;
+compaction appends `chat.summarized`; `microCompact` moved into `buildContext`, so history keeps its reasoning and its
+full tool output and only the _request_ is smaller. A run that never reached `turn.finished` folds as `aborted`, which
+is why `reviveStored` is gone. `flushChatLog()` is the only wait, and it exists for a conversation swap and for tests.
+
+**Every projection is a view of that database, read per listing.** `providers.ts` renders `/var/chats/<segment>`
+(`history.jsonl`, `transcript.md`, `summary.md`, `pages/<handle>`, `pastes/<file>`), the page library, and memory. The
+chat _directories_ are real — they are the model's working directory, they have a mode, and `reconcileChatDirectories`
+keeps one per header and drops one whose chat is gone — but nothing inside them is written: a captured page is a `pages`
+row, and `pages/p1` is that row rendered as a document. That is the fix for the bug that started this: a panel and an
+explorer open at once cannot disagree, because neither holds a copy.
 
 **A mount is a row.** `findMount` picks the most specific prefix; the row decides the mount point's mode, whether its
 contents are stored (`real`) or rendered (`provider`), and what a denied write does (`denied: 'fail' | 'ask'`). The
@@ -314,7 +342,7 @@ roots carry one meaning each — how long will this still be here:
 /home/user/.local/share/local-browser-ai      memory/, skills/, pages/ — this extension's data
 /proc                                         tabs/<id>.json, version, cpuinfo — rendered
 /tmp                                          scratch, emptied on every start
-/var/chats/<id>                               one chat: transcript.md, summary.md, pages/, memory/
+/var/chats/<id>                               one chat: history.jsonl, transcript.md, summary.md, pages/, pastes/
 ```
 
 The same table is what the **`mount` command** prints, and that is the only way the model learns it: there is no
@@ -373,38 +401,45 @@ boot rather than read per listing; a user-agent probe on every `ls` would be a c
 **A rendered file is dated by its source, or it says `-`.** `ProviderEntry.at` is the modification time a provider
 reports and `statOfProvider` never substitutes the read time — a listing whose rows all claimed to have changed at the
 same instant told the model nothing and was wrong about every one of them. So a tab's file is dated by `lastAccessed`, a
-chat's `transcript.md` by `conversation.updatedAt`, `index.md` by its newest chat, and `/proc/version`, `/etc/passwd`
-and `/etc/group` by the build's install stamp (the manifest version, stamped when it first ran —
-`src/platform/boot.ts`). `/proc/cpuinfo` is the one file dated by a session, and the session stamp is written only by
-`runtime.onStartup`: a worker that woke later cannot know when the browser started, so it does not claim to. A rendered
-file whose source carries no write time of its own shows `-`.
+chat's `transcript.md` by `header.updatedAt`, `index.md` by its newest chat, and `/proc/version`, `/etc/passwd` and
+`/etc/group` by the build's install stamp (the manifest version, stamped when it first ran — `src/state/boot.ts`).
+`/proc/cpuinfo` is the one file dated by a session, and the session stamp is written only by `runtime.onStartup`: a
+worker that woke later cannot know when the browser started, so it does not claim to. A rendered file whose source
+carries no write time of its own shows `-`.
 
-**A capture is a record and a file, and they answer different questions.** The `pages` record keeps the frozen block the
-prompt carries and is never re-rendered; its markdown is _also_ written to
-`~/.local/share/local-browser-ai/pages/<host>-<slug>-<stamp>.md`, with `/var/chats/<id>/pages/<handle>` left as a
-symlink into it (`storePageFile` in `src/state/fs/pages.ts`, called from `appendPage`). The file is what makes a large
-page usable — `head` a range of it, `grep` it, two versions side by side — while the handle keeps the short name a block
-can print. A capture is never overwritten: the name carries the second, and a same-second collision gets `-2`.
-`removePage` unlinks the handle and leaves the document, because another chat may hold it too.
+**A large projection states its size and defers its text.** `ProviderEntry.read` produces the content when someone opens
+the file, and `text` is only for a file whose whole body is already in hand. Listing a chat's directory would otherwise
+fold the chat, render its transcript and render every page — once per `ls`, and once per click in the explorer — so
+`history.jsonl` and `transcript.md` and the page files are all lazy. `ProviderEntry.size` keeps `ls -l` honest without a
+render: the log's figure is exact because the writer counts the lines it writes (`header.bytes`), a page reports its
+record's `totalChars`, and a file that could only be sized by producing it reports `0` — what `/proc` reports for its
+own files, so the column says "not counted" rather than a wrong number. `readText` is the only caller that awaits
+`read`.
 
-**A pasted text lives in its chat, not in the library.** A paste was typed into one chat, so there is nothing to share
-and no symlink to keep: `writePasteFile` (`src/state/fs/pastes.ts`) writes `/var/chats/<id>/pastes/<stamp>-<slug>.md`
-with `USER_ACCESS` and frontmatter carrying its title and the moment it arrived. The file is `-rw-r----- user agents`
-and `pastes/` is `0750`, like `pages/`, so the model lists and reads the directory and can write in neither — the user's
-own words are not the model's to rewrite. `PASTE_DIR` and the shared naming helpers (`slugify`, `captureStamp`,
-`availablePath` in `src/state/fs/naming.ts`) are what the two writers have in common; a second slug rule would name one
-document two ways. Unlike a capture, the write is **not** best effort: a page is already in the chat before its file is
-written, while a paste has no other copy, so a failed write is reported and the text stays in the prompt.
+**A capture is a record, and its file is a view of that record.** The `pages` record keeps the frozen block the prompt
+carries and is never re-rendered. Its markdown is a document too —
+`~/.local/share/local-browser-ai/pages/<host>-<slug>-<stamp>.md`, and `/var/chats/<id>/pages/<handle>` — but both are
+_rendered_ by `providers.ts` when a directory is listed, from the same row. Nothing is written at capture time, which is
+why the panel and an explorer open at once cannot disagree, and why a page whose write would have failed can no longer
+name a file that is not there. The name carries the second, so two captures of one page are two documents and "what
+changed?" has an answer; `core/fs/library.ts` is that naming, and it is pure so both the file name and the block's
+`File:` line come from one place.
+
+**A pasted text lives in its chat, not in the library.** A paste was typed into one chat, so there is nothing to share:
+its record carries `kind: 'paste'` and a `filePath`, and `/var/chats/<id>/pastes/<stamp>-<slug>.md` is that record
+rendered with frontmatter naming its title and the moment it arrived. `PASTE_DIR` and the shared naming helpers are what
+the two kinds have in common; a second slug rule would name one document two ways. Filing can still be refused (no
+model, no shell), and that refusal happens before anything is written, so the text stays in the prompt.
 
 **Their own modes, where POSIX puts them.** A mount's mode is the mode of the mount **point**; everything below carries
-its own mode on its inode. A chat directory is `drwxrwx---` because it was created that way, not because its mount says
-so — which is why there is no wildcard mount, and why `/var/chats` can render `index.md` and hold real chat directories
-at once.
+its own mode on its inode, and a rendered file states its own. A chat directory is `drwxrwx---` because it was created
+that way, not because its mount says so — which is why there is no wildcard mount, and why `/var/chats` can render
+`index.md` and hold real chat directories at once.
 
 **A chat directory is named by its segment, not by its id.** The stored id keeps the `chat_` prefix `createId` adds, so
 a log or a console names a chat recognisably; the path segment drops it, because `/var/chats/` already says what the
-prefix would (`chatSegment`). Old and new chats therefore share one shape of path, and `initFilesystem` renames a
-directory written under the raw id — a rename is one dent pointing at the same inode, so the contents never move.
+prefix would (`chatSegment`). Old and new chats therefore share one shape of path, and the directory is created by
+`reconcileChatDirectories` (once per stored chat, and removed when the chat is gone) rather than by a rename.
 
 **Modes describe the model, not the user.** `user` (the panel and Settings) is root and skips every check, because a
 mode must never be able to lock the user out of their own data. `lm` is the model, in group `agents`; a sub-agent will
@@ -503,26 +538,34 @@ keeps the directory whose prompt it appeared under. It is still not shell state 
 the next one means. The head names the full path and a chevron folds the body away; the seam above it resizes the pane
 and a drag from the collapsed head opens it.
 
-**Nothing on the tree writes yet.** `initFilesystem` runs from `bootstrap()` and creates the standard tree; `bind.ts`
-keeps the working directory, the transcript and the tab list current. A page is read through the tree — its markdown is
-a file and `pages/p1` is the handle — but memory still lives in `memory.v1`, and the write tools that replace the
-remaining structured ones are the next step. **Prompt templates are a UI concept and stay out of the tree.** A template
-is inserted into the composer, and the model receives its text as the prompt it was sent. A copy in the tree once
-invited it to "read the templates" and quote one back instead of answering, so there is none; the only place a template
-exists is `settings.promptTemplates`. That is also what makes Reset possible: `templateDrifted` compares the stored copy
-with the one **this build** ships, so Settings shows a `changed` badge and a Reset only when the texts really differ — a
-version that changed nothing shows nothing — and a Reset restores the packaged copy rather than whatever the store
-happens to hold.
+**Nothing on the tree writes yet — and it does not need to.** `initFilesystem` runs from `bootstrap()` and creates the
+standard tree; `reconcileChatDirectories` keeps one directory per stored chat; `bind.ts` keeps the working directory and
+the tab list current. A chat's contents are not written at all: `transcript.md`, `history.jsonl`, `pages/p1` and
+`pastes/<file>` are rendered from the database on every listing, and memory is rendered from its own rows under
+`~/.local/share/local-browser-ai/memory/`. The write tools that replace the remaining structured ones are the next step.
+**Prompt templates are a UI concept and stay out of the tree.** A template is inserted into the composer, and the model
+receives its text as the prompt it was sent. A copy in the tree once invited it to "read the templates" and quote one
+back instead of answering, so there is none; the only place a template exists is `settings.promptTemplates`. That is
+also what makes Reset possible: `templateDrifted` compares the stored copy with the one **this build** ships, so
+Settings shows a `changed` badge and a Reset only when the texts really differ — a version that changed nothing shows
+nothing — and a Reset restores the packaged copy rather than whatever the store happens to hold.
 
 **The file explorer is how the tree is verified.** `files.html` + `src/files/` is a page of its own (one tab, like
 Settings: `openFiles`), reached from the **Files** row at the foot of the Settings rail and from Settings → General →
 Data. Three columns — the tree, that directory as `ls -l`, and the file — with the shell in a fourth region under them,
 and no derived column: the mode and owner are the answer to what the agent may do, because `lm` is an ordinary account
-and `/etc/passwd` says so. It reads as `user`, the account that owns the browser, so it shows
-`~/.local/share/local-browser-ai/pages/.incoming` and every file the model wrote; it passes `{ hidden: true }` to
-`listPath`, which is the one caller allowed to see dot entries. It never writes: no rename, no move, no create and no
-`chmod`, because those are capabilities the model reaches through tools and the user through Settings. Deleting asks in
-the row rather than in a modal — the row is the object — and a directory goes with its contents.
+and `/etc/passwd` says so. It reads as `user`, the account that owns the browser, so it shows every file the model
+wrote; it passes `{ hidden: true }` to `listPath`, which is the one caller allowed to see dot entries. It never writes a
+file: no rename, no move, no create and no `chmod`, because those are capabilities the model reaches through tools and
+the user through Settings. Deleting asks in the row rather than in a modal — the row is the object — and a directory
+goes with its contents. **Deleting a chat's directory deletes the chat**, because the two are one thing: a path under
+`/var/chats` is looked up among the stored headers and routed to `deleteConversation`, or `/var/chats` would list what
+history does not and the next boot would rebuild what it just lost.
+
+**The explorer is read live, and says so.** The dent tree is loaded once and kept in memory, so `store.reload()` is what
+makes a second surface catch up: Refresh calls it, and so does a message on the database channel (`chats`, `pages`,
+`fs`). A page added in the panel therefore appears in an explorer that was already open — which is the bug that started
+this, kept as `59-explorer-sync`.
 
 **The explorer's search is `find`'s walk, and the URL is the place.** The bar's box searches _inside_ the directory the
 tree is showing, through the same `searchTree` recursion `find` runs (`src/core/fs/search.ts`, bound to the stored tree
@@ -639,7 +682,7 @@ asks for a new chat, and adding the page first would capture it only to throw it
 ## Memory
 
 Flat, global notes that survive across chats. `src/core/memory.ts` is the pure domain (schemas, normalization,
-selection, recall, export/import); `src/state/memory.ts` owns `memory.v1` in `chrome.storage.local` and serializes every
+selection, recall, export/import); `src/state/memory.ts` owns the `memory` row of the one database and serializes every
 write through one chain so two tool calls in a turn cannot clobber each other. It is deliberately **not** a settings
 subtree: settings are rewritten on a 250 ms debounce per keystroke.
 
@@ -658,7 +701,7 @@ instructions; the rendered block says so.
 Settings live in `settings.memory` (`enabled`, `injectShare`, `autoLimit`), version 6. Turning memory off removes both
 tools through `enabledBuiltInTools` and skips injection, but keeps the items. Sync is deferred: records carry
 `updatedAt`, `deletedAt` and `scope`, and export/import (newest `updatedAt` wins, a tombstone wins a tie) is the v1
-bridge, so a `chrome.storage.sync` backend can be added without migrating data.
+bridge, so a sync backend can be added as a projection of these rows without migrating data.
 
 ## Prompt queue
 
@@ -859,6 +902,14 @@ both. The wording and the fallback count live in `core/steps.ts`.
   by `scripts/extract-source.js` into one function body for the worker (`virtual:lbai-extractor`, declared in
   `src/types/extractor.d.ts`). Imports _between_ those modules are fine and are the point; a call from the injected
   function to anything outside that folder is not.
+- **One database, and no migration.** Everything persistent is a row in `src/state/db/` — chats, their logs, pages,
+  queues, settings, memory, the stored filesystem. `chrome.storage.session` keeps only facts whose meaning is a browser
+  run. Do not add a second store, and do not add an upgrade branch that keeps an older shape alive: nothing has shipped,
+  so an older database is rebuilt.
+- **A past turn is never rewritten.** The transcript is a fold of an append-only log (`src/core/log`); a new fact is a
+  new line. `regenerate`, the overflow retry and compaction all append (`message.retracted`, `message.reset`,
+  `chat.summarized`) rather than editing, and `microCompact` shrinks the _request_ instead of the record. `60-chat-log`
+  is that promise as a test, and `history.jsonl` in a chat's directory is the same lines.
 - **A page block is frozen, and the transcript is append-only.** A block is rendered once at capture (`renderPageBlock`)
   and stored; nothing may re-render it, reorder it, or edit an earlier turn. Adding a page must not change a single byte
   of what was already sent — `28-cache-stability` is that promise as a test. Compaction is the one sanctioned rewrite,

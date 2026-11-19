@@ -1,5 +1,5 @@
 import { getManifest } from '../../platform/chrome'
-import { readBootStamps } from '../../platform/boot'
+import { readBootStamps } from '../boot'
 
 /**
  * What `/proc/version` and `/proc/cpuinfo` report.

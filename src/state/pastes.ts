@@ -1,4 +1,6 @@
 import { freezePage } from '../core/context/page-block'
+import { pasteFileName } from '../core/fs/library'
+import { PASTE_DIR } from '../core/fs/mounts'
 import { splitIntoSections } from '../core/markdown/sections'
 import { attachmentRefusal, pasteTitle, pasteTooLarge, shouldFilePaste } from '../core/paste'
 import { enabledBuiltInTools, normalizeSettings } from '../core/settings'
@@ -8,7 +10,6 @@ import { hasPageTools } from '../browser/tools'
 import { appendPage, conversationStore } from './chat'
 import { pasteErrorStore } from './composer'
 import { MAX_FILE_CHARS } from './fs/fs'
-import { writePasteFile } from './fs/pastes'
 import { nextPageHandle } from './pages'
 import { settingsStore } from './settings'
 
@@ -80,11 +81,9 @@ async function filePaste(text: string): Promise<PageSnapshot | undefined> {
 	const conversation = conversationStore.get()
 	const at = now()
 	const title = pasteTitle(text)
-	const written = await writePasteFile({ conversationId: conversation.id, text, title, at })
-	if (!written.ok) {
-		pasteErrorStore.set(written.message)
-		return undefined
-	}
+	// The name is computed, not written: `pastes/<stamp>-<slug>.md` is a file the explorer and
+	// the shell project from this record, so the block can name a path that is certain to exist.
+	const relative = `${PASTE_DIR}/${pasteFileName(title, at)}`
 
 	// The outline is the same walk a captured page gets, so `toc` prints the headings the block
 	// lists — one reader for both, and nothing the model is shown can disagree with the file.
@@ -100,7 +99,7 @@ async function filePaste(text: string): Promise<PageSnapshot | undefined> {
 		capturedAt: at,
 		truncated: false,
 		totalChars: text.length,
-		filePath: written.relative,
+		filePath: relative,
 	}
 
 	pasteErrorStore.set(null)

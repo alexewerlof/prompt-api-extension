@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict'
+import { localSettings, waitForRequests } from '../fixtures.mjs'
+import { startFakeModelServer } from '../fake-server.mjs'
+
+export const name = '60-chat-log'
+
+/**
+ * A chat is an append-only log, and the transcript is a fold of it.
+ *
+ * The lines are what a reader of `history.jsonl` gets: the system prompt that was actually sent
+ * (it exists nowhere else), each finished part of the answer, each tool call and its result, and
+ * the line that closed the turn. Nothing rewrites an earlier line, which is why reloading the
+ * panel rebuilds the same transcript.
+ */
+export async function run(ctx) {
+	const server = await startFakeModelServer({
+		chunks: ['The price is 25 EUR per seat.'],
+		toolScript: (body) => (body.messages.some((message) => message.role === 'tool') ? 'text' : 'tool-call'),
+		toolCall: {
+			name: 'shell',
+			arguments: JSON.stringify({ command: 'cat pages/p1' }),
+		},
+	})
+	try {
+		await ctx.open({ settings: localSettings(server.endpoint, { model: 'llama-3.2-3b-instruct' }) })
+		const { page } = ctx
+		await page.locator('.composer__input').fill('What does the Teams plan cost?')
+		await page.locator('button[aria-label="Submit"]').click()
+		await waitForRequests(server, 2)
+
+		/** The log, as stored: one row per line, ordered by `seq`. */
+		const readLog = () =>
+			page.evaluate(async () => {
+				const name = window.__LB_AI_TEST__.dbName
+				const db = await new Promise((resolve, reject) => {
+					const request = indexedDB.open(name)
+					request.onsuccess = () => resolve(request.result)
+					request.onerror = () => reject(request.error)
+				})
+				const rows = await new Promise((resolve, reject) => {
+					const request = db.transaction('events', 'readonly').objectStore('events').getAll()
+					request.onsuccess = () => resolve(request.result)
+					request.onerror = () => reject(request.error)
+				})
+				db.close()
+				return rows.sort((a, b) => a.seq - b.seq).map((row) => ({ seq: row.seq, event: row.event }))
+			})
+
+		// The turn is written when it ends; poll rather than assume the order of two async writes.
+		let log = await readLog()
+		for (let attempt = 0; attempt < 40 && !log.some((row) => row.event.type === 'turn.finished'); attempt += 1) {
+			await new Promise((resolve) => setTimeout(resolve, 50))
+			log = await readLog()
+		}
+
+		const types = log.map((row) => row.event.type)
+		assert.equal(types[0], 'chat.created', 'the log opens with the chat')
+		assert.ok(types.includes('turn.started'), 'the user turn is a line')
+		assert.ok(types.includes('request.sent'), 'so is the request the model received')
+		assert.ok(types.includes('tool.call'), 'and the tool call')
+		assert.ok(types.includes('tool.result'), 'and its result')
+		assert.ok(types.includes('part.appended'), 'and the answer, part by part')
+		assert.equal(types.at(-1), 'turn.finished', 'the turn closes the log')
+
+		// `seq` is dense and ordered: an append-only log, not a set of rows.
+		assert.deepEqual(
+			log.map((row) => row.seq),
+			log.map((_, index) => index + 1),
+		)
+
+		const request = log.find((row) => row.event.type === 'request.sent').event
+		assert.match(request.system, /test assistant/, 'the system prompt that was sent is recorded')
+		assert.ok(request.tools.includes('shell'), 'so is the tool set offered with it')
+
+		const call = log.find((row) => row.event.type === 'tool.call').event
+		const result = log.find((row) => row.event.type === 'tool.result').event
+		assert.equal(call.toolName, 'shell', 'the call names the tool')
+		assert.equal(result.toolCallId, call.toolCallId, 'the result answers the call it belongs to')
+		assert.equal(result.state, 'complete')
+
+		const answer = log.filter((row) => row.event.type === 'part.appended').map((row) => row.event.part.text)
+		assert.ok(
+			answer.some((text) => text.includes('25 EUR')),
+			'the answer is stored as the text the model produced',
+		)
+
+		// A reload folds the same lines into the same transcript, with no second copy anywhere.
+		await page.reload()
+		await page.waitForSelector('.message--assistant >> text=25 EUR', { timeout: 15000 })
+	} finally {
+		await server.close()
+	}
+}

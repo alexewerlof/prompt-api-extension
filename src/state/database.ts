@@ -1,215 +1,32 @@
-import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import type { Conversation, PageSnapshot, QueuedPrompt } from '../core/types'
-import type { Dent, FsRevision, Inode } from '../core/fs/types'
+import type { PageSnapshot, QueuedPrompt } from '../core/types'
+import { clearChats, deleteChat, listConversations, loadConversation, type ConversationMeta } from './db/chats'
+import { panelDatabase } from './db/open'
 
-export interface ConversationMeta {
-	id: string
-	title: string
-	createdAt: number
-	updatedAt: number
-	/** When the newest message in the conversation was created; drives the history order. */
-	lastMessageAt: number
-	messageCount: number
-	modelLabel: string
-}
+/**
+ * The database API the app calls.
+ *
+ * Chat storage lives in `db/chats` (one header plus an append-only log per chat); this file
+ * holds the two records that sit beside a chat — its page snapshots and its prompt queue —
+ * and the two operations that have to touch all of them at once.
+ *
+ * There is deliberately no `saveConversation` any more. A conversation is a fold of its log,
+ * so the only way to change one is to append a line; a whole-document write would be a second
+ * truth, and the two would eventually disagree about what happened.
+ */
 
-interface PanelDatabase extends DBSchema {
-	conversations: {
-		key: string
-		value: Conversation
-		indexes: { 'by-updated': number }
-	}
-	/** Pending prompts, keyed by the conversation they belong to. */
-	queues: {
-		key: string
-		value: QueuedPrompt[]
-	}
-	/** Page snapshots, keyed by their id. */
-	pages: {
-		key: string
-		value: PageSnapshot
-		indexes: { 'by-conversation': string }
-	}
-	/**
-	 * File content and permissions, keyed by inode id. The filesystem's identity: a name lives in
-	 * `dents`, so one inode can have several (a hard link) and none at all (collectable).
-	 */
-	inodes: {
-		key: string
-		value: Inode
-		indexes: { 'by-updated': number }
-	}
-	/** Names, keyed by the directory's inode id plus the entry name. */
-	dents: {
-		key: [string, string]
-		value: Dent
-		indexes: { 'by-inode': string }
-	}
-	/** Every write to every inode, append-only, so `diff` needs no new schema later. */
-	revisions: {
-		key: [string, number]
-		value: FsRevision
-		indexes: { 'by-inode': string }
-	}
-	/** Small keyed values: the root inode id and the schema stamp. */
-	meta: {
-		key: string
-		value: unknown
-	}
-}
+export { panelDatabase }
+export type { ConversationMeta }
+export { clearChats, deleteChat, listConversations, loadConversation }
 
-const DB_NAME = 'local-browser-ai'
-const DB_VERSION = 4
-
-let databasePromise: Promise<IDBPDatabase<PanelDatabase>> | null = null
 /** Used when IndexedDB is unavailable (private mode, some test environments). */
-const memory = new Map<string, Conversation>()
 const queueMemory = new Map<string, QueuedPrompt[]>()
 const pageMemory = new Map<string, PageSnapshot>()
-
-function database(): Promise<IDBPDatabase<PanelDatabase>> | null {
-	if (typeof indexedDB === 'undefined') return null
-	if (!databasePromise) {
-		databasePromise = openDB<PanelDatabase>(DB_NAME, DB_VERSION, {
-			upgrade(db, oldVersion) {
-				if (oldVersion < 1) {
-					const store = db.createObjectStore('conversations', { keyPath: 'id' })
-					store.createIndex('by-updated', 'updatedAt')
-				}
-				// Each step is guarded by its own version, never by the newest one: a database
-				// created at v3 still has to be born with the stores added in v1 and v2.
-				if (oldVersion < 2) db.createObjectStore('queues')
-				if (oldVersion < 3) {
-					const pages = db.createObjectStore('pages', { keyPath: 'id' })
-					pages.createIndex('by-conversation', 'conversationId')
-				}
-				// v4 is the filesystem: content and permissions in `inodes`, names in `dents`, write
-				// history in `revisions`. `pages` stays the source of truth for a capture until the
-				// capture path reads files instead.
-				if (oldVersion < 4) {
-					const inodes = db.createObjectStore('inodes', { keyPath: 'id' })
-					inodes.createIndex('by-updated', 'updatedAt')
-					const dents = db.createObjectStore('dents', { keyPath: ['parent', 'name'] })
-					dents.createIndex('by-inode', 'inode')
-					const revisions = db.createObjectStore('revisions', { keyPath: ['inode', 'revision'] })
-					revisions.createIndex('by-inode', 'inode')
-					db.createObjectStore('meta')
-				}
-			},
-		})
-	}
-	return databasePromise
-}
-
-/**
- * The shared handle, for the filesystem's own stores.
- *
- * The filesystem opens nothing itself: a second `openDB` on the same name with a different
- * upgrade function would race the first one and one of them would win with the wrong schema.
- */
-export function panelDatabase(): Promise<IDBPDatabase<PanelDatabase>> | null {
-	return database()
-}
-
-export async function listConversations(): Promise<ConversationMeta[]> {
-	const db = database()
-	if (!db) return historyEntries([...memory.values()])
-	try {
-		const handle = await db
-		return historyEntries(await handle.getAllFromIndex('conversations', 'by-updated'))
-	} catch {
-		return []
-	}
-}
-
-/**
- * What the history drawer shows: chats that hold messages, newest message first. Empty
- * drafts stay out of the list (the open chat is still reachable by staying put), and a
- * pure model change must not reorder the history.
- */
-function historyEntries(conversations: Conversation[]): ConversationMeta[] {
-	return conversations
-		.filter((conversation) => conversation.messages.length > 0)
-		.map(toMeta)
-		.sort((a, b) => b.lastMessageAt - a.lastMessageAt)
-}
-
-export async function loadConversation(id: string): Promise<Conversation | null> {
-	const db = database()
-	if (!db) return reviveStored(memory.get(id) ?? null)
-	try {
-		const handle = await db
-		return reviveStored((await handle.get('conversations', id)) ?? null)
-	} catch {
-		return null
-	}
-}
-
-/**
- * A message saved while it was streaming cannot still be streaming: the panel that
- * produced it is gone. Marking it `aborted` stops a reopened chat from showing a
- * typing indicator forever.
- */
-function reviveStored(conversation: Conversation | null): Conversation | null {
-	if (!conversation) return null
-	if (!conversation.messages.some((message) => message.status === 'streaming')) return conversation
-	return {
-		...conversation,
-		messages: conversation.messages.map((message) =>
-			message.status === 'streaming' ? { ...message, status: 'aborted' } : message,
-		),
-	}
-}
-
-export async function saveConversation(conversation: Conversation): Promise<void> {
-	memory.set(conversation.id, conversation)
-	const db = database()
-	if (!db) return
-	try {
-		const handle = await db
-		await handle.put('conversations', conversation)
-	} catch {
-		// A full or unavailable database must not break the chat.
-	}
-}
-
-export async function deleteConversation(id: string): Promise<void> {
-	memory.delete(id)
-	queueMemory.delete(id)
-	const db = database()
-	if (db) {
-		try {
-			const handle = await db
-			await handle.delete('conversations', id)
-			await handle.delete('queues', id)
-		} catch {
-			// ignore
-		}
-	}
-	await deletePages(await pageIdsOf(id))
-}
-
-export async function clearConversations(): Promise<void> {
-	memory.clear()
-	queueMemory.clear()
-	pageMemory.clear()
-	const db = database()
-	if (!db) return
-	try {
-		const handle = await db
-		await handle.clear('conversations')
-		await handle.clear('queues')
-		await handle.clear('pages')
-	} catch {
-		// ignore
-	}
-}
 
 /* -------------------------------------------------------------------- pages */
 
 /** Load the pages of one conversation, oldest first. */
 export async function loadPages(conversationId: string): Promise<PageSnapshot[]> {
-	const db = database()
+	const db = panelDatabase()
 	if (!db) {
 		return [...pageMemory.values()]
 			.filter((page) => page.conversationId === conversationId)
@@ -224,9 +41,21 @@ export async function loadPages(conversationId: string): Promise<PageSnapshot[]>
 	}
 }
 
+/** Every page of every chat, for the shared page library the explorer projects. */
+export async function allPages(): Promise<PageSnapshot[]> {
+	const db = panelDatabase()
+	if (!db) return [...pageMemory.values()]
+	try {
+		const handle = await db
+		return await handle.getAll('pages')
+	} catch {
+		return []
+	}
+}
+
 export async function savePage(page: PageSnapshot): Promise<void> {
 	pageMemory.set(page.id, page)
-	const db = database()
+	const db = panelDatabase()
 	if (!db) return
 	try {
 		const handle = await db
@@ -238,7 +67,7 @@ export async function savePage(page: PageSnapshot): Promise<void> {
 
 export async function deletePages(ids: string[]): Promise<void> {
 	for (const id of ids) pageMemory.delete(id)
-	const db = database()
+	const db = panelDatabase()
 	if (!db || ids.length === 0) return
 	try {
 		const handle = await db
@@ -250,7 +79,7 @@ export async function deletePages(ids: string[]): Promise<void> {
 
 /** Ids of every page a conversation owns, so deleting the chat can clean up. */
 async function pageIdsOf(conversationId: string): Promise<string[]> {
-	const db = database()
+	const db = panelDatabase()
 	if (!db) {
 		return [...pageMemory.values()].filter((page) => page.conversationId === conversationId).map((page) => page.id)
 	}
@@ -266,7 +95,7 @@ async function pageIdsOf(conversationId: string): Promise<string[]> {
 
 /** Pending prompts for one conversation; empty when nothing is queued. */
 export async function loadQueue(conversationId: string): Promise<QueuedPrompt[]> {
-	const db = database()
+	const db = panelDatabase()
 	if (!db) return queueMemory.get(conversationId) ?? []
 	try {
 		const handle = await db
@@ -282,7 +111,7 @@ export async function saveQueue(conversationId: string, items: QueuedPrompt[]): 
 		return
 	}
 	queueMemory.set(conversationId, items)
-	const db = database()
+	const db = panelDatabase()
 	if (!db) return
 	try {
 		const handle = await db
@@ -294,7 +123,7 @@ export async function saveQueue(conversationId: string, items: QueuedPrompt[]): 
 
 export async function deleteQueue(conversationId: string): Promise<void> {
 	queueMemory.delete(conversationId)
-	const db = database()
+	const db = panelDatabase()
 	if (!db) return
 	try {
 		const handle = await db
@@ -304,6 +133,35 @@ export async function deleteQueue(conversationId: string): Promise<void> {
 	}
 }
 
+/* ------------------------------------------------------------ chat deletion */
+
+/** Delete a chat and everything that belongs to it: its log, queue and pages. */
+export async function deleteConversation(id: string): Promise<void> {
+	queueMemory.delete(id)
+	await deleteChat(id)
+	await deleteQueue(id)
+	await deletePages(await pageIdsOf(id))
+}
+
+export async function clearConversations(): Promise<void> {
+	queueMemory.clear()
+	pageMemory.clear()
+	await clearChats()
+	const db = panelDatabase()
+	if (!db) return
+	try {
+		const handle = await db
+		const tx = handle.transaction(['queues', 'pages'], 'readwrite')
+		await tx.objectStore('queues').clear()
+		await tx.objectStore('pages').clear()
+		await tx.done
+	} catch {
+		// ignore
+	}
+}
+
+/* ------------------------------------------------------------- housekeeping */
+
 export async function storageEstimate(): Promise<{ usage: number; quota: number } | null> {
 	if (!navigator.storage?.estimate) return null
 	try {
@@ -311,18 +169,5 @@ export async function storageEstimate(): Promise<{ usage: number; quota: number 
 		return { usage: estimate.usage ?? 0, quota: estimate.quota ?? 0 }
 	} catch {
 		return null
-	}
-}
-
-function toMeta(conversation: Conversation): ConversationMeta {
-	const lastMessageAt = conversation.messages.reduce((latest, message) => Math.max(latest, message.createdAt), 0)
-	return {
-		id: conversation.id,
-		title: conversation.title,
-		createdAt: conversation.createdAt,
-		updatedAt: conversation.updatedAt,
-		lastMessageAt: lastMessageAt || conversation.updatedAt,
-		messageCount: conversation.messages.length,
-		modelLabel: conversation.model ? `${conversation.model.providerId}:${conversation.model.modelId}` : '',
 	}
 }

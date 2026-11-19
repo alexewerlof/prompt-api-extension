@@ -10,7 +10,8 @@
  */
 
 import { Store } from '../core/store'
-import { createStore, STORAGE_KEYS } from '../platform/storage'
+import { notifyDatabase, watchDatabase } from './db/bus'
+import { readMemoryDocument, writeMemoryDocument } from './db/kv'
 import {
 	applyMemoryUpdate,
 	createMemoryItem,
@@ -32,8 +33,6 @@ import {
 } from '../core/memory'
 import type { MemoryDocument, MemoryExport, MemoryItem, MemoryMode } from '../core/types'
 
-const storage = createStore()
-
 export const memoryStore = new Store<MemoryDocument>(emptyMemoryDocument())
 export const memoryStatusStore = new Store<'loading' | 'ready'>('loading')
 
@@ -50,7 +49,8 @@ function enqueue(update: MemoryMutation): Promise<boolean> {
 		const next = update(memoryStore.get())
 		if (!next) return true
 		try {
-			await storage.set(STORAGE_KEYS.memory, next)
+			await writeMemoryDocument(next)
+			notifyDatabase('memory')
 			memoryStore.set(next)
 			return true
 		} catch {
@@ -71,7 +71,7 @@ export async function initMemory(): Promise<void> {
 
 	let stored: unknown = null
 	try {
-		stored = await storage.get<unknown>(STORAGE_KEYS.memory, null)
+		stored = await readMemoryDocument()
 	} catch {
 		// An unreadable store must not keep the panel from loading; memory starts empty
 		// and the next write replaces the unreadable document.
@@ -85,8 +85,9 @@ export async function initMemory(): Promise<void> {
 
 	memoryStatusStore.set('ready')
 
-	storage.watch(STORAGE_KEYS.memory, (value) => {
-		memoryStore.set(normalizeMemoryDocument(value, Date.now()))
+	watchDatabase((scope) => {
+		if (scope !== 'memory') return
+		void readMemoryDocument().then((value) => memoryStore.set(normalizeMemoryDocument(value, Date.now())))
 	})
 }
 

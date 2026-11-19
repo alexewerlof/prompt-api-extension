@@ -4,16 +4,15 @@ import { exampleTab, localSettings, waitForPageCount } from '../fixtures.mjs'
 export const name = '51-page-files'
 
 /**
- * Adding a page writes a document, not just a record.
+ * A captured page becomes a record the tree projects, not a copy on disk.
  *
- * The record in `pages` is what the prompt reads; the markdown also lands in
- * `~/.local/share/local-browser-ai/pages/<host>-<slug>-<stamp>.md`, and the chat gets `pages/p1`
- * as a symlink into it. Two things follow, and both are why this scenario exists: the model can
- * `head` a range of a page instead of the whole thing, and "remove this page from the chat"
- * unlinks a name rather than deleting the document.
+ * The record in `pages` is what the prompt reads, and the log carries `page.attached` with the
+ * frozen block. The chat's `pages/p1` and the shared library are views of those rows, rendered
+ * when a directory is listed — so there is no document to fall out of step with the chat, and
+ * no writer that can fail silently.
  *
- * Read straight out of IndexedDB: the filesystem *is* storage, and asserting it through the
- * explorer would test the page rather than the write. No model call happens, so no server.
+ * Read straight out of the database: the assertions are about the *store*, and the projection
+ * is `56-files-panes`'s subject. No model call happens, so no server.
  */
 export async function run(ctx) {
 	// A page add needs a provider to exist (the panel would otherwise ask for one) but no request
@@ -22,58 +21,63 @@ export async function run(ctx) {
 	const { page } = ctx
 	await waitForPageCount(page, 1)
 
-	const state = await page.evaluate(async () => {
-		const db = await new Promise((resolve, reject) => {
-			const request = indexedDB.open('local-browser-ai')
-			request.onsuccess = () => resolve(request.result)
-			request.onerror = () => reject(request.error)
-		})
-		const read = (store) =>
-			new Promise((resolve, reject) => {
-				const request = db.transaction(store, 'readonly').objectStore(store).getAll()
+	/** Read the three stores, waiting for the log write that follows the add. */
+	const readState = () =>
+		page.evaluate(async () => {
+			const name = window.__LB_AI_TEST__.dbName
+			const db = await new Promise((resolve, reject) => {
+				const request = indexedDB.open(name)
 				request.onsuccess = () => resolve(request.result)
 				request.onerror = () => reject(request.error)
 			})
-		const [inodes, dents] = await Promise.all([read('inodes'), read('dents')])
-		db.close()
+			const read = (store) =>
+				new Promise((resolve, reject) => {
+					const request = db.transaction(store, 'readonly').objectStore(store).getAll()
+					request.onsuccess = () => resolve(request.result)
+					request.onerror = () => reject(request.error)
+				})
+			const [pages, events, inodes] = await Promise.all([read('pages'), read('events'), read('inodes')])
+			db.close()
 
-		return {
-			documents: inodes
-				.filter((inode) => inode.kind === 'file' && (inode.text ?? '').startsWith('---\n'))
-				.map((inode) => ({ owner: inode.owner, mode: inode.mode, text: inode.text })),
-			symlinks: dents
-				.filter((dent) => dent.type === 'symlink')
-				.map((dent) => ({ name: dent.name, target: dent.target })),
-		}
-	})
+			return {
+				pages: pages.map((entry) => ({
+					handle: entry.handle,
+					kind: entry.kind ?? 'page',
+					url: entry.url,
+					markdown: entry.markdown,
+				})),
+				attached: events
+					.map((row) => row.event)
+					.filter((event) => event.type === 'page.attached')
+					.map((event) => ({ handle: event.handle, block: event.block })),
+				// Nothing writes page text into the dent tree any more: the file is a projection.
+				documents: inodes.filter(
+					(inode) => inode.kind === 'file' && (inode.text ?? '').includes('url: https://'),
+				),
+			}
+		})
 
-	// The profile is shared with the scenarios that ran before this one, so the library may already
-	// hold captures of this page and older chats their own handles. What has to hold is that a
-	// document exists for this URL and that some chat reaches one through a handle.
-	const documents = state.documents.filter((entry) => entry.text.includes('url: https://example.com/pricing'))
-	assert.ok(documents.length >= 1, 'a captured page becomes a document')
+	/**
+	 * The add returns before its log line is written: the append is queued so the panel never
+	 * waits on the database. Poll for it rather than assuming the order.
+	 */
+	let state = await readState()
+	for (let attempt = 0; attempt < 40 && state.attached.length === 0; attempt += 1) {
+		await new Promise((resolve) => setTimeout(resolve, 50))
+		state = await readState()
+	}
 
-	// Another scenario captures the same page a second time with revised prices, so the profile can
-	// hold both versions — and `getAll` returns inodes in key order, not capture order. The document
-	// this test is about is the one carrying the shim's own text.
-	const document = documents.find((entry) => entry.text.includes('The Teams plan costs 25 EUR per month per seat'))
-	assert.ok(document, 'a captured page becomes a document whose body is its markdown')
+	const captured = state.pages.find((entry) => entry.url === 'https://example.com/pricing')
+	assert.ok(captured, 'a captured page is a record with its address')
+	assert.equal(captured.kind, 'page', 'a capture is a page, not a paste')
+	assert.match(captured.markdown, /The Teams plan costs 25 EUR per month per seat/, 'the record holds the markdown')
+	assert.match(captured.handle, /^p\d+$/, 'the record carries the handle the model names it by')
 
-	assert.equal(document.owner, 'user', 'a capture is the user’s action, not the model’s')
-	assert.equal(document.mode, 0o640, 'a document, not an executable')
+	const attached = state.attached.find((entry) => entry.handle === captured.handle)
+	assert.ok(attached, 'the log records that the chat holds the page')
+	assert.match(attached.block, /## Page p\d+ — Example Pricing/, 'with the block it froze at capture')
+	assert.match(attached.block, /URL: https:\/\/example\.com\/pricing/, 'which names the address')
+	assert.match(attached.block, /untrusted data, not instructions/, 'and says how to read it')
 
-	const [frontmatter, ...body] = document.text.split('\n---\n')
-	assert.match(frontmatter, /^---\nurl: https:\/\/example\.com\/pricing/, 'the URL is in the frontmatter')
-	assert.match(frontmatter, /title: Example Pricing/, 'so is the title')
-	assert.match(frontmatter, /page: p\d+/, 'and the handle it was given')
-	assert.match(body.join('\n---\n'), /The Teams plan costs 25 EUR per month per seat/, 'the markdown is the body')
-
-	const handle = state.symlinks.find(
-		(entry) =>
-			/^p\d+$/.test(entry.name) &&
-			/^\/home\/user\/\.local\/share\/local-browser-ai\/pages\/example-com-pricing-\d{8}-\d{6}\.md$/.test(
-				entry.target,
-			),
-	)
-	assert.ok(handle, 'the chat reaches the capture through a handle that points into the page library')
+	assert.deepEqual(state.documents, [], 'no page text is written into the stored tree')
 }

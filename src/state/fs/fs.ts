@@ -6,7 +6,6 @@ import {
 	canWrite,
 	LM_ACCESS,
 	MODE_DIR,
-	MODE_DIR_PRIVATE,
 	MODE_DIR_SCRATCH,
 	MODE_DIR_SHARED,
 	MODE_FILE,
@@ -16,13 +15,14 @@ import {
 } from '../../core/fs/mode'
 import {
 	chatDirectory,
+	chatSegment,
+	CHAT_ROOT,
 	findMount,
 	HOME,
 	isMountAncestor,
 	MEMORY_DIR,
 	MOUNTS,
 	PAGE_LIBRARY,
-	PASTE_DIR,
 	ROOT_MOUNT,
 	SCRATCH,
 	SKILLS_DIR,
@@ -174,7 +174,9 @@ function statOfProvider(mount: Mount, path: string, entry: ProviderEntry): FsSta
 		mode: entry.mode ?? mount.mode,
 		owner: mount.owner,
 		group: mount.group,
-		size: entry.text?.length ?? 0,
+		// The entry's own figure: a large projection states its size without being rendered, and a
+		// file that could only be sized by rendering reports 0 — what `/proc` reports too.
+		size: entry.text?.length ?? entry.size ?? 0,
 		// The entry's own time, never the moment of the read: a rendered file that is stamped
 		// with `now()` on every listing reports a change that did not happen, and two files
 		// rendered in one listing would claim to have changed at the same instant.
@@ -215,7 +217,7 @@ export async function pathExists(input: string, access: FsAccess = LM_ACCESS, cw
 export interface ListOptions {
 	/**
 	 * Include dot entries. A tool never wants them — they are the app's own bookkeeping — but
-	 * the file explorer is a diagnostic view and has to show `.incoming`.
+	 * the file explorer is a diagnostic view and has to show every stored name.
 	 */
 	hidden?: boolean
 }
@@ -272,7 +274,8 @@ export async function readText(input: string, access: FsAccess = LM_ACCESS, cwd 
 	if (rendered) {
 		if (rendered.kind === 'dir') throw new FsError('EISDIR', path)
 		if (!canRead(statOfProvider(mount, path, rendered), access)) throw new FsError('EACCES', path)
-		return rendered.text ?? ''
+		// Rendered here, not in the listing: this is the one caller that wants the bytes.
+		return rendered.text ?? (rendered.read ? await rendered.read() : '')
 	}
 
 	const { inode } = await lookupInode(path, access)
@@ -540,7 +543,6 @@ const STANDARD_TREE: readonly TreeEntry[] = [
 	{ path: MEMORY_DIR, mode: MODE_DIR_SHARED },
 	{ path: SKILLS_DIR },
 	{ path: PAGE_LIBRARY },
-	{ path: `${PAGE_LIBRARY}/.incoming`, mode: MODE_DIR_PRIVATE, group: 'user' },
 	{ path: '/proc', mode: 0o550 },
 	{ path: SCRATCH, mode: MODE_DIR_SCRATCH },
 	{ path: '/var', mode: 0o550 },
@@ -625,22 +627,47 @@ export async function initFilesystem(): Promise<void> {
 }
 
 /**
- * Create one chat's directory: `pages/` for its page handles, `pastes/` for the texts the user
- * filed from the composer, and `memory/` for its own layer.
+ * Create one chat's directory.
  *
- * Called when a chat is opened, because a chat that is never opened needs no directory and a
- * deleted chat should take its files with it.
+ * The directory is real — it has a mode, it is the shell's working directory for that chat, and
+ * a user can write in it — while everything a *chat* holds is projected inside it from the
+ * database (`history.jsonl`, `transcript.md`, `pages/`, `pastes/`). So this creates the place
+ * and nothing else: a second `pages/` directory on disk would be a copy of what the provider
+ * already renders.
  */
 export async function ensureChatDirectory(conversationId: string): Promise<string> {
 	await initFilesystem()
 	const dir = chatDirectory(conversationId)
 	await ensureDirectory({ path: dir, mode: MODE_DIR_SHARED })
-	await ensureDirectory({ path: `${dir}/pages` })
-	// A paste is the user's own text, so the model reads it and does not rewrite it: 0750 lets
-	// it list the directory and read a file, and nothing more.
-	await ensureDirectory({ path: `${dir}/${PASTE_DIR}` })
-	await ensureDirectory({ path: `${dir}/memory`, mode: MODE_DIR_SHARED })
 	return dir
+}
+
+/**
+ * Make the stored chats and the directories agree: one directory per chat, and none for a chat
+ * that is gone.
+ *
+ * Called at boot, because a chat deleted in Settings (or from the explorer) must not leave its
+ * directory behind, and a chat that already existed must have one before the shell is asked to
+ * work in it.
+ */
+export async function reconcileChatDirectories(conversationIds: readonly string[]): Promise<void> {
+	await store.ensureLoaded()
+	const wanted = new Map(conversationIds.map((id) => [chatSegment(id), chatDirectory(id)]))
+	await ensureDirectory({ path: CHAT_ROOT, mode: 0o550 })
+
+	const existing = await tryLookup(CHAT_ROOT, USER_ACCESS)
+	if (existing) {
+		const known = new Set(wanted.keys())
+		for (const dent of store.childrenOf(existing.inode.id)) {
+			if (dent.type !== 'dir' || known.has(dent.name)) continue
+			try {
+				await removePath(`${CHAT_ROOT}/${dent.name}`, USER_ACCESS, HOME, { recursive: true })
+			} catch {
+				// One stubborn directory must not stop the rest from being reconciled.
+			}
+		}
+	}
+	for (const dir of wanted.values()) await ensureDirectory({ path: dir, mode: MODE_DIR_SHARED })
 }
 
 /* ------------------------------------------------------------------- housekeeping */

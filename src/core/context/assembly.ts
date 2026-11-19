@@ -1,6 +1,7 @@
 import type { AssistantModelMessage, JSONValue, ModelMessage, ToolResultPart } from 'ai'
 import type { AppSettings, ChatMessage, Conversation, MemoryItem, PageRefPart, PageSnapshot } from '../types'
 import { describeEnvironment } from './environment'
+import { microCompact } from './compaction'
 import { describeMemoryInjection, memoryInjectionLimit, selectMemoryInjection } from '../memory'
 import { isPaste } from '../paste'
 import { pageBlocksTokens } from './page-block'
@@ -178,7 +179,12 @@ export function toModelMessages(conversation: Conversation, pages: PageSnapshot[
 	/** Page ids whose block is already in the request. */
 	const emitted = new Set<string>()
 
-	for (const message of messagesAfterSummary(conversation)) {
+	// The stored history is never edited; the request takes a smaller view of it. That is the
+	// difference between compaction as a *read* (this line) and compaction as a rewrite, which
+	// would quietly change what earlier turns were sent.
+	const visible = microCompact(messagesAfterSummary(conversation)).messages
+
+	for (const message of visible) {
 		if (message.role === 'user') {
 			const converted = userMessage(message, byId, emitted)
 			if (converted) messages.push(converted)
@@ -315,11 +321,13 @@ export function buildContext(options: BuildContextOptions): AssembledContext {
 	const messages = toModelMessages(conversation, options.pages)
 
 	// Page blocks are counted above, and `estimateMessagesTokens` only counts what a
-	// message contributes as text, so nothing is counted twice here.
+	// message contributes as text, so nothing is counted twice here. The estimate uses the
+	// same compacted view the request does, or the meter would describe a bigger request than
+	// the one that is sent.
 	parts.push({
 		id: 'history',
 		label: `${conversation.messages.length} messages`,
-		tokens: estimateMessagesTokens(messagesAfterSummary(conversation)),
+		tokens: estimateMessagesTokens(microCompact(messagesAfterSummary(conversation)).messages),
 		detail: options.toolsEnabled ? 'Tool definitions are also sent with every request.' : undefined,
 	})
 

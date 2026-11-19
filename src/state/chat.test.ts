@@ -14,14 +14,8 @@ import {
 	restoreLastConversation,
 	resumeQueue,
 } from './chat'
-import {
-	clearConversations,
-	deleteConversation,
-	listConversations,
-	loadPages,
-	saveConversation,
-	savePage,
-} from './database'
+import { clearConversations, deleteConversation, listConversations, loadPages, savePage } from './database'
+import { writeChatLog } from './db/chats'
 import { clearOpenChatId, readOpenChatId, writeOpenChatId } from './panel-state'
 import { bindPages, pagesStore } from './pages'
 import { bindQueue, enqueuePrompt, queueStore, removeQueuedPrompt } from './queue'
@@ -53,7 +47,7 @@ describe('openConversation', () => {
 
 	it('loads the saved transcript into the panel', async () => {
 		const stored = savedChat('Earlier chat', [message('hello', 1_000)])
-		await saveConversation(stored)
+		await writeChatLog(stored)
 
 		await openConversation(stored.id)
 
@@ -64,9 +58,11 @@ describe('openConversation', () => {
 
 	it('keeps the chat that was open in history', async () => {
 		const stored = savedChat('Earlier chat', [message('hello', 1_000)])
-		await saveConversation(stored)
+		await writeChatLog(stored)
 
 		const live = savedChat('Live chat', [message('still here', 2_000)])
+		// A conversation reaches history through its log; nothing saves a whole one any more.
+		await writeChatLog(live)
 		commit(live)
 
 		await openConversation(stored.id)
@@ -97,8 +93,8 @@ describe('listConversations', () => {
 		// Touched later, but its newest message is older than the other chat's.
 		const touched = savedChat('Touched later', [message('old', 1_000)], 9_000)
 		const recent = savedChat('Recent', [message('new', 5_000)], 5_000)
-		await saveConversation(touched)
-		await saveConversation(recent)
+		await writeChatLog(touched)
+		await writeChatLog(recent)
 
 		const titles = (await listConversations()).map((entry) => entry.title)
 
@@ -106,7 +102,7 @@ describe('listConversations', () => {
 	})
 
 	it('hides empty chats', async () => {
-		await saveConversation(savedChat('Has messages', [message('hi', 1_000)]))
+		await writeChatLog(savedChat('Has messages', [message('hi', 1_000)]))
 
 		const titles = (await listConversations()).map((entry) => entry.title)
 
@@ -164,7 +160,7 @@ describe('pages', () => {
 
 	it('restores the pages when a chat is reopened', async () => {
 		const stored = savedChat('With a page', [message('hello', 1_000)])
-		await saveConversation(stored)
+		await writeChatLog(stored)
 		await savePage(page(stored.id, 'p1', 'https://example.com/a', 1_000))
 
 		await openConversation(stored.id)
@@ -185,7 +181,7 @@ describe('pages', () => {
 
 	it('deletes the pages with their chat', async () => {
 		const conversation = conversationStore.get()
-		await saveConversation(conversation)
+		await writeChatLog(conversation)
 		await savePage(page(conversation.id, 'p1', 'https://example.com/a', 1_000))
 
 		await deleteConversation(conversation.id)
@@ -209,7 +205,7 @@ describe('restoreLastConversation', () => {
 
 	it('reopens the chat that was on screen, with its transcript and pages', async () => {
 		const stored = savedChat('Earlier chat', [message('hello', 1_000)])
-		await saveConversation(stored)
+		await writeChatLog(stored)
 		const entry = page(stored.id, 'p1', 'https://example.com/a', 1_000)
 		await savePage({ ...entry, messageId: 'msg-1' })
 		await writeOpenChatId(stored.id)
@@ -237,7 +233,7 @@ describe('restoreLastConversation', () => {
 	it('does nothing when the chat is already on screen', async () => {
 		const current = conversationStore.get()
 		// A stored copy that would be visible if the chat were reloaded from the database.
-		await saveConversation({ ...current, title: 'Saved copy' })
+		await writeChatLog({ ...current, title: 'Saved copy' })
 		await writeOpenChatId(current.id)
 
 		await restoreLastConversation()
@@ -247,7 +243,7 @@ describe('restoreLastConversation', () => {
 
 	it('parks a restored queue instead of running it', async () => {
 		const stored = savedChat('Queued chat', [message('hello', 1_000)])
-		await saveConversation(stored)
+		await writeChatLog(stored)
 		await bindQueue(stored.id)
 		await enqueuePrompt(stored.id, 'run me later')
 		await writeOpenChatId(stored.id)
@@ -266,7 +262,7 @@ describe('restoreLastConversation', () => {
 
 	it('leaves the queue running when the restored chat has nothing queued', async () => {
 		const stored = savedChat('Quiet chat', [message('hello', 1_000)])
-		await saveConversation(stored)
+		await writeChatLog(stored)
 		await writeOpenChatId(stored.id)
 
 		await restoreLastConversation()

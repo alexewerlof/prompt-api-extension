@@ -78,8 +78,25 @@ export interface FsStat extends Permitted {
 export interface ProviderEntry {
 	name: string
 	kind: InodeKind
-	/** Content for `kind: 'file'`. */
+	/** Content for `kind: 'file'`, when producing it costs less than deferring it. */
 	text?: string
+	/**
+	 * Produce the content when someone reads the file.
+	 *
+	 * A projection that has to fold a chat's whole log, or render a page's markdown, is not worth
+	 * doing for a *listing*: `ls` needs a name, a mode and a date, and the body may be megabytes.
+	 * So a large rendered file states its size and defers its text, and the directory it lives in
+	 * costs the same whether it holds one file or fifty.
+	 */
+	read?: () => Promise<string>
+	/**
+	 * Size in bytes for `ls -l`, when it is known without rendering.
+	 *
+	 * The log's own counter is exact (the writer counts the lines). A file that could only be
+	 * sized by producing it reports `0`, which is what `/proc` reports for its own files: the
+	 * column then says "not counted" rather than a wrong number.
+	 */
+	size?: number
 	/** Overrides the mount's mode when a single file is stricter than its directory. */
 	mode?: number
 	/**

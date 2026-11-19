@@ -5,9 +5,9 @@ The file explorer: the stored tree as the user sees it, with the shell in its bo
 to one tab the way Settings is (`openFiles`).
 
 Vocabulary for this area lives in `ontology.yml` under `filesystem` (filesystem, mount, inode, dent, link, mode, owner,
-account, working-directory, quarantine, page-library, rendered-file, transcript-file, terminal) plus `files` for the
-page itself (file-explorer, file-tree, file-listing, path-breadcrumb, file-search, file-search-result, files-route,
-pane-separator).
+account, working-directory, page-library, rendered-file, transcript-file, chat-log, projection, terminal) plus `files`
+for the page itself (file-explorer, file-tree, file-listing, path-breadcrumb, file-search, file-search-result,
+files-route, pane-separator).
 
 Local rules:
 
@@ -15,9 +15,20 @@ Local rules:
   `ls -l` table (`.table`), the source pane (`.code-block`) and the seams (`.separator`) are `src/styles/kit/` and all
   appear in `ui.html` (`#containers`, `#data`). A rule that paints one of those belongs in the kit, and
   `src/styles/kit.test.ts` enforces it.
-- The page reads as `user`, the account that owns the browser, so it sees every entry including
-  `~/.local/share/local-browser-ai/pages/.incoming`, and it is why `listPath` takes `{ hidden: true }` here and never
-  from a tool.
+- The page reads as `user`, the account that owns the browser, so it sees every entry, and it is why `listPath` takes
+  `{ hidden: true }` here and never from a tool.
+- **Everything below a chat is a projection.** `history.jsonl` is the chat's log, `transcript.md` is the fold of it, and
+  `pages/p1` / `pastes/<file>` are page records rendered as documents — all read from the database per listing, with
+  nothing written at capture time. Opening a chat, adding a page and opening the explorer therefore cannot disagree;
+  `59-explorer-sync` is that promise as a test. **Bodies are rendered lazily** (`ProviderEntry.read`), so a listing
+  costs a header rather than a fold: `ls -l` reports the log's exact size, a page its record's `totalChars`, and `0` for
+  a file that could only be sized by producing it — what `/proc` reports too.
+- **The tree is a snapshot, so Refresh re-reads it.** `store.reload()` is what makes a second surface catch up, and the
+  page calls it on Refresh and whenever the database channel says `chats`, `pages` or `fs` changed. A listing is cheap
+  because it is one map; a stale one is expensive because it is wrong.
+- **Deleting a chat's directory deletes the chat.** A path directly under `/var/chats` is looked up among the stored
+  headers and routed to `deleteConversation`; otherwise `/var/chats` would list a chat that history does not, and the
+  next boot would rebuild the directory it just lost.
 - **The columns are `ls -l`'s, and nothing else.** Access is not derived into a column of its own: the owner and the
   mode bits already say what `lm` may do, `lm` is an ordinary account, and `/etc/passwd` says who it is. A "Model"
   column was a second opinion of the same bits and read as if it named the language model in use.

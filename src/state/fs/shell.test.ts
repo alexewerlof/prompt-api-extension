@@ -1,22 +1,68 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SCRATCH } from '../../core/fs/mounts'
-import { MODE_DIR_PRIVATE, USER_ACCESS } from '../../core/fs/mode'
-import { createSymlink, ensureChatDirectory, initFilesystem, makeDirectory, statPath, writeText } from './fs'
+import { USER_ACCESS } from '../../core/fs/mode'
+import type { Conversation, PageSnapshot } from '../../core/types'
+import { ensureChatDirectory, initFilesystem, makeDirectory, writeText } from './fs'
 import { setFilesystemContext } from './providers'
 import type { TabEntry } from './providers'
 import { runShellCommand } from './shell'
 import * as store from './store'
+import { clearConversations, savePage } from '../database'
+import { writeChatLog } from '../db/chats'
 
 /**
  * The shell against the real tree.
  *
  * The command tests prove the semantics against an in-memory port; this file proves the port — that
  * `defaultCwd()` is the chat, that a mount renders where the shell looks, that a mode refuses the
- * model, and that a page handle is readable through the symlink it is stored as.
+ * model, and that a page is readable through the directory its chat projects.
+ *
+ * Every test seeds the *database*, because that is where a chat's content lives: the files the
+ * shell reads are rendered from it per listing, not written beside it.
  */
 
 const CHAT = 'c1'
 const CWD = `/var/chats/${CHAT}`
+
+/** A chat with one page attached, as the log and the page record store it. */
+async function pricingChat(markdown: string, pageId: string): Promise<Conversation> {
+	const page: PageSnapshot = {
+		id: pageId,
+		conversationId: CHAT,
+		handle: 'p1',
+		url: 'https://example.com/pricing',
+		title: 'Pricing',
+		markdown,
+		outline: [],
+		chunks: [],
+		capturedAt: 1_700_000_000_000,
+		truncated: false,
+		totalChars: markdown.length,
+		block: '## Page p1 — Pricing',
+	}
+	await savePage(page)
+	return {
+		id: CHAT,
+		title: 'Pricing research',
+		createdAt: 1_700_000_000_000,
+		updatedAt: 1_700_000_000_000,
+		model: null,
+		messages: [
+			{
+				id: 'm1',
+				role: 'user',
+				parts: [
+					{ type: 'page-ref', pageId },
+					{ type: 'text', text: 'What does it cost?' },
+				],
+				createdAt: 1_700_000_000_000,
+				status: 'complete',
+			},
+		],
+		summary: null,
+		contextTokens: 0,
+	}
+}
 
 function oneTab(): TabEntry {
 	return {
@@ -36,6 +82,7 @@ function oneTab(): TabEntry {
 
 beforeEach(async () => {
 	store.reset()
+	await clearConversations()
 	setFilesystemContext({
 		conversationId: CHAT,
 		tabs: [oneTab()],
@@ -82,33 +129,31 @@ describe('runShellCommand', () => {
 	})
 
 	it('refuses a directory the model has no bits for', async () => {
-		const dir = '/home/user/.local/share/local-browser-ai/pages/.incoming'
-		const stat = await statPath(dir, USER_ACCESS)
-		expect(stat.mode).toBe(MODE_DIR_PRIVATE)
+		// A mode is what refuses the model, not a name: `owner user, group user` gives `lm` nothing.
+		await makeDirectory('private', USER_ACCESS, CWD, { mode: 0o700, group: 'user' })
+		await writeText('private/secret.md', 'x', USER_ACCESS)
 
-		const result = await runShellCommand(`ls -l ${dir}`)
+		const result = await runShellCommand('ls -l private')
 		expect(result.status).toBe(1)
 		expect(result.output).toContain('ls: cannot access')
 		expect(result.output).toContain('Permission denied')
 	})
 
-	it('reads a page handle through the symlink it is stored as', async () => {
-		const library = '/home/user/.local/share/local-browser-ai/pages/example.com-pricing-2026-11-17.md'
-		await writeText(library, '# Pricing\n\nThree plans.\n', USER_ACCESS)
-		await makeDirectory(`${CWD}/pages`, USER_ACCESS)
-		await createSymlink(`${CWD}/pages/p1`, library, USER_ACCESS)
+	it('reads a page through the directory the chat projects', async () => {
+		await writeChatLog(await pricingChat('# Pricing\n\nThree plans.\n', 'page_1'))
 
+		// There is no file on disk: `pages/p1` is the page record, read as a document.
 		const listed = (await runShellCommand('ls pages')).output
 		expect(listed).toContain('p1')
 
-		const read = (await runShellCommand('head -n 1 pages/p1')).output
+		const read = (await runShellCommand('head -n 12 pages/p1')).output
 		expect(read).toContain('# Pricing')
 	})
 
-	it('searches the chat directory for a phrase', async () => {
-		await writeText(`${CWD}/transcript.md`, '# Chat\n\nWe discussed pricing.\n', USER_ACCESS)
-		const output = (await runShellCommand('grep -n pricing .')).output
-		expect(output).toContain('./transcript.md:3:We discussed pricing.')
+	it('searches the log and the files the chat projects', async () => {
+		await writeChatLog(await pricingChat('# Chat\n\nWe discussed pricing.\n', 'page_2'))
+		const output = (await runShellCommand('grep -n pricing pages/p1')).output
+		expect(output).toContain('We discussed pricing.')
 	})
 
 	it('falls back to the scratch directory when no chat is open', async () => {

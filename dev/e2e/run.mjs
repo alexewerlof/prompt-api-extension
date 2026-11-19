@@ -114,9 +114,15 @@ function createContext(page, name) {
 	/**
 	 * Open the panel with a harness config:
 	 * `{ settings, tab, extraction, selection, storage }`.
+	 *
+	 * Each scenario gets its own database (`dbName`), because the profile — and therefore
+	 * IndexedDB — is shared with every scenario that ran in the same browser. A stable name per
+	 * scenario means a reload keeps that scenario's chats while a different scenario starts
+	 * clean, which is what the old per-scenario `chrome.storage` seed gave for free.
 	 */
 	async function openPath(config, path) {
-		await page.addInitScript(chromeShim, config ?? {})
+		const dbName = config?.dbName ?? `lbai-${name.replace(/[^a-z0-9]+/gi, '-')}`
+		await page.addInitScript(chromeShim, { ...(config ?? {}), dbName })
 		await page.goto(`${BASE_URL}${path}`)
 	}
 
@@ -151,6 +157,24 @@ function createContext(page, name) {
 		async openSettings(config, hash = '') {
 			await openPath(config, `/settings.html${hash}`)
 			await page.waitForSelector('.settings', { timeout: 15000 })
+		},
+		/**
+		 * Open a **second** page in the same browser context.
+		 *
+		 * Same origin, same profile, therefore the same IndexedDB — which is what lets a
+		 * scenario hold two surfaces open at once and watch one write while the other reads.
+		 * The shim is installed with the same config, so the page is seeded identically.
+		 */
+		async openExtra(config, path) {
+			const extra = await page.context().newPage()
+			extra.on('pageerror', (error) => errors.push(error.message))
+			extra.on('console', (message) => {
+				if (message.type() === 'error') consoleErrors.push(message.text())
+			})
+			const dbName = config?.dbName ?? `lbai-${name.replace(/[^a-z0-9]+/gi, '-')}`
+			await extra.addInitScript(chromeShim, { ...(config ?? {}), dbName })
+			await extra.goto(`${BASE_URL}${path}`)
+			return extra
 		},
 		waitFor(fn, arg, options) {
 			return page.waitForFunction(fn, arg, { timeout: 15000, ...options })

@@ -39,7 +39,7 @@ export async function run(ctx) {
 	assert.equal(await defaultInStorage(), 'alpha-model')
 
 	// The star is the default control, and it sits in the table next to the model.
-	await ctx.openSettings(settings, '#providers')
+	await ctx.openSettings({ settings }, '#providers')
 	const settingsPage = ctx.page
 	await settingsPage.waitForSelector('.settings')
 

@@ -23,9 +23,9 @@ import {
 	thinkingForModel,
 } from '../core/settings'
 import { buildContext, messageText, type ContextPart } from '../core/context/assembly'
-import { buildSummaryPrompt, microCompact, planCompaction, usageRatio } from '../core/context/compaction'
+import { buildSummaryPrompt, planCompaction, usageRatio } from '../core/context/compaction'
 import { createBudget, estimateTokens, type TokenBudget } from '../core/context/tokens'
-import { isPaste } from '../core/paste'
+import type { ChatEventBody } from '../core/log/events'
 import { buildTools, type ToolContext } from '../browser/tools'
 import { getModelInfo, modelContextWindow, normalizeThinking, type ModelInfo } from '../providers/catalog'
 import { AppError, toAppError } from '../providers/errors'
@@ -33,10 +33,13 @@ import { buildProviderOptions, createLanguageModel } from '../providers/registry
 import { settingsStore } from './settings'
 import { requestApproval, recordToolTab, attachTabForTool, refreshActiveTab } from './browser'
 import { runShellCommand } from './fs/shell'
+import { reconcileChatDirectories } from './fs/fs'
 import { groupConversationTab } from './tab-group'
 import { memoryAccess, memoryStore } from './memory'
 import { buildMcpTools, enabledMcpServers, mcpWarningsStore, type McpToolBundle } from './mcp'
-import { deleteConversation, loadConversation, loadPages, saveConversation, savePage } from './database'
+import { deleteConversation, loadConversation, loadPages, savePage } from './database'
+import { listChatHeaders } from './db/chats'
+import { flushChatLog, persistChatEvents } from './chat-log'
 import { clearOpenChatId, readOpenChatId, writeOpenChatId } from './panel-state'
 import {
 	bindPages,
@@ -56,7 +59,6 @@ import {
 	restorePromptFront,
 	takeNextQueuedPrompt,
 } from './queue'
-import { storePageFile } from './fs/pages'
 
 /* --------------------------------------------------------------------- state */
 
@@ -132,43 +134,31 @@ export const queuePausedStore = new Store(false)
 
 /* --------------------------------------------------------------- persistence */
 
-let saveTimer: ReturnType<typeof setTimeout> | null = null
-let savePending = false
-
-function scheduleSave(): void {
-	savePending = true
-	if (saveTimer) return
-	saveTimer = setTimeout(() => {
-		saveTimer = null
-		if (!savePending) return
-		savePending = false
-		void saveConversation(conversationStore.get())
-	}, 400)
-}
-
-export async function flushPersistence(): Promise<void> {
-	if (saveTimer) {
-		clearTimeout(saveTimer)
-		saveTimer = null
-	}
-	savePending = false
-	await Promise.all([saveConversation(conversationStore.get()), flushQueuePersistence()])
-}
-
-/** Chat whose id is already in storage; the panel restores it on its next load. */
-let rememberedChatId: string | null = null
-
-/** Set the store; persistence is scheduled rather than awaited. */
+/**
+ * Publish a conversation to the panel, and remember which chat it is.
+ *
+ * There is no save here. A conversation is a fold of its log, so persistence happens where a
+ * fact is produced — `startTurn` for the user line, each finished part, each tool call — rather
+ * than by writing the whole document back on a debounce. That is also what makes an earlier
+ * turn impossible to rewrite: no code path writes one.
+ */
 export function commit(conversation: Conversation): void {
 	conversationStore.set(conversation)
 	// Which chat was on screen is not part of any chat, so it is written on its own. The
-	// guard keeps the per-token commits of a run from writing the same id again.
+	// guard keeps a run's many commits from writing the same id again.
 	if (conversation.id !== rememberedChatId) {
 		rememberedChatId = conversation.id
 		void writeOpenChatId(conversation.id)
 	}
-	scheduleSave()
 }
+
+/** Wait for every log line queued so far, and for the prompt queue's own writes. */
+export async function flushPersistence(): Promise<void> {
+	await Promise.all([flushChatLog(), flushQueuePersistence()])
+}
+
+/** Chat whose id is already in storage; the panel restores it on its next load. */
+let rememberedChatId: string | null = null
 
 function patchMessage(
 	conversation: Conversation,
@@ -231,7 +221,7 @@ function publishContext(
 	selection?: Selection,
 	/** Simpler override for the case where every selected tool source failed to load. */
 	toolsEnabledOverride?: boolean,
-): { messages: ModelMessage[]; system: string; budget: TokenBudget; totalTokens: number } {
+): { messages: ModelMessage[]; system: string; parts: ContextPart[]; budget: TokenBudget; totalTokens: number } {
 	const resolved = selection ?? resolveSelectionQuietly(settings, conversation)
 	const contextWindow = resolved ? windowFor(resolved) : 8192
 	const lastUser = [...conversation.messages].reverse().find((message) => message.role === 'user')
@@ -268,6 +258,7 @@ function publishContext(
 	return {
 		messages: assembled.messages,
 		system: assembled.system,
+		parts: assembled.parts,
 		budget,
 		totalTokens: assembled.totalTokens,
 	}
@@ -345,6 +336,9 @@ export async function openConversation(id: string): Promise<void> {
 
 export async function removeConversation(id: string): Promise<void> {
 	await deleteConversation(id)
+	// The directory goes with the chat: it is the chat's place in the tree, and leaving it
+	// behind would make `/var/chats` claim a chat that history no longer lists.
+	await reconcileChatDirectories((await listChatHeaders()).map((header) => header.id))
 	if (conversationStore.get().id === id) newChat()
 }
 
@@ -382,6 +376,7 @@ export function setModel(ref: ModelRef): void {
 	const conversation = conversationStore.get()
 	const updated: Conversation = { ...conversation, model: ref, updatedAt: now() }
 	commit(updated)
+	persistChatEvents(updated, [{ type: 'chat.model', model: ref }])
 	refreshContext()
 }
 
@@ -394,11 +389,20 @@ export async function appendPage(page: PageSnapshot): Promise<void> {
 	bindPages([...pagesStore.get(), page])
 	// A search result is captured for the model only, so it must not open the page list.
 	if (isPageReference(page)) lastPageAddedStore.set(page.id)
-	// The record is what the prompt reads, but the markdown is a document: it goes to the page
-	// library so the model can read a range of it instead of the whole thing, and so a handle
-	// (`pages/p1`) stops being the only way to name it. Best effort — the page is already in.
-	// A paste has already been written into the chat's own `pastes/`, so it has no library copy.
-	if (!isPaste(page)) await storePageFile(page)
+	// The log records that the chat holds the page, and the frozen block it will send with it:
+	// `history.jsonl` is then a complete account of the chat, not one that has to be joined
+	// against a separate store to know what the model was given.
+	persistChatEvents(conversationStore.get(), [
+		{
+			type: 'page.attached',
+			pageId: page.id,
+			handle: page.handle,
+			kind: page.kind ?? 'page',
+			title: page.title,
+			url: page.url,
+			block: page.block,
+		},
+	])
 	refreshContext()
 }
 
@@ -480,10 +484,24 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 	// persists to the database instead, so the partial answer is still there later.
 	const runConversationId = working.id
 	const isCurrentConversation = () => conversationStore.get().id === runConversationId
+	/**
+	 * The panel shows a run for its own chat; a run for a chat the user has left only writes.
+	 * The log is appended either way — that is why leaving the chat mid-answer cannot lose it.
+	 */
 	const commitRun = (conversation: Conversation) => {
 		if (isCurrentConversation()) commit(conversation)
-		else void saveConversation(conversation)
 	}
+	/** Append lines to this chat's log, in the order the run produced them. */
+	const log = (bodies: readonly ChatEventBody[]) => persistChatEvents(working, bodies)
+	/** The user message this run answers; a continued answer keeps the same one. */
+	const turnId = (() => {
+		const index = working.messages.findIndex((message) => message.id === assistantId)
+		for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
+			const message = working.messages[cursor]
+			if (message?.role === 'user') return message.id
+		}
+		return assistantId
+	})()
 	/** Set when this run hands control to a retried run, which owns the run state. */
 	let delegated = false
 	/** Declared here so `finally` closes the clients even when the run throws early. */
@@ -494,6 +512,42 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 	if (options.resume) {
 		working = patchMessage(working, assistantId, (message) => ({ ...message, status: 'streaming' }))
 		commitRun(working)
+	}
+
+	/**
+	 * The answer's parts, as the panel shows them while the run streams.
+	 *
+	 * Declared outside the `try` because the error paths finish the log: an answer that throws
+	 * still has the paragraphs it managed to write, and they must be recorded rather than lost
+	 * with the exception.
+	 */
+	const parts: MessagePart[] = options.resume ? [...assistantMessage.parts] : []
+	/** Parts that were already on screen when this run started. */
+	const seeded = parts.length
+	/**
+	 * Index of the first part this run has not written yet.
+	 *
+	 * A part is a line when it stops growing — when a tool call follows it, when its reasoning
+	 * trace ends, or when the run does — so the log holds one line per finished part rather than
+	 * one per delta.
+	 */
+	let logged = parts.length
+	const logParts = (partial = false) => {
+		const bodies: ChatEventBody[] = []
+		for (; logged < parts.length; logged += 1) {
+			const part = parts[logged]
+			// A tool call is logged as its call and its result; a page reference belongs to the
+			// user message that claimed it, which `turn.started` already recorded.
+			if (!part || part.type === 'tool-call' || part.type === 'page-ref') continue
+			bodies.push({
+				type: 'part.appended',
+				messageId: assistantId,
+				index: logged,
+				part: { ...part },
+				...(partial && logged === parts.length - 1 ? { partial: true } : {}),
+			})
+		}
+		log(bodies)
 	}
 
 	try {
@@ -543,6 +597,23 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 		}
 
 		const maxToolSteps = settings.context.maxToolSteps
+		// What the model is about to be asked. The assembled system prompt exists nowhere else,
+		// and a later settings or memory change must not rewrite what an earlier turn received.
+		log([
+			{
+				type: 'request.sent',
+				turnId,
+				step: steps + 1,
+				model: selection.ref,
+				system: context.system,
+				parts: context.parts.map((part) => ({ id: part.id, label: part.label, tokens: part.tokens })),
+				tools: Object.keys(tools),
+				...(selection.provider.maxOutputTokensOverride
+					? { maxOutputTokens: selection.provider.maxOutputTokensOverride }
+					: {}),
+				thinking,
+			},
+		])
 		const result = streamText({
 			model,
 			system: context.system,
@@ -558,10 +629,6 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 			// extension error page attributes to the panel (see `reportProviderFailure`).
 			onError: ({ error }) => reportProviderFailure(error),
 		})
-
-		const parts: MessagePart[] = options.resume ? [...assistantMessage.parts] : []
-		/** Parts that were already on screen when this run started. */
-		const seeded = parts.length
 
 		const updateParts = () => {
 			working = patchMessage(working, assistantId, (message) => ({
@@ -629,10 +696,14 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 				case 'reasoning-end': {
 					const last = parts[parts.length - 1]
 					if (last?.type === 'reasoning' && startedAt) last.durationMs = now() - startedAt
+					// The trace is finished, so it is a line; the answer that follows starts a new one.
+					logParts()
 					flushNow()
 					break
 				}
 				case 'tool-call': {
+					// Whatever text came before the call is a finished part.
+					logParts()
 					const info = mcpBundle?.info.get(event.toolName)
 					parts.push({
 						type: 'tool-call',
@@ -643,6 +714,17 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 						label: info?.label,
 						server: info?.server,
 					})
+					log([
+						{
+							type: 'tool.call',
+							messageId: assistantId,
+							toolCallId: event.toolCallId,
+							toolName: event.toolName,
+							input: event.input,
+							...(info?.label ? { label: info.label } : {}),
+							...(info?.server ? { server: info.server } : {}),
+						},
+					])
 					flushNow()
 					break
 				}
@@ -655,18 +737,28 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 						target.state = 'complete'
 						target.output = event.output
 					}
+					log([
+						{
+							type: 'tool.result',
+							toolCallId: event.toolCallId,
+							state: 'complete',
+							output: event.output,
+						},
+					])
 					flushNow()
 					break
 				}
 				case 'tool-error': {
+					const message = event.error instanceof Error ? event.error.message : String(event.error)
 					const target = parts.find(
 						(part): part is Extract<MessagePart, { type: 'tool-call' }> =>
 							part.type === 'tool-call' && part.toolCallId === event.toolCallId,
 					)
 					if (target) {
 						target.state = 'error'
-						target.error = event.error instanceof Error ? event.error.message : String(event.error)
+						target.error = message
 					}
+					log([{ type: 'tool.result', toolCallId: event.toolCallId, state: 'error', error: message }])
 					flushNow()
 					break
 				}
@@ -681,11 +773,13 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 							(usage.cachedInputTokens ?? 0) + (event.usage.inputTokenDetails?.cacheReadTokens ?? 0),
 						exact: event.usage.inputTokens !== undefined || event.usage.outputTokens !== undefined,
 					}
+					log([{ type: 'step.finished', turnId, step: steps, usage: { ...usage } }])
 					break
 				}
 				case 'error': {
 					const error = toAppError(event.error)
 					parts.push({ type: 'error', kind: error.kind, message: error.message, retryable: error.retryable })
+					logParts()
 					flushNow()
 					break
 				}
@@ -717,13 +811,28 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 		const aborted = controller.signal.aborted
 		const duration = finishedAt - startedAt
 
+		// The last part ends with the run, so it is a line whether or not it reached its end.
+		logParts(aborted)
+		const work = workOf(assistantMessage, duration, steps, options.resume)
+		log([
+			{
+				type: 'turn.finished',
+				messageId: assistantId,
+				status: aborted ? 'aborted' : 'complete',
+				model: selection.ref,
+				usage,
+				steps: work.steps ?? 0,
+				durationMs: work.durationMs ?? duration,
+			},
+		])
+
 		working = patchMessage(working, assistantId, (message) => ({
 			...message,
 			status: aborted ? 'aborted' : 'complete',
 			usage,
 			parts: [...parts],
 			model: selection.ref,
-			...workOf(message, duration, steps, options.resume),
+			...work,
 		}))
 		working = withTitle(working)
 		commitRun(working)
@@ -774,6 +883,9 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 			try {
 				const selection = resolveSelection(settings, working)
 				working = await summarize(working, settings, selection)
+				// The answer starts again from nothing: the log says so, so the fold can drop what
+				// was streamed rather than leaving half a sentence in front of the retry.
+				log([{ type: 'message.reset', messageId: assistantId }])
 				working = patchMessage(working, assistantId, (message) => ({
 					...message,
 					parts: [],
@@ -791,21 +903,57 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 			}
 		}
 
+		const stoppedWork = workOf(assistantMessage, now() - startedAt, steps, options.resume)
 		if (appError.kind === 'aborted') {
+			logParts(true)
+			log([
+				{
+					type: 'turn.finished',
+					messageId: assistantId,
+					status: 'aborted',
+					steps: stoppedWork.steps ?? 0,
+					durationMs: stoppedWork.durationMs ?? 0,
+				},
+			])
 			working = patchMessage(working, assistantId, (message) => ({
 				...message,
 				status: 'aborted',
-				...workOf(message, now() - startedAt, steps, options.resume),
+				...stoppedWork,
 			}))
 		} else {
+			const errorPart = {
+				type: 'error' as const,
+				kind: appError.kind,
+				message: appError.message,
+				retryable: appError.retryable,
+			}
+			logParts(true)
+			// A stream error already appended its own part; repeating it would show twice.
+			const alreadyReported = parts[parts.length - 1]?.type === 'error'
+			log([
+				...(alreadyReported
+					? []
+					: [
+							{
+								type: 'part.appended' as const,
+								messageId: assistantId,
+								index: parts.length,
+								part: errorPart,
+							},
+						]),
+				{
+					type: 'turn.finished',
+					messageId: assistantId,
+					status: 'error',
+					steps: stoppedWork.steps ?? 0,
+					durationMs: stoppedWork.durationMs ?? 0,
+				},
+			])
 			working = patchMessage(working, assistantId, (message) => ({
 				...message,
 				status: 'error',
-				...workOf(message, now() - startedAt, steps, options.resume),
-				parts: [
-					...message.parts,
-					{ type: 'error', kind: appError.kind, message: appError.message, retryable: appError.retryable },
-				],
+				...stoppedWork,
+				parts: alreadyReported ? message.parts : [...message.parts, errorPart],
 			}))
 		}
 		commitRun(working)
@@ -833,7 +981,9 @@ function withTitle(conversation: Conversation): Conversation {
 	const firstUser = conversation.messages.find((message) => message.role === 'user')
 	const text = firstUser ? messageText(firstUser) : ''
 	if (!text) return conversation
-	return { ...conversation, title: text.replace(/\s+/g, ' ').slice(0, 64) }
+	const title = text.replace(/\s+/g, ' ').slice(0, 64)
+	persistChatEvents(conversation, [{ type: 'chat.retitled', title }])
+	return { ...conversation, title }
 }
 
 /* ------------------------------------------------------------------- prompts */
@@ -902,9 +1052,20 @@ async function startTurn(content: string, promptTemplateId?: string, tab?: Promp
 		updatedAt: now(),
 	}
 	commit(updated)
-	// Write the turn now rather than on the 400 ms debounce: if the panel is reloaded or
-	// closed while the answer streams, the chat (and its queued prompts) must be there.
-	await saveConversation(updated)
+	// The two opening facts are written before the first request: a panel closed mid-answer
+	// must still have the prompt that the answer belonged to.
+	persistChatEvents(updated, [
+		{
+			type: 'turn.started',
+			messageId: userMessage.id,
+			text: content,
+			createdAt: userMessage.createdAt,
+			...(promptTemplateId ? { promptTemplateId } : {}),
+			...(tab ? { tab } : {}),
+			pages: claimed.map((page) => ({ pageId: page.id, handle: page.handle })),
+		},
+		{ type: 'message.started', messageId: assistantMessage.id, createdAt: assistantMessage.createdAt },
+	])
 	await runTurn(assistantMessage.id)
 }
 
@@ -985,7 +1146,18 @@ export async function regenerate(): Promise<void> {
 		createdAt: now(),
 		status: 'streaming',
 	}
-	commit({ ...conversation, messages: [...messages, assistantMessage], updatedAt: now() })
+	const next: Conversation = { ...conversation, messages: [...messages, assistantMessage], updatedAt: now() }
+	commit(next)
+	// Regenerating does not edit history: it says which answers left the chat and starts a new
+	// one. The folded transcript drops them because the log says so, not because they were erased.
+	const kept = new Set(messages.map((message) => message.id))
+	persistChatEvents(next, [
+		{
+			type: 'message.retracted',
+			messageIds: conversation.messages.filter((message) => !kept.has(message.id)).map((message) => message.id),
+		},
+		{ type: 'message.started', messageId: assistantMessage.id, createdAt: assistantMessage.createdAt },
+	])
 	await runTurn(assistantMessage.id)
 }
 
@@ -1030,11 +1202,10 @@ async function summarize(
 	selection = resolveSelection(settings, conversation),
 ): Promise<Conversation> {
 	const plan = planCompaction(conversation.messages, settings.context.keepRecentTurns)
-	if (!plan) {
-		const micro = microCompact(conversation.messages)
-		if (micro.savedTokens <= 0) return conversation
-		return { ...conversation, messages: micro.messages, updatedAt: now() }
-	}
+	// Nothing to summarize yet. The cheap pass that used to shrink old reasoning and tool output
+	// is now applied to the request rather than to the stored messages, so history keeps what
+	// actually happened and the prompt still stays small.
+	if (!plan) return conversation
 
 	try {
 		const model = await createLanguageModel(selection.provider, selection.ref.modelId)
@@ -1047,11 +1218,11 @@ async function summarize(
 			createdAt: now(),
 			tokenEstimate: estimateTokens(text),
 		}
+		persistChatEvents(conversation, [{ type: 'chat.summarized', summary }])
 		return { ...conversation, summary, updatedAt: now() }
 	} catch {
-		// Summarization must never make things worse: fall back to the cheap pass.
-		const micro = microCompact(conversation.messages)
-		return { ...conversation, messages: micro.messages, updatedAt: now() }
+		// Summarization must never make things worse: the chat stays exactly as it was.
+		return conversation
 	}
 }
 

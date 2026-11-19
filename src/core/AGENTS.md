@@ -39,5 +39,13 @@ Local rules:
   is shown and the section it can ask for disagree — silently, since a `#` inside a fence is only a heading to one of
   them. Its line numbers are 0-based against the text it was given, which is why `toc` adds the frontmatter's `bodyLine`
   from `fs/frontmatter.ts`.
+- `log/` is a chat as a record: `events.ts` (the line types, one per fact), `fold.ts` (`foldChat` — the only code that
+  turns lines into a `Conversation`), `jsonl.ts` (one JSON object per line, `seq` first), `import.ts` (a stored
+  `Conversation` as lines, used by a test and a later file import). It imports nothing from `state/` and nothing from
+  `browser/`, so the same fold runs in a test, in the panel and in a projection. **Adding an event means teaching the
+  fold**, and nothing may rewrite a written line: a correction is a new event.
+- `fs/library.ts` names a document written into the tree from the record it came from — a capture's
+  `<host>-<slug>-<stamp>.md`, a paste's `<stamp>-<slug>.md`, and the frontmatter both render. Pure, because the _name_ a
+  block prints and the _name_ a directory lists must be the same function, and neither may import the store.
 
 See `../AGENTS.md` for architecture and `../../ontology.yml` for names.

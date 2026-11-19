@@ -1,7 +1,7 @@
 import { openTabsStore, refreshOpenTabs } from '../browser'
-import { loadConversation, listConversations } from '../database'
+import { listChatHeaders } from '../db/chats'
 import { readOpenChatId } from '../panel-state'
-import { ensureChatDirectory, initFilesystem } from './fs'
+import { initFilesystem, reconcileChatDirectories } from './fs'
 import { readRuntimeFacts } from './runtime'
 import { filesystemContext, setFilesystemContext } from './providers'
 
@@ -10,25 +10,21 @@ import { filesystemContext, setFilesystemContext } from './providers'
  *
  * Deliberately *not* `bind.ts`: that one imports `chat.ts` to follow the conversation store, and
  * `chat.ts` pulls in the AI SDK and every provider adapter. A diagnostic page has no business
- * paying for those, so this binds the same three things from where they actually live — the last
- * open chat in `ui-state.v1`, the stored conversations, and the tabs Chrome exposes.
+ * paying for those.
  *
- * The consequence to know: this page shows the chat that was open when the panel last closed, not
- * whichever chat the panel happens to be streaming into. That is the honest view for a page in
- * another tab, and it is why `transcript.md` is rendered on read rather than copied.
+ * What it binds is now only the two facts a projection cannot derive: which chat the panel was
+ * showing (the shell's working directory) and the tabs Chrome exposes. Every chat directory,
+ * every `history.jsonl` and every page file is read from the database per listing, so the page
+ * in another tab can never disagree with the panel about what a chat holds.
  */
 export async function initExplorerFilesystem(): Promise<void> {
 	await initFilesystem()
+	await reconcileChatDirectories((await listChatHeaders()).map((header) => header.id))
 
-	const [conversationId, chats, tabs] = await Promise.all([readOpenChatId(), listConversations(), refreshOpenTabs()])
-	const conversation = conversationId ? await loadConversation(conversationId) : null
-	if (conversation) await ensureChatDirectory(conversation.id)
-
+	const [conversationId, tabs] = await Promise.all([readOpenChatId(), refreshOpenTabs()])
 	setFilesystemContext({
 		...(await readRuntimeFacts()),
 		conversationId: conversationId ?? undefined,
-		conversation,
-		chats,
 		tabs,
 	})
 

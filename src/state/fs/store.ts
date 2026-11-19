@@ -45,6 +45,20 @@ export async function ensureLoaded(): Promise<void> {
 	return loading
 }
 
+/**
+ * Re-read the tree from the database.
+ *
+ * The dent tree is loaded once and kept in memory, which is what makes every listing cheap. A
+ * second surface — the explorer, in another tab — writes through the same database, so its
+ * tree is a snapshot. `reload` is how that surface catches up without a page refresh.
+ */
+export async function reload(): Promise<void> {
+	inodes.clear()
+	dents.clear()
+	loading = null
+	await ensureLoaded()
+}
+
 /** Run one mutation at a time, so two tool calls in a turn cannot interleave. */
 function enqueue<T>(task: () => Promise<T>): Promise<T> {
 	const run = chain.then(task, task)

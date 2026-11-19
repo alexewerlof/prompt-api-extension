@@ -1,17 +1,18 @@
 /**
  * Small pieces of panel state that outlive the panel itself.
  *
- * The side panel is torn down whenever it is closed, so anything a reopened panel must
- * know has to be written down. Only the open chat lives here today: the transcript and
- * its pages are in IndexedDB, but which chat was on screen is not part of any chat.
+ * The side panel is torn down whenever it is closed, so anything a reopened panel must know
+ * has to be written down. Only the open chat lives here today: the transcript and its pages
+ * are in the database, but which chat was on screen is not part of any chat.
  *
- * Kept beside settings rather than inside them: settings are rewritten on a 250 ms
- * debounce on every keystroke, and this is a single value written only when it changes.
+ * A row in `meta` rather than a document of its own: one value, written only when it changes,
+ * and read before the first render.
  */
 
-import { createStore, STORAGE_KEYS } from '../platform/storage'
+import { readMeta, removeMeta, writeMeta } from './db/kv'
 
-const storage = createStore()
+/** The `meta` key. Named after the old storage key so a migrated profile keeps the value. */
+const UI_STATE = 'ui.state'
 
 interface PanelState {
 	/** The chat the panel was showing. `null` means it was showing a chat never saved. */
@@ -27,7 +28,7 @@ function normalize(value: unknown): PanelState {
 /** The chat the panel was showing the last time it closed. */
 export async function readOpenChatId(): Promise<string | null> {
 	try {
-		return normalize(await storage.get<unknown>(STORAGE_KEYS.uiState, null)).conversationId
+		return normalize(await readMeta(UI_STATE)).conversationId
 	} catch {
 		return null
 	}
@@ -39,7 +40,7 @@ export async function readOpenChatId(): Promise<string | null> {
  */
 export async function writeOpenChatId(conversationId: string): Promise<void> {
 	try {
-		await storage.set(STORAGE_KEYS.uiState, { conversationId } satisfies PanelState)
+		await writeMeta(UI_STATE, { conversationId } satisfies PanelState)
 	} catch {
 		// Storage full, unavailable or in private mode.
 	}
@@ -48,7 +49,7 @@ export async function writeOpenChatId(conversationId: string): Promise<void> {
 /** Forget the remembered chat: it was deleted, so there is nothing left to reopen. */
 export async function clearOpenChatId(): Promise<void> {
 	try {
-		await storage.remove(STORAGE_KEYS.uiState)
+		await removeMeta(UI_STATE)
 	} catch {
 		// ignore
 	}

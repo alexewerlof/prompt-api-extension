@@ -1,52 +1,40 @@
-import type { Conversation } from '../../core/types'
 import { openTabsStore } from '../browser'
 import { conversationStore } from '../chat'
-import { listConversations } from '../database'
-import { ensureChatDirectory, initFilesystem } from './fs'
+import { listChatHeaders } from '../db/chats'
+import { initFilesystem, reconcileChatDirectories } from './fs'
 import { readRuntimeFacts } from './runtime'
 import { filesystemContext, setFilesystemContext } from './providers'
 
 /**
  * Keeps the filesystem's view of the world current.
  *
- * The tree itself is stored, but three things it shows are not: the working directory, the chat
- * transcript and the list of open tabs. This is the one place that pushes them, so a rendered
- * file is never a copy and can never be stale — `transcript.md` is rebuilt from the conversation
- * on every read rather than written once per streaming token.
+ * Only two things are pushed here, and neither is a document: the working directory (the open
+ * chat's id) and the list of open tabs. `transcript.md`, `history.jsonl` and the chat's `pages/`
+ * are read from the database on every listing, so there is no copy that could go stale and
+ * nothing to write per token.
  */
 
 let syncedChatId: string | null = null
 
 export async function initFilesystemState(): Promise<void> {
 	await initFilesystem()
+	// One directory per stored chat, so the shell's working directory exists before a command
+	// runs in it — and a chat deleted elsewhere does not leave its directory behind.
+	await reconcileChatDirectories((await listChatHeaders()).map((header) => header.id))
 	// `/proc` reports what the browser will say, so it is read once here rather than on every
 	// listing — a user-agent probe per `ls` would be a cost with no benefit.
 	setFilesystemContext({ ...filesystemContext(), ...(await readRuntimeFacts()) })
-	void adoptConversation(conversationStore.get())
+	syncConversation()
 	conversationStore.subscribe(() => syncConversation())
 	openTabsStore.subscribe(() => syncTabs())
 }
 
 function syncConversation(): void {
 	const conversation = conversationStore.get()
-	if (conversation.id === syncedChatId) {
-		// Same chat, new content: the transcript and summary are rendered from this record, so
-		// replacing it is all a token flush has to do.
-		setFilesystemContext({ ...filesystemContext(), conversation })
-		return
-	}
-	void adoptConversation(conversation)
-}
-
-async function adoptConversation(conversation: Conversation): Promise<void> {
+	// A run commits the store many times a second; only a different chat changes the tree.
+	if (conversation.id === syncedChatId) return
 	syncedChatId = conversation.id
-	await ensureChatDirectory(conversation.id)
-	setFilesystemContext({
-		...filesystemContext(),
-		conversationId: conversation.id,
-		conversation,
-		chats: await listConversations(),
-	})
+	setFilesystemContext({ ...filesystemContext(), conversationId: conversation.id })
 }
 
 function syncTabs(): void {

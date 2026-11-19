@@ -1,5 +1,6 @@
-import { getManifest } from './chrome'
-import { createSessionStore, createStore, STORAGE_KEYS } from './storage'
+import { getManifest } from '../platform/chrome'
+import { createSessionStore, STORAGE_KEYS } from '../platform/storage'
+import { readMeta, writeMeta } from './db/kv'
 
 /**
  * The two moments `/proc` cannot ask Chrome for.
@@ -9,6 +10,10 @@ import { createSessionStore, createStore, STORAGE_KEYS } from './storage'
  * runs, the session stamp on the browser's own `runtime.onStartup`. Neither is a guess — a stamp
  * that was never written stays `0`, and a rendered file with no time says so rather than
  * claiming it changed when it was read.
+ *
+ * The install stamp is durable data and lives in the database's `meta`; the session stamp is a
+ * fact about this browser run, so it stays in `chrome.storage.session`, which is emptied when
+ * the browser closes.
  */
 
 /** Which build arrived, and when. A version change re-stamps, which is what a shipped file's time means. */
@@ -17,8 +22,10 @@ export interface InstallStamp {
 	at: number
 }
 
-/** Local storage outlives the browser session; the session stamp must not. */
-const storage = createStore()
+/** The `meta` key the install stamp is written under. */
+const INSTALL_KEY = 'install'
+
+/** The session stamp is never durable, so it keeps the session area and its own key. */
 const session = createSessionStore()
 
 /**
@@ -30,10 +37,10 @@ const session = createSessionStore()
  */
 export async function ensureInstallStamp(): Promise<InstallStamp> {
 	const version = getManifest().version
-	const stored = await storage.get<InstallStamp | null>(STORAGE_KEYS.install, null)
+	const stored = await readMeta<InstallStamp>(INSTALL_KEY)
 	if (stored && stored.version === version && stored.at > 0) return stored
 	const stamp: InstallStamp = { version, at: Date.now() }
-	await storage.set(STORAGE_KEYS.install, stamp)
+	await writeMeta(INSTALL_KEY, stamp)
 	return stamp
 }
 

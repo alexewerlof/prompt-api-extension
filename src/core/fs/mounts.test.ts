@@ -71,11 +71,12 @@ describe('the mount table', () => {
 		expect(isWritableMountPoint(HOME)).toBe(false)
 	})
 
-	it('keeps configuration, the browser state and the quarantine read-only for the model', () => {
+	it('keeps configuration, the browser state and the page library read-only for the model', () => {
 		expect(isWritableMountPoint('/etc')).toBe(false)
 		expect(isWritableMountPoint('/proc')).toBe(false)
 		expect(isWritableMountPoint('/proc/tabs')).toBe(false)
-		expect(isWritableMountPoint(`${PAGE_LIBRARY}/.incoming`)).toBe(false)
+		// The library is a projection of the page records, so there is no file to write.
+		expect(isWritableMountPoint(PAGE_LIBRARY)).toBe(false)
 	})
 
 	it('keeps /bin read-only although its files are world-executable', () => {
@@ -91,12 +92,6 @@ describe('the mount table', () => {
 		expect(findMount(`${HOME}/Documents`)?.denied).toBe('ask')
 		expect(findMount(MEMORY_DIR)?.denied).toBe('fail')
 		expect(findMount('/etc')?.denied).toBe('fail')
-	})
-
-	it('grants the model no access at all to the capture quarantine', () => {
-		const incoming = findMount(`${PAGE_LIBRARY}/.incoming`)
-		expect(incoming && canWrite(incoming, LM_ACCESS)).toBe(false)
-		expect(incoming?.group).toBe('user')
 	})
 
 	it('states every mount once', () => {

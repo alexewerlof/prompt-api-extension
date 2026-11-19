@@ -1,6 +1,17 @@
 import { getChrome } from './chrome'
 
-/** Key/value persistence: `chrome.storage.local` in the extension, localStorage in the harness. */
+/**
+ * Session-scoped key/value persistence.
+ *
+ * This is the *only* persistence the platform layer still offers. Everything durable — settings,
+ * memory, chats, pages, the filesystem — is in the one IndexedDB database (`state/db`), because
+ * a projection has to be able to read all of it in one place.
+ *
+ * What is left here are facts whose whole meaning is a browser run: a tab queued for a panel
+ * that is about to open, an omnibox prompt with a two-minute life, a tab group id. Storing them
+ * durably would resurrect a tab id from a browser that has closed, so `chrome.storage.session` —
+ * emptied when the browser closes — is exactly right.
+ */
 export interface KeyValueStore {
 	get<T>(key: string, fallback: T): Promise<T>
 	set(key: string, value: unknown): Promise<void>
@@ -95,10 +106,6 @@ class WebStore implements KeyValueStore {
 	}
 }
 
-export function createStore(): KeyValueStore {
-	return getChrome()?.storage?.local ? new ChromeStore() : new WebStore()
-}
-
 /**
  * Session storage: gone when the browser closes, which is exactly how long a browser-owned
  * id (a tab group id, say) means anything. A browser without the area falls back to the
@@ -108,18 +115,14 @@ export function createSessionStore(): KeyValueStore {
 	return getChrome()?.storage?.session ? new ChromeStore('session') : new WebStore()
 }
 
+/**
+ * The session keys this layer owns.
+ *
+ * The other session-scoped keys are named where they are used (`pendingPageTabs` in the worker,
+ * `search-tabs.v1` in `core/search`, `tab-groups.v1` in `core/tab-group`); they are not settings,
+ * and a catalogue of them here would be a second list to keep true.
+ */
 export const STORAGE_KEYS = {
-	settings: 'settings.v1',
-	onboarding: 'onboarding.v1',
-	uiState: 'ui-state.v1',
-	/**
-	 * Memory lives beside settings, not inside them: settings are rewritten on a 250 ms
-	 * debounce on every keystroke, and memory must stay out of that document so it can
-	 * be synced and exported on its own.
-	 */
-	memory: 'memory.v1',
-	/** The build that first ran, for `/proc/version`; see `platform/boot.ts`. */
-	install: 'install.v1',
-	/** When this browser session started, in the session area; see `platform/boot.ts`. */
+	/** When this browser session started; see `state/boot.ts`. */
 	sessionStart: 'session-start.v1',
 } as const

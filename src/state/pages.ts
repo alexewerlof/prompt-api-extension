@@ -2,9 +2,8 @@ import { Store } from '../core/store'
 import { pageHandle } from '../core/context/page-block'
 import { isPaste } from '../core/paste'
 import type { PageSnapshot } from '../core/types'
+import { persistChatEvents } from './chat-log'
 import { deletePages } from './database'
-import { forgetPageHandle } from './fs/pages'
-import { removePasteFile } from './fs/pastes'
 
 /**
  * Pages of the conversation on screen, in the order they were added.
@@ -61,21 +60,15 @@ export function nextPageHandle(pages: PageSnapshot[] = pagesStore.get()): string
  * Only one that has not reached a turn yet can go: once a turn carries its block the
  * attachment is part of the transcript, and the request that carried it has already been sent.
  *
- * A page leaves its document behind — the library copy is shared, so removing it from one chat
- * is not deleting it — while a paste takes its file with it, because the file was written for
- * this chat and nothing else can read it.
+ * The record is deleted and the removal appended to the log. There is no file to remove: the
+ * chat's `pages/` and `pastes/` directories are projections of these records, so a page that
+ * left the chat leaves its directory in the same transaction.
  */
 export async function removePage(page: PageSnapshot): Promise<boolean> {
 	if (page.messageId) return false
 	await deletePages([page.id])
 	pagesStore.set(pagesStore.get().filter((entry) => entry.id !== page.id))
-	if (isPaste(page)) {
-		await removePasteFile(page)
-		return true
-	}
-	// The handle is a name; the capture in the library stays, because another chat may hold it
-	// too and the user asked to remove it from one conversation, not to delete the document.
-	await forgetPageHandle(page)
+	persistChatEvents({ id: page.conversationId }, [{ type: 'page.removed', pageId: page.id }])
 	return true
 }
 

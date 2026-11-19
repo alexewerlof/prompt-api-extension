@@ -7,12 +7,12 @@ import { ensureInstallStamp, readBootStamps, recordSessionStart } from './boot'
  * would pass whatever the code did.
  */
 const state = vi.hoisted(() => ({
-	local: new Map<string, unknown>(),
+	meta: new Map<string, unknown>(),
 	session: new Map<string, unknown>(),
 	version: '3.0.0',
 }))
 
-vi.mock('./storage', () => {
+vi.mock('../platform/storage', () => {
 	const memory = (map: Map<string, unknown>) => ({
 		get: async <T>(key: string, fallback: T): Promise<T> => (map.has(key) ? (map.get(key) as T) : fallback),
 		set: async (key: string, value: unknown): Promise<void> => void map.set(key, value),
@@ -20,17 +20,22 @@ vi.mock('./storage', () => {
 		watch: () => () => {},
 	})
 	return {
-		STORAGE_KEYS: { install: 'install.v1', sessionStart: 'session-start.v1' },
-		createStore: () => memory(state.local),
+		STORAGE_KEYS: { sessionStart: 'session-start.v1' },
 		createSessionStore: () => memory(state.session),
 	}
 })
 
-vi.mock('./chrome', () => ({ getManifest: () => ({ name: 'Local Browser AI', version: state.version }) }))
+vi.mock('./db/kv', () => ({
+	readMeta: async (key: string) => state.meta.get(key),
+	writeMeta: async (key: string, value: unknown) => void state.meta.set(key, value),
+	removeMeta: async (key: string) => void state.meta.delete(key),
+}))
+
+vi.mock('../platform/chrome', () => ({ getManifest: () => ({ name: 'Local Browser AI', version: state.version }) }))
 
 beforeEach(() => {
 	vi.useFakeTimers()
-	state.local.clear()
+	state.meta.clear()
 	state.session.clear()
 	state.version = '3.0.0'
 })

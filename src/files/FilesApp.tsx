@@ -8,6 +8,11 @@ import type { FsStat } from '../core/fs/types'
 import { spanLimits } from '../app/resize'
 import { usePaneResize } from '../app/use-pane-resize'
 import { statPath } from '../state/fs/fs'
+import { reload as reloadTree } from '../state/fs/store'
+import { watchDatabase } from '../state/db/bus'
+import { listChatHeaders } from '../state/db/chats'
+import { deleteConversation } from '../state/database'
+import { chatSegment, CHAT_ROOT } from '../core/fs/mounts'
 import { settingsStatusStore } from '../state/settings'
 import { useStore } from '../app/useStore'
 import { FileContent } from './FileContent'
@@ -117,6 +122,17 @@ export function FilesApp({ initialRoute, initialPath }: FilesAppProps) {
 
 	const refresh = useCallback(() => setRevision((value) => value + 1), [])
 
+	/**
+	 * Read everything again: the dent tree from the database, then every pane.
+	 *
+	 * The tree is loaded once and kept in memory, so a write made elsewhere — a page added in
+	 * the panel, a chat deleted in Settings — is invisible until it is reloaded. That is what
+	 * Refresh does, and what the database channel does for the user.
+	 */
+	const reread = useCallback(() => {
+		void reloadTree().then(() => refresh())
+	}, [refresh])
+
 	/** Open every ancestor, so the tree shows the directory the middle pane is in. */
 	const reveal = useCallback((path: string) => {
 		setExpanded((current) => {
@@ -209,6 +225,17 @@ export function FilesApp({ initialRoute, initialPath }: FilesAppProps) {
 	 */
 	const deleted = useCallback(
 		(path: string) => {
+			// A chat's directory is the chat: removing it removes the chat, never only its place in
+			// the tree — otherwise history would list a chat with no files and the next boot would
+			// rebuild the directory it just lost.
+			if (dirname(path) === CHAT_ROOT) {
+				const segment = path.slice(CHAT_ROOT.length + 1)
+				void listChatHeaders().then(async (chats) => {
+					const chat = chats.find((entry) => chatSegment(entry.id) === segment)
+					if (chat) await deleteConversation(chat.id)
+					reread()
+				})
+			}
 			const nextCwd = cwd === path || cwd.startsWith(`${path}/`) ? dirname(path) : cwd
 			const insideDeleted = file !== null && (file === path || file.startsWith(`${path}/`))
 			const insideNewCwd = file !== null && (nextCwd === ROOT ? true : file.startsWith(`${nextCwd}/`))
@@ -222,9 +249,9 @@ export function FilesApp({ initialRoute, initialPath }: FilesAppProps) {
 			if (window.location.href !== url) window.history.replaceState(null, '', url)
 			// A resolve still in flight belongs to the world before the delete.
 			routeToken.current += 1
-			refresh()
+			reread()
 		},
-		[cwd, file, refresh, reveal],
+		[cwd, file, reread, reveal],
 	)
 
 	// The page opened on a path from the URL: its ancestors have to be open on the first paint.
@@ -234,8 +261,15 @@ export function FilesApp({ initialRoute, initialPath }: FilesAppProps) {
 
 	// A page opened before the tree exists has nothing to show, so the first listing waits.
 	useEffect(() => {
-		if (status === 'ready') refresh()
-	}, [status, refresh])
+		if (status === 'ready') reread()
+	}, [status, reread])
+
+	// A write in the panel — a page added, a chat deleted — reaches this page as one message.
+	useEffect(() => {
+		return watchDatabase((scope) => {
+			if (scope === 'chats' || scope === 'pages' || scope === 'fs') reread()
+		})
+	}, [reread])
 
 	/**
 	 * The URL is the router, and the browser owns it.
@@ -287,7 +321,7 @@ export function FilesApp({ initialRoute, initialPath }: FilesAppProps) {
 					<button
 						type="button"
 						className="button button--ghost button--sm"
-						onClick={refresh}
+						onClick={reread}
 						title="Read the tree again"
 					>
 						<RefreshCw size={14} />

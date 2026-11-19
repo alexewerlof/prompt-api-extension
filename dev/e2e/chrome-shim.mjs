@@ -4,8 +4,9 @@
  * ordinary web page.
  *
  * @param {object} config
- * @param {object} [config.settings] Seed for `chrome.storage.local["settings.v1"]`.
- * @param {Record<string, unknown>} [config.storage] Extra storage entries.
+ * @param {object} [config.settings] The settings document the app should treat as its row.
+ * @param {Record<string, unknown>} [config.storage] Extra entries for the harness's own store
+ *   (`memory.v1` is how a scenario seeds memory).
  * @param {object} [config.tab] The tab the extension is attached to.
  * @param {object} [config.extraction] Result returned by `tab.extract`.
  * @param {string} [config.selection] Text returned by `tab.selection`.
@@ -69,6 +70,24 @@ export function chromeShim(config = {}) {
 	function deleteStored(key) {
 		storage.delete(key)
 		deleted.add(key)
+	}
+
+	/**
+	 * Announce a database change the way the app does.
+	 *
+	 * A `BroadcastChannel` does not deliver a message to the channel object that sent it, but it
+	 * does deliver to every *other* object on the same name — including one created in this same
+	 * page. So the shim's own channel reaches the app's listener, which is what a scenario's
+	 * `setSettings` needs to make a running page re-read.
+	 */
+	function broadcast(scope) {
+		try {
+			const channel = new BroadcastChannel('local-browser-ai:db')
+			channel.postMessage({ scope })
+			channel.close()
+		} catch {
+			// No BroadcastChannel (an old engine): the write is still in the mirror.
+		}
 	}
 
 	const inertEvent = () => {
@@ -570,6 +589,9 @@ export function chromeShim(config = {}) {
 			storage.set('settings.v1', settings)
 			flushStorage()
 			notify('settings.v1', settings, oldValue)
+			// The app re-reads its settings when a surface announces a change; announcing one is
+			// what makes a scenario's write visible to a page that is already running.
+			broadcast('settings')
 		},
 		emit(event) {
 			const message = { __lbai_event__: true, event }
@@ -580,6 +602,24 @@ export function chromeShim(config = {}) {
 					// ignore
 				}
 			}
+		},
+		/**
+		 * The values the app should treat as its settings and memory rows.
+		 *
+		 * Settings and memory live in IndexedDB, which an init script cannot seed
+		 * deterministically, so the app asks here first and falls back to the database. A
+		 * harness with no `chrome` namespace would never reach this; a real extension does not
+		 * define the global at all.
+		 */
+		get seed() {
+			return { settings: storage.get('settings.v1'), memory: storage.get('memory.v1') }
+		},
+		/** The database this page uses; the app reads it before it opens anything. */
+		dbName: config.dbName || 'local-browser-ai',
+		/** Called by the app after every settings/memory write, so the accessors stay synchronous. */
+		remember(store, value) {
+			storage.set(store === 'settings' ? 'settings.v1' : 'memory.v1', value)
+			flushStorage()
 		},
 		async readSettings() {
 			return storage.get('settings.v1')

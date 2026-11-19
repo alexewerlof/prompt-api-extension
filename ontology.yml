@@ -13,7 +13,7 @@
 # or pipeline stage gets a line here in the same change that adds it.
 
 meta:
-    version: 27
+    version: 28
     updated: 2026-11-19
     status: contract
     shipped: false
@@ -21,9 +21,9 @@ meta:
 # The product and how one request is executed.
 harness:
     harness: the extension as a whole; code src/app, src/core, src/state; not agent framework, backend
-    conversation: the stored chat; code Conversation, conversationStore; ui Chat, Chats, New chat; not session, thread
-    open-chat: the chat the panel was showing, reopened on its next load; code restoreLastConversation, readOpenChatId, writeOpenChatId, ui-state.v1; not last session, restore point
-    session: a browser or client lifetime, never a chat; code chrome.storage.session, declarativeNetRequest session rules, MCP session; not chat, thread
+    conversation: the stored chat, which is its append-only log read back; code Conversation, conversationStore, foldChat, chats store; ui Chat, Chats, New chat; not session, thread
+    open-chat: the chat the panel was showing, reopened on its next load; code restoreLastConversation, readOpenChatId, writeOpenChatId, meta ui.state; not last session, restore point
+    session: a browser or client lifetime, never a chat, and the only thing chrome.storage.session may hold; code chrome.storage.session, declarativeNetRequest session rules, MCP session; not chat, thread
     message: one stored transcript item, either role; code ChatMessage, MessageItem; ui N messages; not bubble, entry
     prompt: the text the user submits; code QueuedPrompt, draftStore, submitPrompt; ui Message, Queue prompt; not question, query
     turn: one prompt plus its answer; code startTurn, keepRecentTurns; ui Keep recent turns; not round, iteration, exchange
@@ -98,14 +98,16 @@ filesystem:
     owner: the account a file belongs to, `user` for the panel and Settings and `lm` for the model; code FsIdentity, Permitted.owner, owner column; not author, creator, user
     account: one named identity a file can belong to, with a uid and a primary group, written in the two files that say who an owner name is; nothing in it grants access, because the modes do that; code Account, GroupAccount, ACCOUNTS, GROUPS, renderPasswd, renderGroup, accountOf, /etc/passwd, /etc/group; ui (read in the Files page and by the model); not login, credential, principal, identity
     working-directory: the chat directory a relative path resolves against; code defaultCwd, chatDirectory, resolvePath; not cwd, current directory, home
-    quarantine: the directory a raw capture waits in until it is scrubbed, with no bits at all for the model; code .incoming, MODE_DIR_PRIVATE, capture; not inbox, staging, temp
-    page-library: the shared directory every chat's page handles point into; code ~/.local/share/local-browser-ai/pages, PAGE_LIBRARY, page capture path; not downloads, cache, archive
+    page-library: the shared directory every chat's captured pages are listed in, rendered from the page records so a capture is never a second copy; code ~/.local/share/local-browser-ai/pages, PAGE_LIBRARY, pageFileName; ui pages; not downloads, cache, archive
     tab-file: one open tab as a single JSON file, because its fields are one record; it names the tab, its window, its position in that window's strip, its url, title and load status, its group and opener, and its favicon, while the file's own mtime is when the tab was last the visible one; code /proc/tabs/<id>.json, runtimeEntries, renderTab, TabEntry, TabStatus; ui Tabs; not tab directory, tab folder, tab record
     tab-list: every open tab, rendered on read, readable with no capture and no grant; code /proc/tabs, openTabsStore, refreshOpenTabs, OpenTab; ui Tabs; not tab panel, tab bar, open pages
     xdg-root: the directory a Linux convention puts configuration or app data in, so the tree needs no teaching; code XDG_CONFIG, XDG_DATA, MEMORY_DIR, SKILLS_DIR; not app folder, data dir, dot dir
     runtime-file: a `/proc` entry rendered from what the browser already reports, never stored; code /proc/version, /proc/cpuinfo, /proc/tabs/<id>.json, runtimeEntries, readRuntimeFacts; not system file, status file, mounts file
     rendered-file: a path a mount produces on read instead of storing, such as /etc/passwd or a chat's transcript; code MountProvider, providerEntries, ProviderEntry; not virtual file, generated file, view
-    transcript-file: the chat so far, rendered from the conversation record so the model can re-read what compaction dropped; code transcript.md, renderTranscript, summary.md; not history, log, export
+    transcript-file: the chat so far, folded out of its log on every read so the model can re-read what compaction dropped; code transcript.md, renderTranscript, foldChat, summary.md; not history, log, export
+    chat-log: a chat as an append-only list of lines, one per fact — a turn started, a request sent with its system prompt, a finished part, a tool call and its result, a turn finished — where the transcript is a fold of those lines; nothing rewrites a written line, so a correction is a new line; code src/core/log, events.ts, fold.ts, jsonl.ts, ChatEvent, ChatEventRow, ChatHeader, appendChatEvents, persistChatEvents, flushChatLog; ui history.jsonl; not history, transcript, message list, chat history, database
+    chat-header: what a chat is without folding its log — its title, dates, model, message count and summary — maintained in the same transaction as the append that changed it; code ChatHeader, chats store, ensureChat, listChatHeaders; not chat record, chat metadata, conversation
+    projection: a path rendered from the database when a directory is listed, never written at capture time, so two surfaces cannot disagree about what a chat holds; code providerEntries, ProviderEntry, chatEntries, pagesEntries, memoryEntries; ui (read in the Files page); not copy, cache, view, mirror
     shell: the read-only command line the model uses to look around the tree; one tool (`shell`) whose one argument is a command line; it runs as `lm`, so the modes decide what it can reach, its commands are joined by `|`, `;` or `&&`, and it has no redirection, variables, programs or network, while `*` and `?` are literal except in `find -name`; code src/core/fs/bin, src/core/fs/shell, runShell, runShellCommand, registry.ts, COMMANDS, describe.ts, SHELL_TOOL_DESCRIPTION, createHelpCommand; ui Run shell command, Using the shell; not terminal, console, bash, interpreter
     mount-command: the command that prints the mount table, one `mount`-style line per row, with what `lm` may write and what the directory holds; it replaced the shipped manual and `/proc/mounts`, because a command is named in the tool description while a file is a path to be guessed; code bin/mount.ts, MOUNT_DEVICE, mountFstype, mountFlags, MOUNTS, note; ui (read by the model as `mount`); not /proc/mounts, manual, documentation file
     find-command: the command that answers "where is that file", filtering by basename with `*` and `?` and bounding the walk with `-maxdepth` and `-type`; the matcher is linear and is not a `RegExp`, because a pattern from the model cannot be interrupted; code bin/find.ts, matchName, DEFAULT_MAXDEPTH, -name, -maxdepth, -type; ui (read by the model as `find`); not glob, regex, grep, locate

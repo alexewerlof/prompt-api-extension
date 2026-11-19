@@ -353,9 +353,19 @@ async function main() {
 				await mcpPage.close()
 			} else {
 				// Turning the option on is just a setting; loading it rebuilds the browser rules.
+				// It is written into the one database, the way the app writes it — the extension
+				// page has IndexedDB, and this is the same row `updateSettings` puts there.
 				await mcpPage.evaluate(async (url) => {
-					const key = 'settings.v1'
-					const stored = (await chrome.storage.local.get(key))[key] ?? {}
+					const db = await new Promise((resolve, reject) => {
+						const request = indexedDB.open('local-browser-ai')
+						request.onsuccess = () => resolve(request.result)
+						request.onerror = () => reject(request.error)
+					})
+					const stored = await new Promise((resolve, reject) => {
+						const request = db.transaction('settings', 'readonly').objectStore('settings').get('app')
+						request.onsuccess = () => resolve(request.result)
+						request.onerror = () => reject(request.error)
+					})
 					const tools = { ...(stored.tools ?? {}), enabled: [], autoApprove: [], mcp: [] }
 					tools.mcp = [
 						{
@@ -369,7 +379,13 @@ async function main() {
 							stripOrigin: true,
 						},
 					]
-					await chrome.storage.local.set({ [key]: { ...stored, version: 6, tools } })
+					await new Promise((resolve, reject) => {
+						const tx = db.transaction('settings', 'readwrite')
+						tx.objectStore('settings').put({ ...stored, tools }, 'app')
+						tx.oncomplete = () => resolve()
+						tx.onerror = () => reject(tx.error)
+					})
+					db.close()
 				}, mcp.url)
 
 				await mcpPage.reload()

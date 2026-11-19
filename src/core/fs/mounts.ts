@@ -1,4 +1,4 @@
-import { canWrite, LM_ACCESS, MODE_DIR, MODE_DIR_PRIVATE, MODE_DIR_SCRATCH, MODE_DIR_SHARED } from './mode'
+import { canWrite, LM_ACCESS, MODE_DIR, MODE_DIR_SCRATCH, MODE_DIR_SHARED } from './mode'
 import { isWithinMount, pathSegments } from './path'
 import { FS_GROUP, type FsIdentity } from './types'
 
@@ -30,7 +30,7 @@ import { FS_GROUP, type FsIdentity } from './types'
 export type MountKind = 'real' | 'virtual'
 
 /** The providers a mount can name. Each is implemented in the state layer. */
-export type MountProviderId = 'runtime' | 'chats' | 'accounts' | 'commands'
+export type MountProviderId = 'runtime' | 'chats' | 'accounts' | 'commands' | 'pages' | 'memory'
 
 export interface Mount {
 	path: string
@@ -152,6 +152,7 @@ export const MOUNTS: readonly Mount[] = [
 	{
 		path: MEMORY_DIR,
 		kind: 'real',
+		provider: 'memory',
 		owner: 'user',
 		group: FS_GROUP,
 		mode: MODE_DIR_SHARED,
@@ -170,20 +171,12 @@ export const MOUNTS: readonly Mount[] = [
 	{
 		path: PAGE_LIBRARY,
 		kind: 'real',
+		provider: 'pages',
 		owner: 'user',
 		group: FS_GROUP,
 		mode: MODE_DIR,
 		denied: 'ask',
 		note: 'Captured pages shared by every chat.',
-	},
-	{
-		path: `${PAGE_LIBRARY}/.incoming`,
-		kind: 'real',
-		owner: 'user',
-		group: 'user',
-		mode: MODE_DIR_PRIVATE,
-		denied: 'fail',
-		note: 'Raw captures waiting to be scrubbed. Not readable by the model.',
 	},
 	{
 		path: '/proc',

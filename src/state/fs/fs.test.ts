@@ -21,6 +21,9 @@ import {
 } from './fs'
 import { setFilesystemContext } from './providers'
 import type { TabEntry } from './providers'
+import { clearChats, writeChatLog } from '../db/chats'
+import { writeMemoryDocument } from '../db/kv'
+import { savePage } from '../database'
 import * as store from './store'
 
 const CHAT = 'c1'
@@ -67,6 +70,7 @@ async function code(promise: Promise<unknown>): Promise<string> {
 
 beforeEach(async () => {
 	store.reset()
+	await clearChats()
 	setFilesystemContext({ conversationId: CHAT })
 	await initFilesystem()
 	await ensureChatDirectory(CHAT)
@@ -87,7 +91,7 @@ describe('initFilesystem', () => {
 		expect((await statPath(MEMORY_DIR)).mode).toBe(0o770)
 		expect((await statPath(SKILLS_DIR)).mode).toBe(0o750)
 		expect((await statPath(SCRATCH)).mode).toBe(0o1770)
-		expect((await statPath(`${PAGE_LIBRARY}/.incoming`)).mode).toBe(0o700)
+		expect((await statPath(PAGE_LIBRARY)).mode).toBe(0o750)
 	})
 
 	it('names a chat directory by its path segment, not by its stored id', async () => {
@@ -205,43 +209,38 @@ describe('writing and reading', () => {
 	})
 })
 
-describe('the capture quarantine', () => {
-	it('stays out of a listing and out of reach', async () => {
-		const pages = (await listPath(PAGE_LIBRARY)).map((entry) => entry.name)
-		expect(pages).toEqual([])
-		expect(await code(readText(`${PAGE_LIBRARY}/.incoming/raw.md`))).toBe('EACCES')
-	})
-
-	it('is readable by the user, who does the scrubbing', async () => {
-		await writeText(`${PAGE_LIBRARY}/.incoming/raw.md`, 'raw', USER_ACCESS)
-		expect(await readText(`${PAGE_LIBRARY}/.incoming/raw.md`, USER_ACCESS)).toBe('raw')
-	})
-
-	it('shows a dot entry only when a caller asks for it, which is what the explorer does', async () => {
-		await writeText(`${PAGE_LIBRARY}/.incoming/raw.md`, 'raw', USER_ACCESS)
-		await writeText(`${PAGE_LIBRARY}/acme-pricing.md`, 'Price', USER_ACCESS)
-
-		const hidden = (await listPath(PAGE_LIBRARY)).map((entry) => entry.name)
-		expect(hidden).toEqual(['acme-pricing.md'])
-
-		const shown = (await listPath(PAGE_LIBRARY, USER_ACCESS, '/', { hidden: true })).map((entry) => entry.name)
-		expect(shown).toEqual(['.incoming', 'acme-pricing.md'])
-	})
-})
-
 describe('links', () => {
 	it('follows a symlink and shows it as a link in a listing', async () => {
-		const library = await writeText(`${PAGE_LIBRARY}/acme-pricing.md`, 'Price: 42', USER_ACCESS)
-		await createSymlink('pages/p1', library.path, USER_ACCESS)
+		const target = await writeText(`${HOME}/Documents/pricing.md`, 'Price: 42', USER_ACCESS)
+		await createSymlink('p1', target.path, USER_ACCESS)
 
-		expect(await readText('pages/p1')).toBe('Price: 42')
-		const [link] = await listPath('pages')
+		expect(await readText('p1')).toBe('Price: 42')
+		const list = await listPath('.')
+		const link = list.find((entry) => entry.name === 'p1')
 		expect(link?.type).toBe('symlink')
-		expect(link?.target).toBe(library.path)
+		expect(link?.target).toBe(target.path)
 	})
 
-	it('keeps the model from inventing a page handle', async () => {
-		expect(await code(createSymlink('pages/p9', `${PAGE_LIBRARY}/x.md`))).toBe('EACCES')
+	it('keeps the model from editing a page the chat projects', async () => {
+		await clearChats()
+		await writeChatLog(conversationWith([]))
+		await savePage({
+			id: 'page_1',
+			conversationId: CHAT,
+			handle: 'p1',
+			url: 'https://example.com/pricing',
+			title: 'Pricing',
+			markdown: '# Pricing',
+			outline: [],
+			chunks: [],
+			capturedAt: 1_700_000_000_000,
+			truncated: false,
+			totalChars: 9,
+			block: '## Page p1 — Pricing',
+		})
+		// `pages/p1` is the page record. It is a file to read and never a name to create or write.
+		expect(await code(writeText('pages/p1', 'rewritten'))).toBe('EACCES')
+		expect(await code(createSymlink('pages/p9', `${HOME}/Documents/x.md`))).toBe('ENOENT')
 	})
 
 	it('stops a symlink loop instead of spinning', async () => {
@@ -251,10 +250,10 @@ describe('links', () => {
 	})
 
 	it('gives a shared file two names and a link count of 2', async () => {
-		await writeText(`${PAGE_LIBRARY}/acme-pricing.md`, 'Price: 42', USER_ACCESS)
-		const linked = await createHardLink('pages/p2', `${PAGE_LIBRARY}/acme-pricing.md`, USER_ACCESS)
+		await writeText(`${HOME}/Documents/shared.md`, 'Price: 42', USER_ACCESS)
+		const linked = await createHardLink('copy.md', `${HOME}/Documents/shared.md`, USER_ACCESS)
 		expect(linked.nlink).toBe(2)
-		expect(await readText('pages/p2')).toBe('Price: 42')
+		expect(await readText('copy.md')).toBe('Price: 42')
 	})
 
 	it('refuses to link a directory', async () => {
@@ -289,16 +288,16 @@ describe('directories and removal', () => {
 	})
 
 	it('refuses to remove a mount point or the directory above one', async () => {
-		expect(await code(removePath(`${PAGE_LIBRARY}/.incoming`, USER_ACCESS, '/'))).toBe('EACCES')
+		expect(await code(removePath(PAGE_LIBRARY, USER_ACCESS, '/'))).toBe('EACCES')
 		expect(await code(removePath('/home', USER_ACCESS, '/'))).toBe('EACCES')
 		expect(await code(removePath('/var', USER_ACCESS, '/'))).toBe('EACCES')
 		expect(await code(removePath('/tmp', USER_ACCESS, '/'))).toBe('EACCES')
 	})
 
 	it('keeps a shared inode alive while another name remains', async () => {
-		const written = await writeText(`${PAGE_LIBRARY}/p.md`, 'x', USER_ACCESS)
-		await createHardLink('pages/p2', `${PAGE_LIBRARY}/p.md`, USER_ACCESS)
-		await removePath('pages/p2', USER_ACCESS)
+		const written = await writeText(`${HOME}/Documents/p.md`, 'x', USER_ACCESS)
+		await createHardLink('p2.md', `${HOME}/Documents/p.md`, USER_ACCESS)
+		await removePath('p2.md', USER_ACCESS)
 		expect(store.getInode(written.inode)).toBeDefined()
 	})
 })
@@ -328,10 +327,9 @@ describe('rendered mounts', () => {
 	})
 
 	it('dates a rendered file by its source, and says so when it has no time', async () => {
-		const conversation = { ...conversationWith([]), updatedAt: 1_700_000_001_000 }
+		await writeChatLog({ ...conversationWith([]), updatedAt: 1_700_000_001_000 })
 		setFilesystemContext({
 			conversationId: CHAT,
-			conversation,
 			installedAt: 1_700_000_000_000,
 			startedAt: 1_700_000_000_500,
 		})
@@ -342,10 +340,9 @@ describe('rendered mounts', () => {
 		expect((await statPath('/proc/cpuinfo')).mtime).toBe(1_700_000_000_500)
 	})
 
-	it('renders the chat transcript and its summary next to the stored files', async () => {
-		setFilesystemContext({
-			conversationId: CHAT,
-			conversation: conversationWith([
+	it('renders the chat log and transcript next to the stored files', async () => {
+		await writeChatLog(
+			conversationWith([
 				{
 					id: 'm1',
 					role: 'user',
@@ -361,11 +358,17 @@ describe('rendered mounts', () => {
 					status: 'complete',
 				},
 			]),
-		})
+		)
+		setFilesystemContext({ conversationId: CHAT })
 		await writeText('draft.md', 'mine')
 
 		const names = (await listPath('.')).map((entry) => entry.name)
-		expect(names).toEqual(['draft.md', 'pages', 'pastes', 'memory', 'transcript.md'].sort())
+		expect(names).toEqual(['draft.md', 'history.jsonl', 'pages', 'pastes', 'transcript.md'].sort())
+
+		// The log is the record; the transcript is the fold of it.
+		const log = await readText('history.jsonl')
+		expect(log.trim().split('\n')).toHaveLength(3)
+		expect(JSON.parse(log.split('\n')[1] ?? '{}')).toMatchObject({ type: 'message.imported' })
 
 		const transcript = await readText('transcript.md')
 		expect(transcript).toContain('# Pricing research')
@@ -374,8 +377,97 @@ describe('rendered mounts', () => {
 	})
 
 	it('hides a rendered file from writes', async () => {
-		setFilesystemContext({ conversationId: CHAT, conversation: conversationWith([]) })
+		await writeChatLog(conversationWith([]))
+		setFilesystemContext({ conversationId: CHAT })
 		expect(await code(writeText('transcript.md', 'rewritten'))).toBe('EACCES')
+	})
+
+	it('sizes a projection without rendering it, and renders it only on read', async () => {
+		await writeChatLog(
+			conversationWith([
+				{
+					id: 'm1',
+					role: 'user',
+					parts: [{ type: 'text', text: 'What does it cost?' }],
+					createdAt: 0,
+					status: 'complete',
+				},
+			]),
+		)
+		setFilesystemContext({ conversationId: CHAT })
+
+		// The writer counts its own lines, so the log's size is the file's size with no render.
+		const logText = await readText('history.jsonl')
+		expect((await statPath('history.jsonl')).size).toBe(logText.length)
+
+		// A transcript can only be sized by producing it, so it reports 0 until someone reads it —
+		// which is what `/proc` reports for its own files, and never a wrong number.
+		expect((await statPath('transcript.md')).size).toBe(0)
+		const transcript = await readText('transcript.md')
+		expect(transcript.length).toBeGreaterThan(0)
+		expect((await statPath('transcript.md')).size).toBe(0)
+
+		// Listing the directory renders neither: the sizes are what the headers say.
+		const listed = await listPath('.')
+		expect(listed.find((entry) => entry.name === 'history.jsonl')?.size).toBe(logText.length)
+		expect(listed.find((entry) => entry.name === 'transcript.md')?.size).toBe(0)
+	})
+
+	it('sizes a page file by the record it is a view of', async () => {
+		await writeChatLog(conversationWith([]))
+		await savePage({
+			id: 'page_1',
+			conversationId: CHAT,
+			handle: 'p1',
+			url: 'https://example.com/pricing',
+			title: 'Pricing',
+			markdown: '# Pricing\n\nThree plans.\n',
+			outline: [],
+			chunks: [],
+			capturedAt: 1_700_000_000_000,
+			truncated: false,
+			totalChars: 24,
+			block: '## Page p1 — Pricing',
+		})
+		setFilesystemContext({ conversationId: CHAT })
+
+		expect((await statPath('pages/p1')).size).toBe(24)
+		// Reading it is the document: frontmatter, then the record's markdown.
+		expect(await readText('pages/p1')).toContain('# Pricing')
+	})
+
+	it('renders memory as one read-only file per live item', async () => {
+		await writeMemoryDocument({
+			version: 1,
+			items: [
+				{
+					id: 'mem_pref',
+					title: 'Prefers tabs',
+					text: 'Use tabs for indentation.',
+					mode: 'always',
+					scope: 'global',
+					createdAt: 1_700_000_000_000,
+					updatedAt: 1_700_000_000_000,
+				},
+				{
+					id: 'mem_gone',
+					title: 'Deleted fact',
+					text: 'Forgotten.',
+					mode: 'auto',
+					scope: 'global',
+					createdAt: 1,
+					updatedAt: 1,
+					deletedAt: 2,
+				},
+			],
+		})
+
+		const names = (await listPath(MEMORY_DIR)).map((entry) => entry.name)
+
+		// A tombstone is not a file, which is what makes deleting one visible here too.
+		expect(names).toEqual(['prefers-tabs-pref.md'])
+		expect(await readText(`${MEMORY_DIR}/prefers-tabs-pref.md`)).toContain('Use tabs for indentation.')
+		expect(await code(writeText(`${MEMORY_DIR}/prefers-tabs-pref.md`, 'rewritten'))).toBe('EACCES')
 	})
 
 	it('renders every open tab as one JSON file, and stores none of them', async () => {

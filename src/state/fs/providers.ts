@@ -1,11 +1,19 @@
-import { chatSegment, BIN_DIR } from '../../core/fs/mounts'
+import { chatSegment, BIN_DIR, CHAT_ROOT, MEMORY_DIR, PAGE_LIBRARY, PASTE_DIR } from '../../core/fs/mounts'
 import { renderGroup, renderPasswd } from '../../core/fs/accounts'
 import { executableFiles } from '../../core/fs/bin/executables'
+import { renderFrontmatter } from '../../core/fs/frontmatter'
 import { SYSTEM_NAME } from '../../core/fs/system'
 import type { MountProviderId } from '../../core/fs/mounts'
 import type { ProviderEntry } from '../../core/fs/types'
-import type { Conversation } from '../../core/types'
-import type { ConversationMeta } from '../database'
+import type { Conversation, PageSnapshot } from '../../core/types'
+import type { ChatHeader } from '../../core/log/events'
+import { foldChat } from '../../core/log/fold'
+import { renderChatJsonl } from '../../core/log/jsonl'
+import { liveMemories, normalizeMemoryDocument } from '../../core/memory'
+import { allPages } from '../database'
+import { listChatHeaders, readChatRows } from '../db/chats'
+import { readMemoryDocument } from '../db/kv'
+import { pageFileName, pasteFileName, renderPageDocument, slugify } from '../../core/fs/library'
 
 /**
  * The files a mount renders instead of storing.
@@ -66,10 +74,6 @@ export interface TabEntry {
 export interface FilesystemContext {
 	/** The chat the panel is showing. Its directory is the working directory. */
 	conversationId?: string
-	/** The open chat, for `transcript.md` and `summary.md`. */
-	conversation?: Conversation | null
-	/** Every stored chat, for the index. */
-	chats?: ConversationMeta[]
 	/** Every open tab, metadata only, for `/proc/tabs`. */
 	tabs?: ReadonlyArray<TabEntry>
 	/** What `/proc/version` and `/proc/cpuinfo` report. */
@@ -103,6 +107,10 @@ export async function providerEntries(provider: MountProviderId, dir: string): P
 			return runtimeEntries(dir)
 		case 'chats':
 			return chatEntries(dir)
+		case 'pages':
+			return pagesEntries(dir)
+		case 'memory':
+			return memoryEntries(dir)
 	}
 }
 
@@ -238,49 +246,110 @@ function renderVersion(): string {
 
 /* --------------------------------------------------------------------- chats */
 
-const CHAT_ROOT = '/var/chats'
-
+/**
+ * `/var/chats` and everything below it, read from the chat log.
+ *
+ * Every stored chat has a directory — not just the open one — and every file in it is a view
+ * of the database rather than a copy: `history.jsonl` is the log itself, `transcript.md` is the
+ * fold of it, and `pages/` and `pastes/` are the chat's page records. Nothing is written at
+ * capture time, so the panel and the explorer cannot disagree about what a chat holds: they
+ * read the same rows.
+ */
 async function chatEntries(dir: string): Promise<ProviderEntry[]> {
+	if (!dir.startsWith(CHAT_ROOT)) return []
+	const headers = await listChatHeaders()
 	if (dir === CHAT_ROOT) {
-		// The index changed when the newest chat did.
-		const at = (context.chats ?? []).reduce((newest, chat) => Math.max(newest, chat.lastMessageAt), 0)
-		return [{ name: 'index.md', kind: 'file', text: chatIndex(), mode: 0o440, at }]
+		// The chat directories themselves are real (they are the shell's working directories);
+		// only the index is rendered, because nothing has to be written to keep it current.
+		const at = headers.reduce((newest, header) => Math.max(newest, header.updatedAt), 0)
+		return [{ name: 'index.md', kind: 'file', text: chatIndex(headers), mode: 0o440, at }]
 	}
-	const segment = dir.slice(CHAT_ROOT.length + 1)
-	if (!dir.startsWith(`${CHAT_ROOT}/`) || segment.includes('/')) return []
-	// The directory is named by the id's path segment, not by the id: `chat_` is a log prefix.
-	if (segment !== (context.conversationId ? chatSegment(context.conversationId) : undefined)) return []
+	const [segment, ...rest] = dir.slice(CHAT_ROOT.length + 1).split('/')
+	const header = headers.find((entry) => chatSegment(entry.id) === segment)
+	if (!header) return []
+	if (rest.length === 0) return chatDirectoryEntries(header)
+	if (rest.length === 1 && rest[0] === 'pages') return chatPageEntries(header.id, false)
+	if (rest.length === 1 && rest[0] === PASTE_DIR) return chatPageEntries(header.id, true)
+	return []
+}
 
-	const conversation = context.conversation
-	if (!conversation) return []
-	// Both files are views of the conversation record, so they changed when it did.
+/**
+ * The files of one chat.
+ *
+ * None of them is rendered here. `ls` needs a name, a mode and a date, and both documents come
+ * from the same log: producing them for a listing would fold a whole chat every time a directory
+ * is listed — which is once per keystroke in the shell, and once per click in the explorer. So
+ * each states what it can (the log's size is exact, because the writer counts its lines) and
+ * renders when someone actually reads it.
+ */
+function chatDirectoryEntries(header: ChatHeader): ProviderEntry[] {
 	const entries: ProviderEntry[] = [
+		{
+			name: 'history.jsonl',
+			kind: 'file',
+			mode: 0o440,
+			at: header.updatedAt,
+			size: header.bytes,
+			read: async () => renderChatJsonl(await readChatRows(header.id)),
+		},
 		{
 			name: 'transcript.md',
 			kind: 'file',
-			text: renderTranscript(conversation),
 			mode: 0o440,
-			at: conversation.updatedAt,
+			at: header.updatedAt,
+			read: async () => {
+				const rows = await readChatRows(header.id)
+				return renderTranscript(
+					foldChat(
+						header,
+						rows.map((row) => row.event),
+					),
+				)
+			},
 		},
 	]
-	if (conversation.summary) {
+	if (header.summary) {
+		// The summary is already a string on the header, so it is cheaper to hand over than to defer.
 		entries.push({
 			name: 'summary.md',
 			kind: 'file',
-			text: conversation.summary.text,
+			text: header.summary.text,
 			mode: 0o440,
-			at: conversation.summary.createdAt,
+			at: header.summary.createdAt,
 		})
 	}
+	entries.push({ name: 'pages', kind: 'dir' }, { name: PASTE_DIR, kind: 'dir' })
 	return entries
 }
 
-function chatIndex(): string {
-	const chats = context.chats ?? []
-	if (chats.length === 0) return '# Chats\n\nNo stored chats yet.\n'
-	const lines = chats.map(
-		(chat) =>
-			`- ${new Date(chat.lastMessageAt).toISOString().slice(0, 10)} — ${chat.title || '(untitled)'} — ${chatSegment(chat.id)} — ${chat.messageCount} messages`,
+/** One chat's pages, or its pastes: a view over the `pages` records, not a second copy. */
+async function chatPageEntries(conversationId: string, pastes: boolean): Promise<ProviderEntry[]> {
+	const pages = (await allPages()).filter(
+		(page) => page.conversationId === conversationId && (page.kind === 'paste') === pastes,
+	)
+	return pages.map((page) => ({
+		name: pastes ? pasteName(page) : page.handle,
+		kind: 'file',
+		mode: 0o440,
+		at: page.capturedAt,
+		// The record's own size; the frontmatter adds a line or two on top.
+		size: page.totalChars,
+		read: async () => renderPageDocument(page),
+	}))
+}
+
+/** A paste keeps the name its block printed, so `cat pastes/<name>` answers what the block named. */
+function pasteName(page: PageSnapshot): string {
+	const path = page.filePath
+	if (path) return path.slice(path.lastIndexOf('/') + 1)
+	return pasteFileName(page.title || page.handle, page.capturedAt)
+}
+
+function chatIndex(headers: ChatHeader[]): string {
+	if (headers.length === 0) return '# Chats\n\nNo stored chats yet.\n'
+	const lines = headers.map(
+		(header) =>
+			`- ${new Date(header.lastMessageAt).toISOString().slice(0, 10)} — ${header.title || '(untitled)'} — ${chatSegment(header.id)} — ${header.messageCount} messages`,
 	)
 	return `# Chats\n\nThe name after the title is the directory under /var/chats.\n\n${lines.join('\n')}\n`
 }
@@ -299,4 +368,63 @@ function renderTranscript(conversation: Conversation): string {
 		lines.push('')
 	}
 	return lines.join('\n')
+}
+
+/* ------------------------------------------------------------------- library */
+
+/**
+ * The shared page library: every capture any chat holds, one file each.
+ *
+ * The name carries the host, the path and the capture stamp, so two captures of one page are
+ * two files and "what changed?" is a question the tree can answer. Deduplicated by name,
+ * because two chats that captured the same page in the same second hold the same document.
+ */
+async function pagesEntries(dir: string): Promise<ProviderEntry[]> {
+	if (dir !== PAGE_LIBRARY) return []
+	const seen = new Set<string>()
+	const entries: ProviderEntry[] = []
+	for (const page of await allPages()) {
+		if (page.kind === 'paste') continue
+		const name = pageFileName(page)
+		if (seen.has(name)) continue
+		seen.add(name)
+		// A library listing names every capture; the markdown is read only when one is opened.
+		entries.push({
+			name,
+			kind: 'file',
+			mode: 0o440,
+			at: page.capturedAt,
+			size: page.totalChars,
+			read: async () => renderPageDocument(page),
+		})
+	}
+	return entries
+}
+
+/* -------------------------------------------------------------------- memory */
+
+/**
+ * Memory as files, one per live item.
+ *
+ * Read-only, and read from its own row rather than from `memoryStore`: the explorer is a page
+ * of its own and never calls `initMemory`, and a projection that only worked in the panel would
+ * be empty in the one place a user goes to check it.
+ */
+async function memoryEntries(dir: string): Promise<ProviderEntry[]> {
+	if (dir !== MEMORY_DIR) return []
+	const document = normalizeMemoryDocument(await readMemoryDocument(), Date.now())
+	return liveMemories(document.items).map((item) => ({
+		name: `${slugify(item.title || item.text, 40)}-${item.id.replace(/^mem_/, '')}.md`,
+		kind: 'file',
+		text: renderFrontmatter(
+			{
+				title: item.title || '',
+				mode: item.mode,
+				updated: new Date(item.updatedAt).toISOString(),
+			},
+			item.text,
+		),
+		mode: 0o440,
+		at: item.updatedAt,
+	}))
 }
