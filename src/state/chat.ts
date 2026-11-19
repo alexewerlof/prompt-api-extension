@@ -39,6 +39,7 @@ import { memoryAccess, memoryStore } from './memory'
 import { buildMcpTools, enabledMcpServers, mcpWarningsStore, type McpToolBundle } from './mcp'
 import { deleteConversation, loadConversation, loadPages, savePage } from './database'
 import { listChatHeaders } from './db/chats'
+import { allocateChatId } from './db/chat-id'
 import { flushChatLog, persistChatEvents } from './chat-log'
 import { clearOpenChatId, readOpenChatId, writeOpenChatId } from './panel-state'
 import {
@@ -84,10 +85,21 @@ export interface ContextSnapshot {
 	budget: TokenBudget | null
 }
 
-export function createConversation(model: ModelRef | null): Conversation {
+/**
+ * The name the panel holds a chat under before the database has named it.
+ *
+ * The store is seeded when this module loads, and a chat's id comes from an IndexedDB
+ * transaction, which cannot run there. `ensureChatId` replaces it during boot, before the
+ * panel paints and so before anything can be written to it. Exported so a test can put the
+ * store back into the state a freshly loaded panel is in.
+ */
+export const PENDING_CHAT_ID = 'new'
+
+/** A chat with the number its caller allocated (`allocateChatId`), and nothing on it yet. */
+export function createConversation(model: ModelRef | null, id: string): Conversation {
 	const timestamp = now()
 	return {
-		id: createId('chat'),
+		id,
 		title: 'New chat',
 		createdAt: timestamp,
 		updatedAt: timestamp,
@@ -98,7 +110,7 @@ export function createConversation(model: ModelRef | null): Conversation {
 	}
 }
 
-export const conversationStore = new Store<Conversation>(createConversation(null))
+export const conversationStore = new Store<Conversation>(createConversation(null, PENDING_CHAT_ID))
 // The panel opens on a fresh chat, so its queue starts empty.
 bindQueue(conversationStore.get().id)
 export const runStore = new Store<RunState>({ status: 'idle' })
@@ -284,11 +296,33 @@ export function refreshContext(): void {
 
 /* ------------------------------------------------------------------ actions */
 
-export function newChat(): void {
+/**
+ * Give the chat on screen its number, if it does not have one yet.
+ *
+ * Called once, from boot: the chat the panel opens on is created when this module loads, and
+ * it cannot have an id before a database transaction has run. A restored chat already has
+ * one, so this leaves it alone.
+ */
+export async function ensureChatId(): Promise<void> {
+	const conversation = conversationStore.get()
+	if (conversation.id !== PENDING_CHAT_ID) return
+	conversationStore.set({ ...conversation, id: await allocateChatId() })
+	// The queue was bound to the placeholder at load time; nothing can be in it yet.
+	bindQueue(conversationStore.get().id)
+}
+
+/**
+ * Start a new chat, with the next number.
+ *
+ * The number is taken before anything is swapped, so a run still streaming keeps writing to
+ * the chat it belongs to until the new one is ready to replace it.
+ */
+export async function newChat(): Promise<void> {
+	const id = await allocateChatId()
 	stopGeneration()
 	const settings = settingsStore.get()
 	const previous = conversationStore.get()
-	const conversation = createConversation(previous.model ?? settings.defaultModel)
+	const conversation = createConversation(previous.model ?? settings.defaultModel, id)
 	commit(conversation)
 	// Pages belong to the chat that added them, so a new chat starts empty.
 	bindPages([])
@@ -339,7 +373,7 @@ export async function removeConversation(id: string): Promise<void> {
 	// The directory goes with the chat: it is the chat's place in the tree, and leaving it
 	// behind would make `/var/chats` claim a chat that history no longer lists.
 	await reconcileChatDirectories((await listChatHeaders()).map((header) => header.id))
-	if (conversationStore.get().id === id) newChat()
+	if (conversationStore.get().id === id) await newChat()
 }
 
 /**

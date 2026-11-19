@@ -80,7 +80,7 @@ export function App() {
 
 	return (
 		<div className="page app">
-			<Header conversation={conversation} onNew={() => newChat()} onHistory={() => setHistoryOpen(true)} />
+			<Header conversation={conversation} onNew={() => void newChat()} onHistory={() => setHistoryOpen(true)} />
 
 			{noModel && (
 				<div className="notice notice--strip">
@@ -210,7 +210,7 @@ export function App() {
 				onClose={() => setHistoryOpen(false)}
 				onOpen={(id) => void openConversation(id)}
 				onDelete={(id) => void removeConversation(id)}
-				onNew={() => newChat()}
+				onNew={() => void newChat()}
 			/>
 		</div>
 	)

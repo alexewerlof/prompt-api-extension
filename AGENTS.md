@@ -436,10 +436,19 @@ its own mode on its inode, and a rendered file states its own. A chat directory 
 that way, not because its mount says so — which is why there is no wildcard mount, and why `/var/chats` can render
 `index.md` and hold real chat directories at once.
 
-**A chat directory is named by its segment, not by its id.** The stored id keeps the `chat_` prefix `createId` adds, so
-a log or a console names a chat recognisably; the path segment drops it, because `/var/chats/` already says what the
-prefix would (`chatSegment`). Old and new chats therefore share one shape of path, and the directory is created by
-`reconcileChatDirectories` (once per stored chat, and removed when the chat is gone) rather than by a rename.
+**A chat is named by a number, and that number is what its directory is called.** A chat's id is the one identifier that
+reaches the prompt — the shell's echo names the working directory in every result (`/var/chats/7$ cat pages/p1`) — so a
+uuid there would be paid for on every command and say nothing. `allocateChatId` hands out the next number from a counter
+in `meta`, read, incremented and written in one readwrite transaction that also checks the `chats` store: IndexedDB
+serializes those across windows, so two panels creating a chat at the same moment get two numbers, and a number a header
+already holds is never handed out again — which is what makes a counter row that went missing cost one skipped number
+instead of two chats sharing a log. The store is seeded before any transaction can run, so the panel's first chat
+carries `PENDING_CHAT_ID` until `ensureChatId` names it during boot, before the first paint and before anything can be
+written to it. `chatSegment` still drops a `chat_` prefix, because a chat an earlier build stored has a `chat_<uuid>` id
+and keeping the path shape identical means never having two kinds of chat directory. That number is also the one thing
+the user can look up from the panel: the title's tooltip is `Title · 7`, because the id is internal and the title is
+what they hover, and nothing else in the panel shows it. The directory is created by `reconcileChatDirectories` (once
+per stored chat, and removed when the chat is gone) rather than by a rename.
 
 **Modes describe the model, not the user.** `user` (the panel and Settings) is root and skips every check, because a
 mode must never be able to lock the user out of their own data. `lm` is the model, in group `agents`; a sub-agent will

@@ -250,10 +250,11 @@ export function isMountAncestor(path: string): boolean {
 /**
  * The directory name for one chat.
  *
- * The stored id carries a `chat_` prefix so a debug log is readable; a path segment does not
- * need it, because `/var/chats/` already says everything the prefix would. Dropping it here
- * rather than changing the id keeps the storage key stable for chats saved before this rule
- * existed, and gives old and new chats the same shape of path.
+ * A chat's id is a number (`allocateChatId`), which is what a path segment should be: the path
+ * is in the working-directory echo of every shell result, so every character there is paid for
+ * on every command. A `chat_` prefix is dropped rather than kept, because `/var/chats/` already
+ * says what it would. That is also what lets a chat stored by an earlier build — whose id was
+ * `chat_<uuid>` — keep a path of exactly the same shape.
  *
  * Anything outside the character set a path segment can hold is replaced, so a stored id can
  * never introduce a separator or a traversal.

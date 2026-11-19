@@ -1,6 +1,7 @@
 import {
 	appendPage,
 	conversationStore,
+	ensureChatId,
 	flushPersistence,
 	newChat,
 	refreshContext,
@@ -494,7 +495,7 @@ async function runPendingOmniboxPrompt(): Promise<void> {
 async function startOmniboxChat(prompt: OmniboxPrompt): Promise<void> {
 	// Asking for this chat is asking not to stay in the one on screen, which is stopped
 	// and stays in Chats.
-	newChat()
+	await newChat()
 	// A page that could not be read puts its message above the composer; the prompt is
 	// still what the user typed, so it is sent either way.
 	if (prompt.tabId !== undefined) await queuePageAdd(prompt.tabId)
@@ -537,6 +538,10 @@ export async function bootstrap(): Promise<void> {
 			// works, it is simply new.
 		}
 	}
+
+	// The chat in the store was created before a database existed to name it, and the panel
+	// must not paint — or send — before it has its number. A restored chat already has one.
+	await ensureChatId()
 
 	const settings = settingsStore.get()
 	const conversation = conversationStore.get()

@@ -13,7 +13,9 @@ export function Header({
 }) {
 	return (
 		<header className="header">
-			<span className="header__title" title={conversation.title}>
+			{/* The title is cut with an ellipsis, so the tooltip spells it out — and it carries
+			    the chat's number, which is the name of its directory in `/var/chats`. */}
+			<span className="header__title" title={`${conversation.title} · ${conversation.id}`}>
 				{conversation.title}
 			</span>
 			<button

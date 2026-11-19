@@ -8,7 +8,10 @@ import {
 	commit,
 	conversationStore,
 	createConversation,
+	ensureChatId,
 	flushPersistence,
+	newChat,
+	PENDING_CHAT_ID,
 	openConversation,
 	queuePausedStore,
 	restoreLastConversation,
@@ -31,7 +34,7 @@ function message(text: string, createdAt: number): ChatMessage {
 }
 
 function savedChat(title: string, messages: ChatMessage[], updatedAt?: number): Conversation {
-	const conversation = createConversation(null)
+	const conversation = createConversation(null, createId('chat'))
 	conversation.title = title
 	conversation.messages = messages
 	if (updatedAt !== undefined) conversation.updatedAt = updatedAt
@@ -42,7 +45,7 @@ describe('openConversation', () => {
 	beforeEach(async () => {
 		await flushPersistence()
 		await clearConversations()
-		commit(createConversation(null))
+		commit(createConversation(null, createId('chat')))
 	})
 
 	it('loads the saved transcript into the panel', async () => {
@@ -86,7 +89,7 @@ describe('listConversations', () => {
 	beforeEach(async () => {
 		await flushPersistence()
 		await clearConversations()
-		commit(createConversation(null))
+		commit(createConversation(null, createId('chat')))
 	})
 
 	it('sorts by the timestamp of the last message, newest first', async () => {
@@ -132,7 +135,7 @@ describe('pages', () => {
 	beforeEach(async () => {
 		await flushPersistence()
 		await clearConversations()
-		commit(createConversation(null))
+		commit(createConversation(null, createId('chat')))
 		bindPages([])
 	})
 
@@ -196,7 +199,7 @@ describe('restoreLastConversation', () => {
 		await clearConversations()
 		// jsdom has no `chrome.storage`, so the key lands in localStorage.
 		localStorage.clear()
-		commit(createConversation(null))
+		commit(createConversation(null, createId('chat')))
 		bindPages([])
 		bindQueue(conversationStore.get().id)
 		// Every test starts from "the panel has never been closed".
@@ -276,7 +279,7 @@ describe('open chat memory', () => {
 		await flushPersistence()
 		await clearConversations()
 		localStorage.clear()
-		commit(createConversation(null))
+		commit(createConversation(null, createId('chat')))
 		await clearOpenChatId()
 	})
 
@@ -296,5 +299,33 @@ describe('open chat memory', () => {
 		commit(second)
 
 		expect(await readOpenChatId()).toBe(second.id)
+	})
+})
+
+describe('chat ids', () => {
+	beforeEach(async () => {
+		await flushPersistence()
+		await clearConversations()
+	})
+
+	it('names each new chat with the next number', async () => {
+		await newChat()
+		const first = conversationStore.get().id
+		await newChat()
+
+		expect(first).toMatch(/^\d+$/)
+		expect(conversationStore.get().id).toMatch(/^\d+$/)
+		expect(conversationStore.get().id).not.toBe(first)
+	})
+
+	it('names the chat the panel opened on, and leaves a named one alone', async () => {
+		commit(createConversation(null, PENDING_CHAT_ID))
+		await ensureChatId()
+
+		const named = conversationStore.get().id
+		expect(named).toMatch(/^\d+$/)
+
+		await ensureChatId()
+		expect(conversationStore.get().id).toBe(named)
 	})
 })

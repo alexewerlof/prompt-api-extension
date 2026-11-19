@@ -13,7 +13,7 @@
 # or pipeline stage gets a line here in the same change that adds it.
 
 meta:
-    version: 28
+    version: 29
     updated: 2026-11-19
     status: contract
     shipped: false
@@ -22,6 +22,7 @@ meta:
 harness:
     harness: the extension as a whole; code src/app, src/core, src/state; not agent framework, backend
     conversation: the stored chat, which is its append-only log read back; code Conversation, conversationStore, foldChat, chats store; ui Chat, Chats, New chat; not session, thread
+    chat-id: the number a chat is named by, which is also the name of its directory, because it is the one identifier that reaches the prompt and a uuid there would ride the working-directory echo of every shell result; handed out by a counter in the database's meta row, read and bumped in one transaction so two windows cannot be handed the same number, and never reused; the id a chat stored by an earlier build carries is still dropped to its segment, so old and new chats share one path shape; code allocateChatId, chat.sequence, PENDING_CHAT_ID, ensureChatId, chatSegment, chatDirectory, src/state/db/chat-id.ts; ui the title tooltip (Where am I? · 7); not uuid, session id, chat key, slug
     open-chat: the chat the panel was showing, reopened on its next load; code restoreLastConversation, readOpenChatId, writeOpenChatId, meta ui.state; not last session, restore point
     session: a browser or client lifetime, never a chat, and the only thing chrome.storage.session may hold; code chrome.storage.session, declarativeNetRequest session rules, MCP session; not chat, thread
     message: one stored transcript item, either role; code ChatMessage, MessageItem; ui N messages; not bubble, entry
@@ -193,7 +194,7 @@ style:
 ui:
     panel:
         side-panel: the Chrome side panel where chatting happens; code side-panel.html, src/app, App.tsx; ui Local Browser AI; not popup, sidebar, chat window
-        header: the top bar with the chat title and three buttons; code Header, header__title; ui New chat, Chat history, Settings; not topbar, toolbar, app bar
+        header: the top bar with the chat title and three buttons, where the title's tooltip carries the chat's number after the full title, because the number is internal and the title is what the user hovers; code Header, header__title; ui New chat, Chat history, Settings; not topbar, toolbar, app bar
         banner: a full-width message above the transcript, which is a `.notice--strip` like every other strip; code notice--strip, notice--warn, notice--bad, notice__link; ui No model is configured yet., Set up a model, Retry, Dismiss; not toast, alert, notification, callout
         transcript: the scrolling message list; code Transcript, transcript, transcript__spacer; not chat log, message list, feed, thread
         empty-state: the first-run screen before any message; code EmptyState, empty__title; ui What are you reading?, Download model; not welcome screen, onboarding, splash
