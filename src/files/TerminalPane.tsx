@@ -11,6 +11,7 @@ import {
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { resizeLimits } from '../app/resize'
 import { usePaneResize } from '../app/use-pane-resize'
+import { exitLine } from '../core/fs/shell/output'
 import { SHELL_USER, runShellCommand } from '../state/fs/shell'
 import { PathCrumbs } from './PathCrumbs'
 
@@ -271,7 +272,7 @@ export function TerminalPane({ cwd, onNavigate }: { cwd: string; onNavigate: (pa
 							<div key={`${index}-${line.command}`} className="terminal__entry">
 								<p className="terminal__command">{line.command}</p>
 								{line.text !== '' && <pre className="terminal__output">{line.text}</pre>}
-								{line.status !== 0 && <p className="terminal__status">exit {line.status}</p>}
+								{line.status !== 0 && <p className="terminal__status">{exitLine(line.status)}</p>}
 							</div>
 						))
 					)}

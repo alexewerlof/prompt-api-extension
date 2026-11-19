@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clipOutput, failure, fileHeader, joinParts, output, plural, usageError } from './output'
+import { clipOutput, failure, fileHeader, joinParts, output, plural, shellResultText, usageError } from './output'
 
 describe('status helpers', () => {
 	it('defaults to success and marks a failure with status 1', () => {
@@ -39,6 +39,29 @@ describe('clipOutput', () => {
 		expect(clipped).toContain('`toc <file>`')
 		expect(clipped).toContain('`toc -s "## Heading" <file>`')
 		expect(clipped.indexOf('toc <file>')).toBeLessThan(clipped.indexOf('head -n'))
+	})
+})
+
+describe('shellResultText', () => {
+	it('sends a successful result as its text, with no wrapper', () => {
+		expect(shellResultText({ output: '/var/chats/2$ pwd\n/var/chats/2', status: 0 })).toBe(
+			'/var/chats/2$ pwd\n/var/chats/2',
+		)
+	})
+
+	it('appends the status only when the command failed', () => {
+		const output = "/var/chats/2$ cat nope\ncat: cannot open 'nope': No such file or directory"
+		expect(shellResultText({ output, status: 1 })).toBe(`${output}\nexit 1`)
+	})
+
+	it('distinguishes a usage error from a command that ran and failed', () => {
+		expect(shellResultText({ output: 'usage: head [-n N] [file ...]', status: 2 })).toBe(
+			'usage: head [-n N] [file ...]\nexit 2',
+		)
+	})
+
+	it('does not start with a blank line when the command printed nothing', () => {
+		expect(shellResultText({ output: '', status: 1 })).toBe('exit 1')
 	})
 })
 

@@ -553,6 +553,12 @@ tail of the request, not in the system prompt; one echo for the whole pipeline, 
 The same run also comes back as `pipelines` — the pipeline and its output, without the echo — so a surface that draws a
 prompt of its own never has to take the model's string apart.
 
+**The tool result is the shell's text, not an object.** `shellResultText` (`src/core/fs/shell/output.ts`) returns
+`output` as the string the provider puts in the `tool` message, with a non-zero status appended as one `exit N` line —
+the same line the terminal draws — so a failure is still a step the model can act on. An object result is serialized to
+JSON, which escapes every newline and quote in a page the model is reading: the same content, more tokens and harder to
+scan. The command is never part of the result, because it is already the call's own input and the echo's first line.
+
 **The terminal is how the shell is inspected, and it lives in the explorer.** `src/files/TerminalPane.tsx` is the bottom
 pane of `files.html`: it calls the same `runShellCommand` as `lm`, so what it prints is what the model reads — including
 the `.incoming` refusal a terminal running as the user would have hidden. It draws one block per pipeline from

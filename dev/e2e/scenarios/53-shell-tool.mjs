@@ -63,6 +63,11 @@ export async function run(ctx) {
 		assert.match(content, /proc/)
 		assert.match(content, /var/)
 		assert.doesNotMatch(content, /\betc\b/)
+		// The result is the shell's text, not an object: no JSON wrapper, and the command is
+		// carried once — by the call and by the echo the shell printed.
+		assert.doesNotMatch(content, /^\s*\{/)
+		assert.doesNotMatch(content, /"command":/)
+		assert.doesNotMatch(content, /"output":/)
 
 		// Nothing about the working directory rode the system prompt: it is in the result, where
 		// it costs nothing on the next turn.

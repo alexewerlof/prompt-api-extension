@@ -371,6 +371,41 @@ describe('toModelMessages', () => {
 		])
 	})
 
+	it('replays a text tool result as text, not JSON', () => {
+		const messages: ChatMessage[] = [
+			userMessage('m1', 'list the tree'),
+			{
+				id: 'm2',
+				role: 'assistant',
+				parts: [
+					{
+						type: 'tool-call',
+						toolCallId: 'call_1',
+						toolName: 'shell',
+						input: { command: 'ls /' },
+						state: 'complete',
+						output: '/var/chats/1$ ls /\nproc\ntmp\nvar',
+					},
+				],
+				createdAt: 0,
+				status: 'complete',
+			},
+		]
+		const [, , tool] = toModelMessages(conversation({ messages }))
+		expect(tool).toEqual({
+			role: 'tool',
+			content: [
+				{
+					type: 'tool-result',
+					toolCallId: 'call_1',
+					toolName: 'shell',
+					// The shell's result is a string, and a string is sent raw — no JSON escaping.
+					output: { type: 'text', value: '/var/chats/1$ ls /\nproc\ntmp\nvar' },
+				},
+			],
+		})
+	})
+
 	it('replays a failed tool call as an error result', () => {
 		const messages: ChatMessage[] = [
 			userMessage('m1', 'read it'),

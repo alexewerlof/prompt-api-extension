@@ -1,5 +1,5 @@
 import { MAX_TOOL_CHARS } from '../../tool-text'
-import type { CommandOutput } from './types'
+import type { CommandOutput, ShellResult } from './types'
 
 /**
  * How output is shaped.
@@ -109,6 +109,24 @@ export function joinStream(chunks: string[]): string {
 export function clipOutput(text: string, maxChars = MAX_TOOL_CHARS): string {
 	if (text.length <= maxChars) return text
 	return `${text.slice(0, maxChars)}\n… (output clipped at ${maxChars} characters; narrow it: \`toc <file>\` for its headings, \`toc -s "## Heading" <file>\` for one section, head -n 40 <file>, tail -n 20 <file>, grep -n <text> <dir>, or pipe one command into another)`
+}
+
+/** The status line a failed command leaves; the terminal and the tool both use it. */
+export function exitLine(status: number): string {
+	return `exit ${status}`
+}
+
+/**
+ * What the model reads for a shell call: the output itself.
+ *
+ * A string result is sent as text. An object would be serialized to JSON, so every newline and
+ * quote in a page would reach the model escaped — the same content, more tokens, and harder to
+ * read. The status rides the end only when it is not zero, where a failure is something to act on.
+ * The command is not included: it is already the tool call's own input and the echo's first line.
+ */
+export function shellResultText(result: Pick<ShellResult, 'output' | 'status'>): string {
+	if (result.status === 0) return result.output
+	return [result.output, exitLine(result.status)].filter(Boolean).join('\n')
 }
 
 /**

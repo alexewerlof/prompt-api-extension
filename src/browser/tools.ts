@@ -5,6 +5,7 @@ import { openUrl, getTabSelection, searchWeb } from './client'
 import type { SearchDisposition } from './protocol'
 import { clipToolText, MAX_TOOL_CHARS } from '../core/tool-text'
 import { SHELL_TOOL_DESCRIPTION } from '../core/fs/bin/registry'
+import { shellResultText } from '../core/fs/shell/output'
 import { attachmentPath } from '../core/fs/library'
 import { estimateTokens } from '../core/context/tokens'
 import { isPaste } from '../core/paste'
@@ -449,9 +450,10 @@ export function buildTools(
 			inputSchema: SHELL_SCHEMA,
 			execute: async ({ command }) => {
 				const result = await context.runShell(command)
-				// `status` is the shell's own exit code, and it is reported rather than thrown: a
-				// failed lookup is a step the model can act on, not a broken turn.
-				return { command, output: result.output, status: result.status }
+				// A string result is sent as text. An object would be serialized to JSON, escaping
+				// every newline the model is trying to read — and the command is already in the
+				// call's input and in the echo the shell printed.
+				return shellResultText(result)
 			},
 		})
 	}

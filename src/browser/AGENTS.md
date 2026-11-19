@@ -14,6 +14,10 @@ Local rules:
   `ToolContext.runShell` reaches `src/core/fs/bin/`, where each command is a pure function over a `ShellFs` port. Do not
   add a command to this folder, and do not put a command list in the description — it is composed from the registry in
   `core/fs/bin/describe.ts`.
+- **The shell result is text, not an object.** `shellResultText` (`core/fs/shell/output.ts`) returns the output as the
+  string the provider puts in the `tool` message; a non-zero status rides the end as `exit N`, the line the terminal
+  shows. An object would be serialized to JSON, escaping every newline in a page, and the command is already the call's
+  input and the echo — never repeat it in the result.
 - The page context menu is a parent with two children, declared as data in `menus.ts` (`CONTEXT_MENU_ITEMS`) and
   replayed by `createMenus`. Chrome collapses any second item from one extension into a submenu, so the parent is ours
   on purpose; do not add a third item without reading the ontology's `context-menu` decision.
