@@ -83,7 +83,10 @@
 	--files-file-width: 38%;
 	--files-tree-min: 150px;
 	--files-listing-min: 240px;
-	--files-contents-min: 200px;
+	/* The contents floor is its heading: the view switch and the copy action, plus a sliver of
+	   the name, because a pane squeezed narrower than its own controls clips the very thing it
+	   was opened to offer. Measured: 214px of controls and padding. */
+	--files-contents-min: 224px;
 
 	position: relative;
 	display: grid;
@@ -166,6 +169,15 @@
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
+}
+
+/* The view switch and the copy action both belong to the heading's trailing end, so they are
+   one group there and the name is what gives way as the pane narrows. */
+.files__pane-head__group {
+	display: flex;
+	align-items: center;
+	flex: none;
+	gap: var(--space-2);
 }
 
 .files__pane-head__action {
@@ -393,6 +405,15 @@
 	flex-direction: column;
 	flex: 1;
 	min-height: 0;
+}
+
+/* A markdown file read as a document is not a `pre`: it keeps its own margins and scrolls its
+   own way, so this box only gives it the pane's width, its padding and the scrolling. */
+.content__document {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	padding: var(--space-5);
 }
 
 /* ------------------------------------------------------------------------ the seams */

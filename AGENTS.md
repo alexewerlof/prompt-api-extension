@@ -560,7 +560,11 @@ file: no rename, no move, no create and no `chmod`, because those are capabiliti
 the user through Settings. Deleting asks in the row rather than in a modal — the row is the object — and a directory
 goes with its contents. **Deleting a chat's directory deletes the chat**, because the two are one thing: a path under
 `/var/chats` is looked up among the stored headers and routed to `deleteConversation`, or `/var/chats` would list what
-history does not and the next boot would rebuild what it just lost.
+history does not and the next boot would rebuild what it just lost. **The contents pane colours a file by its
+extension**, through the transcript's own highlighter and palette, so `history.jsonl` reads as JSON and `transcript.md`
+as markdown while `/etc/passwd` is printed unchanged; a markdown file also offers a **Rendered** reading, which is the
+panel's `Markdown` over the shared `.markdown`, reached through `lazy()` so Streamdown and its Tailwind utilities are
+fetched on that click and never on the explorer's first paint.
 
 **The explorer is read live, and says so.** The dent tree is loaded once and kept in memory, so `store.reload()` is what
 makes a second surface catch up: Refresh calls it, and so does a message on the database channel (`chats`, `pages`,
@@ -838,13 +842,15 @@ inline math is off on purpose, because it fights currency amounts.
 
 **The highlighter is ours, over lowlight** (`src/app/components/code-highlight.ts`). `@streamdown/code` wrapped Shiki,
 which shipped 313 lazy grammar chunks plus an unused wasm engine — 24 MB of a 35 MB package. lowlight is the supported
-AST wrapper around highlight.js's grammars: seven of them (JSON, JavaScript, TypeScript, Python, bash, YAML and XML,
-which also covers HTML, SVG and MathML) are one ~47 KB chunk, and every other fence renders as plain text rather than
-guessing with `highlightAuto`. The grammars are imported from `highlight.js/lib/languages/*` directly — lowlight has no
-per-language entry point, only `all` (155 grammars) and `common` (37, ~164 KB) — so `highlight.js` is a declared
+AST wrapper around highlight.js's grammars: eight of them (JSON, JavaScript, TypeScript, Python, bash, YAML, XML, which
+also covers HTML, SVG and MathML, and Markdown) are one ~52 KB chunk, and every other fence renders as plain text rather
+than guessing with `highlightAuto`. The grammars are imported from `highlight.js/lib/languages/*` directly — lowlight
+has no per-language entry point, only `all` (155 grammars) and `common` (37, ~164 KB) — so `highlight.js` is a declared
 dependency, at lowlight's own range so npm keeps one copy; a test asserts the two ranges still match. `EXTRA_ALIASES`
-adds only the tags a model writes that the grammars do not already claim (`node`, `python3`, `shell`, `console`,
-`mathml`, `htm`); lowlight resolves the rest itself.
+adds only the tags a model writes and the extensions the explorer meets that the grammars do not already claim (`node`,
+`python3`, `shell`, `console`, `mathml`, `htm`, `jsonl`, `ndjson`); lowlight resolves the rest itself. The same module
+is what colours the file explorer's contents pane, by the grammar a file's extension names (`languageForPath`) and with
+the same palette — `jsonl` is JSON, one object per line — so a chat's `history.jsonl` reads like the panel's own JSON.
 
 The plugin is Streamdown's `CodeHighlighterPlugin`, not a rehype pass: Streamdown hands the raw fence text to
 `highlight()` and renders the returned `tokens[][]` itself, so `rehype-highlight` or a `<pre><code>` transform would be

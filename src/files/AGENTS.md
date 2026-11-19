@@ -68,6 +68,19 @@ Local rules:
   the trailing edge — the name names the thing and the button copies it, while the breadcrumb above already names the
   directory and the full path is the heading's tooltip — and there is no size, because a figure that has to be read to
   be useful is one the mode column already answers.
+- **A file is coloured by its extension, and nothing else decides.** `languageForPath` in
+  `src/app/components/code-highlight.ts` maps `history.jsonl` to the JSON grammar — JSONL is one object per line and the
+  grammar's modes are not line-anchored, so it highlights per line — `transcript.md` to markdown, and `/etc/passwd` or
+  an extensionless `pages/p1` to nothing, which is printed exactly as before. Never sniff content: a page projection is
+  markdown in its record and a file with no extension in the tree, and the pane shows what the file is. The palette is
+  the transcript's own `--code-*`, so one answer reads the same in both places; the cost is one span per token, which is
+  why `MAX_HIGHLIGHT_CHARS` caps painting at 100k while `MAX_PREVIEW_CHARS` still clips printing at 200k.
+- **A markdown file also offers the document it describes.** `Rendered`/`Raw` is a `.segmented` in the pane head, shown
+  only for an extension the explorer can render (`MARKDOWN_EXTENSIONS`, its own small vocabulary), and **Raw is the
+  default** because the pane is the file first. The rendered body is `MarkdownBody` — the panel's `Markdown` over the
+  shared `.markdown`, never a second stylesheet — reached through `lazy()` so Streamdown, its Tailwind utilities and
+  `markdown.css` arrive in a chunk fetched on the first click and never on the explorer's first paint. A link in it
+  opens a tab rather than navigating the page away. The choice is remembered across files, like the listing's sort.
 - **A tree row uses the Settings rail's selection language**: `--nav-bg-selected` with `--nav-fg-selected`, hover on the
   `--nav-bg-hover` pair. Take the pair, never one half — a previous version used the rail's _foreground_ on a
   translucent `--accent-soft` fill, which is fine in light and unreadable in dark (`--nav-fg-selected` is near-black

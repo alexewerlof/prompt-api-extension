@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { codePlugin, highlightCode, isSupportedLanguage } from './code-highlight'
+import { codePlugin, highlightCode, isSupportedLanguage, languageForPath } from './code-highlight'
 
 const KEYWORD = 'var(--code-keyword)'
 const STRING = 'var(--code-string)'
@@ -21,19 +21,19 @@ const tokenWith = (language: string, code: string, content: string) =>
 
 describe('isSupportedLanguage', () => {
 	it('accepts the grammar names themselves', () => {
-		for (const name of ['javascript', 'typescript', 'python', 'bash', 'json', 'yaml', 'xml']) {
+		for (const name of ['javascript', 'typescript', 'python', 'bash', 'json', 'yaml', 'xml', 'markdown']) {
 			expect(isSupportedLanguage(name)).toBe(true)
 		}
 	})
 
 	it('accepts the aliases the grammars already declare', () => {
-		for (const alias of ['js', 'jsx', 'ts', 'tsx', 'py', 'sh', 'zsh', 'yml', 'html', 'svg', 'jsonc']) {
+		for (const alias of ['js', 'jsx', 'ts', 'tsx', 'py', 'sh', 'zsh', 'yml', 'html', 'svg', 'jsonc', 'md']) {
 			expect(isSupportedLanguage(alias)).toBe(true)
 		}
 	})
 
 	it('accepts the spellings a model writes that the grammars do not claim', () => {
-		for (const alias of ['node', 'python3', 'shell', 'console', 'mathml', 'htm']) {
+		for (const alias of ['node', 'python3', 'shell', 'console', 'mathml', 'htm', 'jsonl', 'ndjson']) {
 			expect(isSupportedLanguage(alias)).toBe(true)
 		}
 	})
@@ -42,9 +42,8 @@ describe('isSupportedLanguage', () => {
 		expect(isSupportedLanguage(' TS ')).toBe(true)
 	})
 
-	it('rejects anything outside the seven', () => {
+	it('rejects anything outside the eight', () => {
 		expect(isSupportedLanguage('rust')).toBe(false)
-		expect(isSupportedLanguage('markdown')).toBe(false)
 		expect(isSupportedLanguage('')).toBe(false)
 	})
 })
@@ -94,6 +93,42 @@ describe('highlightCode', () => {
 		expect(tokenWith('json', '{"a": 1}', '"a"')?.color).toBe(ATTRIBUTE)
 	})
 
+	it('colours every line of a JSONL sample, which is one object per line', () => {
+		const code = '{"seq":1,"type":"chat.created"}\n{"seq":2,"type":"turn.started"}'
+		const tokens = tokensFor('jsonl', code)
+		// A grammar that gave up on the whole file would report one uncoloured row.
+		expect(tokens).toHaveLength(2)
+		for (const line of tokens) {
+			expect(line.some((token) => token.color === ATTRIBUTE)).toBe(true)
+			expect(line.some((token) => token.color === NUMBER)).toBe(true)
+		}
+	})
+
+	it('colours a markdown heading, a bullet, inline code and a link', () => {
+		const code = '## Teams\n- a `b` and [c](https://example.com)'
+		// The heading scope covers the whole line, marker included: highlight.js reports one span
+		// per heading, so the markers are painted with the words they open.
+		const heading = tokenWith('markdown', code, '## Teams')
+		expect(heading?.color).toBe(KEYWORD)
+		expect(heading?.htmlStyle).toEqual({ fontWeight: 'bold' })
+		expect(tokenWith('markdown', code, '-')?.color).toBe(ATTRIBUTE)
+		expect(tokenWith('markdown', code, '`b`')?.color).toBe(STRING)
+		expect(tokenWith('markdown', code, 'c')?.color).toBe(STRING)
+		expect(tokenWith('markdown', code, 'https://example.com')?.color).toBe(NUMBER)
+	})
+
+	it('sets a markdown emphasis and strong span in their own weight', () => {
+		const code = 'a **b** and _c_'
+		expect(tokenWith('markdown', code, '**b**')?.htmlStyle).toEqual({ fontWeight: 'bold' })
+		expect(tokenWith('markdown', code, '_c_')?.htmlStyle).toEqual({ fontStyle: 'italic' })
+	})
+
+	it('sets a markdown quote in italics, as prose', () => {
+		const quote = tokenWith('markdown', '> quoted\n', '> quoted')
+		expect(quote?.color).toBe(COMMENT)
+		expect(quote?.htmlStyle).toEqual({ fontStyle: 'italic' })
+	})
+
 	it('keeps a scope across the lines of a multi-line comment', () => {
 		const tokens = tokensFor('javascript', '/* one\ntwo */\nconst a = 1')
 		expect(tokens).toHaveLength(3)
@@ -129,6 +164,32 @@ describe('highlightCode', () => {
 	})
 })
 
+describe('languageForPath', () => {
+	it('reads the extension, so a chat log is JSON', () => {
+		expect(languageForPath('/var/chats/abc/history.jsonl')).toBe('jsonl')
+		expect(languageForPath('/home/user/notes.ndjson')).toBe('ndjson')
+		expect(languageForPath('/proc/tabs/1.json')).toBe('json')
+	})
+
+	it('reads a markdown document as markdown', () => {
+		expect(languageForPath('/var/chats/abc/transcript.md')).toBe('md')
+		expect(languageForPath('/home/user/Documents/readme.markdown')).toBe('markdown')
+	})
+
+	it('names no grammar for a file without an extension', () => {
+		// `pages/p1` is a rendered page whose record is markdown, but the file has no extension
+		// and the explorer shows what the file is, not what its record used to be.
+		expect(languageForPath('/var/chats/abc/pages/p1')).toBeUndefined()
+		expect(languageForPath('/etc/passwd')).toBeUndefined()
+		expect(languageForPath('/bin/grep')).toBeUndefined()
+	})
+
+	it('names no grammar for an extension outside the eight', () => {
+		expect(languageForPath('/home/user/main.rs')).toBeUndefined()
+		expect(languageForPath('/home/user/.incoming')).toBeUndefined()
+	})
+})
+
 describe('codePlugin', () => {
 	const options = {
 		code: 'const a = 1',
@@ -141,7 +202,7 @@ describe('codePlugin', () => {
 		expect(codePlugin.name).toBe('shiki')
 	})
 
-	it('supports the seven grammars and nothing else', () => {
+	it('supports the eight grammars and nothing else', () => {
 		expect(codePlugin.getSupportedLanguages()).toEqual([
 			'javascript',
 			'typescript',
@@ -150,9 +211,11 @@ describe('codePlugin', () => {
 			'json',
 			'yaml',
 			'xml',
+			'markdown',
 		])
 		expect(codePlugin.supportsLanguage('ts')).toBe(true)
 		expect(codePlugin.supportsLanguage('svg')).toBe(true)
+		expect(codePlugin.supportsLanguage('md')).toBe(true)
 		expect(codePlugin.supportsLanguage('rust')).toBe(false)
 	})
 

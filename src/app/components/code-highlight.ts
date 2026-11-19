@@ -2,6 +2,7 @@ import type { LanguageFn } from 'highlight.js'
 import bash from 'highlight.js/lib/languages/bash'
 import json from 'highlight.js/lib/languages/json'
 import javascript from 'highlight.js/lib/languages/javascript'
+import markdown from 'highlight.js/lib/languages/markdown'
 import python from 'highlight.js/lib/languages/python'
 import typescript from 'highlight.js/lib/languages/typescript'
 import xml from 'highlight.js/lib/languages/xml'
@@ -9,13 +10,15 @@ import yaml from 'highlight.js/lib/languages/yaml'
 import type { Element, RootContent } from 'hast'
 import { createLowlight } from 'lowlight'
 import type { CodeHighlighterPlugin, HighlightResult, HighlightToken } from 'streamdown'
+import { basename, extensionOf } from '../../core/fs/path'
 
 /**
  * Syntax highlighting for the languages a local model actually emits.
  *
- * Seven grammars, chosen because they are what answers contain: JSON, JavaScript and
- * TypeScript (one grammar each), Python, bash, YAML, and the XML grammar that also covers
- * HTML, SVG and MathML. Every other fence renders as plain text — a language nobody reads
+ * Eight grammars, chosen because they are what answers contain and what the file explorer
+ * shows: JSON, JavaScript and TypeScript (one grammar each), Python, bash, YAML, the XML
+ * grammar that also covers HTML, SVG and MathML, and Markdown, whose own scopes colour a
+ * transcript or a note. Every other fence renders as plain text — a language nobody reads
  * here is a grammar nobody downloads, and guessing with `highlightAuto` would colour an
  * answer wrongly.
  *
@@ -32,7 +35,16 @@ import type { CodeHighlighterPlugin, HighlightResult, HighlightToken } from 'str
  * grammars. `dependencies` in the test file asserts the two ranges still match.
  */
 
-const GRAMMARS: Readonly<Record<string, LanguageFn>> = { javascript, typescript, python, bash, json, yaml, xml }
+const GRAMMARS: Readonly<Record<string, LanguageFn>> = {
+	javascript,
+	typescript,
+	python,
+	bash,
+	json,
+	yaml,
+	xml,
+	markdown,
+}
 
 const lowlight = createLowlight(GRAMMARS)
 
@@ -41,7 +53,12 @@ const lowlight = createLowlight(GRAMMARS)
  *
  * lowlight already registers the aliases each grammar declares (`js`, `jsx`, `mjs`, `cjs`,
  * `ts`, `tsx`, `mts`, `cts`, `py`, `sh`, `zsh`, `yml`, `html`, `svg`, `xhtml`, `xsl`,
- * `jsonc`), so this only adds the spellings a model writes that the grammars do not claim.
+ * `jsonc`, `md`, `mkdown`, `mkd`), so this only adds the spellings a model writes and the
+ * extensions the explorer meets that the grammars do not claim.
+ *
+ * `jsonl` and `ndjson` are JSON one object per line, which is what a chat's `history.jsonl`
+ * is; the JSON grammar parses each line because its modes are not line-anchored, so the file
+ * gains highlighting without a second grammar to keep in step.
  */
 const EXTRA_ALIASES: Readonly<Record<string, string>> = {
 	node: 'javascript',
@@ -50,6 +67,8 @@ const EXTRA_ALIASES: Readonly<Record<string, string>> = {
 	console: 'bash',
 	mathml: 'xml',
 	htm: 'xml',
+	jsonl: 'json',
+	ndjson: 'json',
 }
 
 /**
@@ -89,15 +108,28 @@ const SCOPE_COLORS: Readonly<Record<string, string>> = {
 	built_in: BUILT_IN,
 	variable: VARIABLE,
 	params: VARIABLE,
+	// Markdown. A heading is the keyword of its document, a bullet the punctuation that opens
+	// a line, an inline or fenced `code` the same brown/red a string gets, a quote prose, and
+	// a link its address. There is one heading colour whatever the level: highlight.js reports
+	// the whole line as `section`, so shading by depth would need a parser of our own.
+	section: KEYWORD,
+	bullet: ATTRIBUTE,
+	code: STRING,
+	quote: COMMENT,
+	link: NUMBER,
+	symbol: ATTRIBUTE,
 }
 
-/** Colour for one grammar scope, or `undefined` for the text colour. */
-function colorForScope(scope: string): string | undefined {
-	// Function, class and inherited-class titles share the "it is a name" colour, and
-	// attributes (`attr`, `attribute`, `selector-class`) share the "it is a key" colour.
-	if (scope.startsWith('title')) return FUNCTION
-	if (scope.startsWith('attr') || scope.startsWith('selector')) return ATTRIBUTE
-	return SCOPE_COLORS[scope]
+/**
+ * What one scope paints: a colour, and the few traits a palette cannot carry.
+ *
+ * A comment and an emphasis are italic, a markdown heading and bold text are bold — three
+ * weights a `--code-*` variable cannot express, and `htmlStyle` is the field the renderer
+ * copies onto the span for exactly this.
+ */
+interface TokenStyle {
+	color?: string
+	htmlStyle?: Record<string, string>
 }
 
 /** The line a token belongs to, created on first use. */
@@ -116,27 +148,43 @@ function lastLine(lines: HighlightToken[][]): HighlightToken[] {
  * arrives wrapped in the span of its scope, so the split happens here rather than at the
  * top level: every segment keeps the scope of the node it came from.
  */
-function appendText(value: string, color: string | undefined, lines: HighlightToken[][]): void {
+function appendText(value: string, style: TokenStyle | undefined, lines: HighlightToken[][]): void {
 	const segments = value.split('\n')
 	for (let index = 0; index < segments.length; index += 1) {
 		if (index > 0) lines.push([])
 		const segment = segments[index]
 		// An empty segment is a blank line: an empty row is what the renderer draws as one.
 		if (!segment) continue
-		lastLine(lines).push(color ? { content: segment, color, htmlStyle: commentStyle(color) } : { content: segment })
+		lastLine(lines).push(style ? { content: segment, ...style } : { content: segment })
 	}
 }
 
-/** Comments are italic in most editors; the renderer copies `htmlStyle` onto the span. */
-function commentStyle(color: string): Record<string, string> | undefined {
-	return color === COMMENT ? { fontStyle: 'italic' } : undefined
+/** The weight or slant one scope adds, independent of its colour. */
+function shapeForScope(scope: string): Record<string, string> | undefined {
+	if (scope === 'strong' || scope === 'section') return { fontWeight: 'bold' }
+	if (scope === 'emphasis' || scope === 'comment' || scope === 'quote') return { fontStyle: 'italic' }
+	return undefined
+}
+
+/** Everything one grammar scope paints, or `undefined` for the surrounding text colour. */
+function styleForScope(scope: string): TokenStyle | undefined {
+	// Function, class and inherited-class titles share the "it is a name" colour, and
+	// attributes (`attr`, `attribute`, `selector-class`) share the "it is a key" colour.
+	const color = scope.startsWith('title')
+		? FUNCTION
+		: scope.startsWith('attr') || scope.startsWith('selector')
+			? ATTRIBUTE
+			: SCOPE_COLORS[scope]
+	const htmlStyle = shapeForScope(scope)
+	if (!color && !htmlStyle) return undefined
+	return { color, htmlStyle }
 }
 
 /** Walk one grammar node list into the token rows Streamdown renders. */
 function toTokens(nodes: readonly RootContent[], scope: string | undefined, lines: HighlightToken[][]): void {
 	for (const node of nodes) {
 		if (node.type === 'text') {
-			appendText(node.value, scope ? colorForScope(scope) : undefined, lines)
+			appendText(node.value, scope ? styleForScope(scope) : undefined, lines)
 			continue
 		}
 		if (node.type !== 'element') continue
@@ -167,6 +215,20 @@ function languageTag(tag: string): string | undefined {
 /** Whether a fence tag names one of the supported grammars. */
 export function isSupportedLanguage(tag: string): boolean {
 	return languageTag(tag) !== undefined
+}
+
+/**
+ * The grammar a file's **extension** names, or `undefined` when it names none.
+ *
+ * Only the extension decides, with no look at the path: `pages/p1` is a rendered page whose
+ * record is markdown, but the file the tree shows has no extension, so it reads as text
+ * rather than as a guess. `jsonl` and `ndjson` resolve through `EXTRA_ALIASES`, and every
+ * other extension (`md`, `ts`, `py`, `sh`, `yml`, `html`, `svg`, …) through the aliases its
+ * grammar declares.
+ */
+export function languageForPath(path: string): string | undefined {
+	const extension = extensionOf(basename(path))
+	return extension && isSupportedLanguage(extension) ? extension : undefined
 }
 
 /** Plain text, one row per line, so an unsupported fence still reads as code. */
