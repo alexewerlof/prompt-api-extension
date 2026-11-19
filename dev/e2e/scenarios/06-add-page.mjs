@@ -53,10 +53,13 @@ export async function run(ctx) {
 		assert.equal(focused[0].url, 'https://example.com/pricing')
 		assert.equal(focused[0].tabId, exampleTab.id)
 
-		// The meter counts the page block.
+		// The meter counts the page block…
 		await page.locator('.meter').click()
 		const panelText = await page.locator('.popover').textContent()
 		assert.match(panelText, /Example Pricing/)
+		// …and the tool definitions, which travel with every request beside the system prompt. A
+		// budget that leaves them out is smaller than the prompt it is budgeting for.
+		assert.match(panelText, /Tool definitions/)
 	} finally {
 		await server.close()
 	}

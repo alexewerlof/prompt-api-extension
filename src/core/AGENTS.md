@@ -21,7 +21,10 @@ Local rules:
   the extractor because this layer must not import `browser`, and `core` uses it too: a pasted text gets the same
   outline a captured page does, so `toc` and the block cannot disagree about where a section starts.
 - `ContextPart.id` is a closed union shared with the meter; a page block is counted by the `page` part, not by
-  `history`.
+  `history`. `tools` is the tool definitions the request carries — counted from the same shapes `buildTools` uses
+  (`toolDefinitionTokens` in `src/browser/tools.ts`), because a schema sent on every request is part of the budget and
+  the pre-flight compaction check reads that figure. MCP tool schemas are deliberately not counted: they do not exist
+  until a server has answered, which is after the check.
 - Settings are validated by zod and versioned by `SETTINGS_VERSION`; a document at any other version is replaced by the
   defaults, because there is no migration path. `normalizeSettings` is what repairs a partially invalid _current_
   document (one bad MCP server must not reset providers), so a new field needs a schema default rather than a version

@@ -32,6 +32,14 @@ describe('clipOutput', () => {
 		expect(clipped).toContain('tail -n')
 		expect(clipped).toContain('grep -n')
 	})
+
+	it('names the document reader first, because a clipped page is read with toc', () => {
+		// A long markdown file is not narrowed with `head`: it is read a section at a time.
+		const clipped = clipOutput('abcdefghij', 4)
+		expect(clipped).toContain('`toc <file>`')
+		expect(clipped).toContain('`toc -s "## Heading" <file>`')
+		expect(clipped.indexOf('toc <file>')).toBeLessThan(clipped.indexOf('head -n'))
+	})
 })
 
 describe('file sections', () => {

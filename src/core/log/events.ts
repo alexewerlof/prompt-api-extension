@@ -78,17 +78,20 @@ export interface MessageStartedEvent {
 }
 
 /**
- * What the model was actually asked, once per request.
+ * What the model was asked, once per run.
  *
  * This is the line that makes the log a record of the *request* rather than of the chat UI:
  * the system prompt is assembled from settings, memory, the open-tab hint and archived page
  * blocks, and it exists nowhere else once the request is gone.
+ *
+ * One line per run rather than per model call: a turn with tools makes several calls that share
+ * this prompt, so the calls are `step.finished` below and the request they answer is recorded
+ * once. A continued answer — a second run over the same message — adds its own line, because the
+ * prompt it was given is not the one the first run received.
  */
 export interface RequestSentEvent {
 	type: 'request.sent'
 	turnId: string
-	/** 1-based step within the turn, because a turn with tools is several requests. */
-	step: number
 	model: ModelRef
 	system: string
 	/** The token breakdown the context meter showed, so the two can never disagree. */
@@ -98,10 +101,16 @@ export interface RequestSentEvent {
 	thinking?: ThinkingSelection
 }
 
-/** One completed model call. */
+/**
+ * One completed model call.
+ *
+ * `usage` is that call's own: the prompt it was given and what it wrote. The answer's total is
+ * on `turn.finished`, so a step's figure is never a running sum.
+ */
 export interface StepFinishedEvent {
 	type: 'step.finished'
 	turnId: string
+	/** 1-based, so the calls of one run can be read in order. */
 	step: number
 	usage: Usage
 }

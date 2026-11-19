@@ -7,6 +7,7 @@ import { Popover } from './Popover'
 
 const PART_COLORS: Record<string, string> = {
 	system: 'var(--accent)',
+	tools: 'var(--accent-strong)',
 	environment: 'var(--fg-faint)',
 	tab: 'oklch(0.6 0.1 195)',
 	memory: 'var(--memory)',

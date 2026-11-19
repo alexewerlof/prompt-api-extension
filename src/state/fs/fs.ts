@@ -484,8 +484,8 @@ export async function removePath(
 	 * Resolve the name, not the thing it points at.
 	 *
 	 * `removePath` is `unlink`, and `unlink` removes the link: following it first would delete the
-	 * library file behind a page handle and leave the handle dangling, which is the opposite of
-	 * what "remove this page from the chat" means.
+	 * file behind a link and leave the name dangling, which is the opposite of what "remove this
+	 * entry" means.
 	 */
 	const dent = store.getDent(parent.inode.id, basename(path))
 	if (!dent) throw new FsError('ENOENT', path)

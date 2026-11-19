@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CapturedPage, PageSnapshot } from '../types'
+import { stampTooltip } from '../util'
 import {
 	PAGE_BLOCK_MAX_TOKENS,
 	describePageSize,
@@ -9,6 +10,9 @@ import {
 	renderPageBlock,
 } from './page-block'
 import { estimateTokens } from './tokens'
+
+/** The capture instant as the block prints it: the reader's clock, through `Intl`. */
+const CAPTURED = stampTooltip(Date.UTC(2026, 10, 6)) ?? ''
 
 function captured(overrides: Partial<CapturedPage> = {}): CapturedPage {
 	const markdown = [
@@ -118,8 +122,9 @@ describe('renderPageBlock', () => {
 		expect(block).toContain('URL: https://example.com/pricing')
 		// The file, not the handle: this is the path the shell reads the document at.
 		expect(block).toMatch(/File: pages\/example\.com\/pricing-\d{8}-\d{6}\.md/)
-		// To the second: two captures of one page in the same chat must be tellable apart.
-		expect(block).toContain('Captured: 2026-11-06 00:00:00 UTC')
+		// To the second, in the reader's own locale: two captures of one page in the same chat
+		// must be tellable apart, and the wording is `Intl`'s rather than ours.
+		expect(block).toContain(`Captured: ${CAPTURED}`)
 	})
 
 	it('lists the outline with the heading markers and their reading size', () => {
@@ -237,7 +242,8 @@ describe('renderPageBlock for a pasted text', () => {
 
 	it('says how much there is to read, in lines, words and sections', () => {
 		const block = renderPageBlock(freezePage(pasted(), 'chat', 'p1'))
-		expect(block).toMatch(/Captured: 2026-11-06 00:00:00 UTC · \d+ lines · \d+ words · 2 sections/)
+		const at = CAPTURED.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+		expect(block).toMatch(new RegExp(`Captured: ${at} · \\d+ lines · \\d+ words · 2 sections`))
 	})
 
 	it('points at the shell commands that read the file', () => {

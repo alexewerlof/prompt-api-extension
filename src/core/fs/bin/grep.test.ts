@@ -113,6 +113,24 @@ describe('grep', () => {
 		expect(result.text).toBe(`grep: invalid option -- 'E'\nusage: grep [-i] [-n] [-C N] text [path ...]`)
 	})
 
+	it('answers -A and -B by name, pointing at the option this shell has', async () => {
+		// A model reaches for `-A 5` by habit. "invalid option -- 'A'" makes it guess; naming
+		// `-C N` lets it recover in the step that failed.
+		for (const line of ['grep -A 5 RAG page.md', 'grep -B2 RAG page.md', 'grep --after-context=5 RAG page.md']) {
+			const result = await run(line)
+			expect(result.status, line).toBe(2)
+			expect(result.text, line).toContain('use -C N')
+			expect(result.text, line).toContain('usage: grep [-i] [-n] [-C N] text [path ...]')
+		}
+	})
+
+	it('does not mistake a search text for a context flag', async () => {
+		// `grep -A` is a flag; the text `A-5` and a path are not.
+		const context = testContext({ '/home/user/a.md': 'A-5 marker\n' })
+		const result = await grep.run(['grep', 'A-5', 'a.md'], context)
+		expect(result.text).toBe('a.md:A-5 marker')
+	})
+
 	it('asks for the search text when it is missing', async () => {
 		expect((await run('grep')).status).toBe(2)
 	})

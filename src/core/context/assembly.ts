@@ -9,7 +9,7 @@ import { describeOpenTabHint, renderPromptTab } from './prompt-tab'
 import { estimateMessagesTokens, estimateTokens, type TokenBudget } from './tokens'
 
 export interface ContextPart {
-	id: 'system' | 'environment' | 'tab' | 'memory' | 'page' | 'summary' | 'history' | 'mcp'
+	id: 'system' | 'environment' | 'tab' | 'memory' | 'page' | 'summary' | 'history' | 'mcp' | 'tools'
 	label: string
 	tokens: number
 	/** Extra explanation shown in the context panel. */
@@ -34,6 +34,12 @@ export interface BuildContextOptions {
 	toolsEnabled: boolean
 	/** Labels of the MCP servers whose tools are offered this turn. */
 	mcpServers?: string[]
+	/**
+	 * Tokens the built-in tool definitions cost this turn, counted from the same descriptions and
+	 * schemas the request carries. A tool schema is sent on every request, so a budget that leaves
+	 * it out describes a smaller prompt than the one that goes out.
+	 */
+	toolsTokens?: number
 	/** Live memory items; the selector decides which of them reach the prompt. */
 	memories?: MemoryItem[]
 	/** True when the model actually receives `recall` this turn, which changes the memory footer. */
@@ -227,6 +233,18 @@ export function buildContext(options: BuildContextOptions): AssembledContext {
 	systemParts.push(settings.systemPrompt)
 	parts.push({ id: 'system', label: 'System prompt', tokens: systemTokens })
 
+	// Tool definitions travel with every request beside the system prompt, so they are counted
+	// right after it. MCP tools are not included: their schemas only exist once a server has
+	// answered, which is after the pre-flight decision this figure feeds.
+	if (options.toolsTokens && options.toolsTokens > 0) {
+		parts.push({
+			id: 'tools',
+			label: 'Tool definitions',
+			tokens: options.toolsTokens,
+			detail: 'The name, description and argument schema of every tool offered this turn. An estimate; MCP tools are not counted.',
+		})
+	}
+
 	// Language applies to every answer, so it goes in the prompt instead of behind a tool.
 	const pageLanguage = options.pages.find((page) => page.lang)?.lang
 	const environment = describeEnvironment({ pageLanguage })
@@ -320,14 +338,15 @@ export function buildContext(options: BuildContextOptions): AssembledContext {
 
 	const messages = toModelMessages(conversation, options.pages)
 
-	// Page blocks are counted above, and `estimateMessagesTokens` only counts what a
-	// message contributes as text, so nothing is counted twice here. The estimate uses the
-	// same compacted view the request does, or the meter would describe a bigger request than
-	// the one that is sent.
+	// Page blocks are counted above, and `estimateMessagesTokens` only counts what a message
+	// contributes as text, so nothing is counted twice here. The estimate and the count are taken
+	// from one array — the compacted, post-summary view the request actually uses — so the row's
+	// label and its number can never describe different sets of messages.
+	const history = microCompact(messagesAfterSummary(conversation)).messages
 	parts.push({
 		id: 'history',
-		label: `${conversation.messages.length} messages`,
-		tokens: estimateMessagesTokens(microCompact(messagesAfterSummary(conversation)).messages),
+		label: `${history.length} ${history.length === 1 ? 'message' : 'messages'}`,
+		tokens: estimateMessagesTokens(history),
 		detail: options.toolsEnabled ? 'Tool definitions are also sent with every request.' : undefined,
 	})
 

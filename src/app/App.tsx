@@ -112,9 +112,13 @@ export function App() {
 						)}
 					</span>
 					<span className="spacer" />
-					<button type="button" className="button button--sm" onClick={() => void regenerate()}>
-						Retry
-					</button>
+					{/* A retry re-runs the answer, so it is only offered when the failure could have been
+					    transient. A chat whose model was removed has nothing to retry: Dismiss is the move. */}
+					{run.error.retryable && (
+						<button type="button" className="button button--sm" onClick={() => void regenerate()}>
+							Retry
+						</button>
+					)}
 					<button
 						type="button"
 						className="button button--ghost button--icon button--sm"

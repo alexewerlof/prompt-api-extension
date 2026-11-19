@@ -22,6 +22,16 @@ const MAX_MATCHES = 200
 const matchCap = `grep: stopped after ${MAX_MATCHES} matches; narrow the search`
 
 /**
+ * GNU's context options, which this `grep` does not take, matched in the spellings a model reaches
+ * for by habit.
+ *
+ * Refused by name instead of as an unknown option: `-A 5` and `-C 5` are the same request, so the
+ * answer can name the one this shell has and the model recovers in one step. A generic "invalid
+ * option" costs it a second call to find out what was wrong.
+ */
+const CONTEXT_ALIAS = /^--?(?:[AB]\d*|(?:after|before)-context(?:=.*)?)$/
+
+/**
  * `grep` — a literal substring search over files, directories and the pipe above it.
  *
  * Not a pattern matcher. `a.b` looks for the four characters `a.b`, which is what "find this text"
@@ -44,6 +54,11 @@ export const grep: CommandEntry = {
 	usage: USAGE,
 	summary: 'search for literal text; -C N adds context, a directory recurses',
 	run: async (argv, ctx) => {
+		const alias = argv.slice(1).find((arg) => CONTEXT_ALIAS.test(arg))
+		if (alias) {
+			return usageError('grep', `-A and -B are not supported; use -C N for N lines around a match`, USAGE)
+		}
+
 		const parsed = parseArgs(argv.slice(1), { switches: 'in', values: ['C'] })
 		if (!parsed.ok) return usageError('grep', parsed.error, USAGE)
 

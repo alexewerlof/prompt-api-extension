@@ -102,11 +102,13 @@ export function joinStream(chunks: string[]): string {
  *
  * The marker names the narrower commands rather than saying "truncated": a model that knows how
  * to get the rest of the text spends one step, and a model told only that it was cut spends
- * three guessing. `maxChars` is a parameter so a test can pin the boundary.
+ * three guessing. A document is read with `toc`, so it is named first — that is the command for
+ * "this file is long", and the one a clipped `cat` needs. `maxChars` is a parameter so a test can
+ * pin the boundary.
  */
 export function clipOutput(text: string, maxChars = MAX_TOOL_CHARS): string {
 	if (text.length <= maxChars) return text
-	return `${text.slice(0, maxChars)}\n… (output clipped at ${maxChars} characters; narrow it: head -n 40 <file>, tail -n 20 <file>, grep -n <text> <dir>, or pipe one command into another)`
+	return `${text.slice(0, maxChars)}\n… (output clipped at ${maxChars} characters; narrow it: \`toc <file>\` for its headings, \`toc -s "## Heading" <file>\` for one section, head -n 40 <file>, tail -n 20 <file>, grep -n <text> <dir>, or pipe one command into another)`
 }
 
 /**

@@ -104,6 +104,48 @@ describe('buildContext', () => {
 		expect(context.parts.find((entry) => entry.id === 'page')?.label).toBe('2 pages')
 	})
 
+	it('counts the tool definitions as their own part, right after the system prompt', () => {
+		const context = buildContext({
+			conversation: conversation(),
+			settings: defaultSettings(),
+			budget,
+			pages: [],
+			query: '',
+			toolsEnabled: true,
+			toolsTokens: 640,
+		})
+		const ids = context.parts.map((part) => part.id)
+		expect(ids.indexOf('tools')).toBe(ids.indexOf('system') + 1)
+		expect(context.parts.find((part) => part.id === 'tools')?.tokens).toBe(640)
+		// The meter and the compaction check both read this, so the sum has to include it.
+		expect(context.totalTokens).toBe(context.parts.reduce((total, part) => total + part.tokens, 0))
+	})
+
+	it('leaves the tool part out when no tool is offered', () => {
+		const context = buildContext({
+			conversation: conversation(),
+			settings: defaultSettings(),
+			budget,
+			pages: [],
+			query: '',
+			toolsEnabled: false,
+		})
+		expect(context.parts.some((part) => part.id === 'tools')).toBe(false)
+	})
+
+	it('labels the history row with the count of the messages it counts', () => {
+		const context = buildContext({
+			conversation: conversation({ messages: [userMessage('m1', 'hello')] }),
+			settings: defaultSettings(),
+			budget,
+			pages: [],
+			query: '',
+			toolsEnabled: false,
+		})
+		// One message in, so the row may not claim two: its label and its number describe one array.
+		expect(context.parts.find((part) => part.id === 'history')?.label).toBe('1 message')
+	})
+
 	it('adds the conversation summary as system context', () => {
 		const context = buildContext({
 			conversation: conversation({

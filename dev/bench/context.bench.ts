@@ -7,7 +7,6 @@
  */
 import { describe, it } from 'vitest'
 import { freezePage, renderPageBlock } from '../../src/core/context/page-block'
-import { renderPageIndex } from '../../src/core/context/page-index'
 import { estimateTokens } from '../../src/core/context/tokens'
 import { extractPageInPageContext } from '../../src/browser/extract/inject/index'
 import { processExtraction } from '../../src/browser/extract/pipeline'
@@ -157,7 +156,6 @@ function measureFixture(fixture: Fixture): Row[] {
 		row(`aria skeleton (${injection.controls} controls)`, injection.aria, fixture.marker),
 		row(`chosen representation (${attachment.representation})`, attachment.markdown, fixture.marker),
 		row('page block (what the prompt carries)', block, fixture.marker),
-		row('index only', renderPageIndex(attachment, { query: fixture.marker }), fixture.marker),
 	]
 }
 

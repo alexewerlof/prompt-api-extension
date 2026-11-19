@@ -71,8 +71,11 @@ export async function run(ctx) {
 		const userTurn = body.messages.at(-1)
 		assert.match(userTurn.content, /## Page p1 — Transport guide/)
 		assert.match(userTurn.content, /Outline \(heading, reading size\)/)
-		// The block names the call that reads a section, not a tool that no longer has modes.
-		assert.match(userTurn.content, /toc -s "## Heading" pages\/p1/)
+		// The block names the file the page is read at, and the call that reads a section of it —
+		// not a tool that no longer has modes, and not the handle as if it were a path.
+		assert.match(userTurn.content, /^File: pages\/example\.com\/docs\/guide-\d{8}-\d{6}\.md$/m)
+		assert.match(userTurn.content, /toc -s "## Heading" pages\/example\.com\/docs\/guide-\d{8}-\d{6}\.md/)
+		assert.doesNotMatch(userTurn.content, /pages\/p1/)
 		assert.doesNotMatch(userTurn.content, /Filler paragraph 30/)
 		assert.ok(userTurn.content.length < 2500, `page block should be small, was ${userTurn.content.length} chars`)
 

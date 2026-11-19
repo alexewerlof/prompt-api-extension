@@ -19,14 +19,16 @@ import {
 	enabledBuiltInTools,
 	getProvider,
 	hasEnabledTools,
+	isOfferedModel,
 	normalizeSettings,
+	resolveDefaultModel,
 	thinkingForModel,
 } from '../core/settings'
 import { buildContext, messageText, type ContextPart } from '../core/context/assembly'
 import { buildSummaryPrompt, planCompaction, usageRatio } from '../core/context/compaction'
 import { createBudget, estimateTokens, type TokenBudget } from '../core/context/tokens'
 import type { ChatEventBody } from '../core/log/events'
-import { buildTools, type ToolContext } from '../browser/tools'
+import { buildTools, toolDefinitionTokens, type ToolContext } from '../browser/tools'
 import { getModelInfo, modelContextWindow, normalizeThinking, type ModelInfo } from '../providers/catalog'
 import { AppError, toAppError } from '../providers/errors'
 import { buildProviderOptions, createLanguageModel } from '../providers/registry'
@@ -65,9 +67,17 @@ import {
 
 export type RunStatus = 'idle' | 'streaming' | 'compacting'
 
+/** What a failed or refused run reports to the panel. */
+export interface RunError {
+	kind: string
+	message: string
+	retryable: boolean
+	hint?: string
+}
+
 export interface RunState {
 	status: RunStatus
-	error?: { kind: string; message: string; retryable: boolean; hint?: string }
+	error?: RunError
 	startedAt?: number
 	firstTokenAt?: number
 	finishedAt?: number
@@ -253,6 +263,8 @@ function publishContext(
 		pages: pagesStore.get(),
 		query,
 		toolsEnabled,
+		// The same ids the request will offer, so the meter counts the schemas that actually travel.
+		toolsTokens: toolsEnabled ? toolDefinitionTokens(enabledBuiltInTools(settings)) : 0,
 		mcpServers: enabledMcpServers(settings.tools.mcp).map((server) => server.label),
 		memories: memoryStore.get().items,
 		memoryToolsEnabled: settings.memory.enabled && settings.tools.enabled.includes('recall'),
@@ -352,20 +364,75 @@ export async function openConversation(id: string): Promise<void> {
 		await flushPersistence()
 		const stored = await loadConversation(id)
 		if (!stored) return
-		commit(stored)
+		// The answer's model, when today's settings still offer it, so the chat continues where it
+		// left off; otherwise the default plus one notice saying why.
+		const adopted = adoptLastModel(stored)
+		commit(adopted.conversation)
 		bindPages(await loadPages(id))
 		await loadQueueFor(id)
 		// A pause belongs to the run the user stopped, not to a chat they open later.
 		queuePausedStore.set(false)
 		// Same for a cap offer: it names answer on another transcript.
 		stepLimitStore.set(null)
-		runStore.set({ status: 'idle' })
+		runStore.set({ status: 'idle', ...(adopted.notice ? { error: adopted.notice } : {}) })
 		refreshContext()
 	} finally {
 		switchingConversation = false
 	}
 	// Pending prompts of the chat we just opened pick up where they left off.
 	void drainQueue()
+}
+
+/**
+ * Point a chat at the model that answered its last turn.
+ *
+ * A conversation has no single model — the user can switch it mid-chat, and each answer records
+ * the one that produced it — so what reopening needs is the model the *next* turn should use. The
+ * best answer is the one that answered last: that is the continuation the user expects.
+ *
+ * Two things can make that stale, and both are reported rather than silently replaced: the
+ * provider was removed in Settings, or the server stopped serving that id. The chat then falls
+ * back to today's default and says so once, so the next prompt does not fail with a different
+ * error the user cannot connect to anything they did.
+ */
+function adoptLastModel(conversation: Conversation): { conversation: Conversation; notice?: RunError } {
+	const last = [...conversation.messages].reverse().find((message) => message.role === 'assistant')
+	const previous = last?.model
+	if (!previous) return { conversation }
+	// Read the name before the offered-check narrows `previous` away in its else branch.
+	const previousModelId = previous.modelId
+	if (sameModel(conversation.model, previous)) return { conversation }
+
+	const settings = settingsStore.get()
+	if (isOfferedModel(settings.providers, previous)) {
+		return { conversation: rememberModel(conversation, previous) }
+	}
+
+	const fallback = resolveDefaultModel(settings.providers, settings.defaultModel)
+	const adopted = sameModel(conversation.model, fallback) ? conversation : rememberModel(conversation, fallback)
+	return {
+		conversation: adopted,
+		notice: {
+			kind: 'unsupported',
+			message: `The model that answered this chat (${previousModelId}) is no longer available, so ${
+				fallback ? `“${fallback.modelId}”` : 'no model'
+			} will be used instead. Pick a model in the composer.`,
+			retryable: false,
+		},
+	}
+}
+
+function sameModel(a: ModelRef | null, b: ModelRef | null): boolean {
+	if (!a || !b) return a === b
+	return a.providerId === b.providerId && a.modelId === b.modelId
+}
+
+/** Set the chat's model and record it, so history can name it and a reopen continues with it. */
+function rememberModel(conversation: Conversation, model: ModelRef | null): Conversation {
+	const updated: Conversation = { ...conversation, model, updatedAt: now() }
+	commit(updated)
+	persistChatEvents(updated, [{ type: 'chat.model', model }])
+	return updated
 }
 
 export async function removeConversation(id: string): Promise<void> {
@@ -395,12 +462,14 @@ export async function restoreLastConversation(): Promise<void> {
 		return
 	}
 
-	commit(stored)
+	// Continue with the model that answered this chat, exactly as opening it from history does.
+	const adopted = adoptLastModel(stored)
+	commit(adopted.conversation)
 	// A chat's pages live beside it, not on it: without them the chips disappear and any
 	// page that never reached a turn would be orphaned in the database.
 	bindPages(await loadPages(id))
 	await loadQueueFor(id)
-	runStore.set({ status: 'idle' })
+	runStore.set({ status: 'idle', ...(adopted.notice ? { error: adopted.notice } : {}) })
 	// Park, do not drain: Continue is the user's decision, exactly like after a Stop.
 	queuePausedStore.set(queueStore.get().length > 0)
 	refreshContext()
@@ -502,6 +571,8 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 	let firstTokenAt: number | undefined
 	let steps = 0
 	let usage: Usage = { inputTokens: 0, outputTokens: 0, exact: false }
+	/** Output tokens this run wrote, which is what the panel's token rate describes. */
+	let runOutputTokens = 0
 
 	runStore.set({ status: 'streaming', startedAt })
 	// A new run answers the old offer: the banner must not survive into this one.
@@ -513,6 +584,10 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 		runStore.set({ status: 'idle' })
 		return
 	}
+	// A continued answer adds a run to the one that hit the tool-step cap, so its token figures
+	// are totals, the same way its steps and duration are (see `workOf`). Seeding from the message
+	// keeps the answer's usage describing the whole answer rather than its last segment.
+	if (options.resume && assistantMessage.usage) usage = { ...assistantMessage.usage }
 	// The user can open another conversation from history while this one streams. Once
 	// that happens the run must not push its own transcript back into the panel: it
 	// persists to the database instead, so the partial answer is still there later.
@@ -587,6 +662,15 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 	try {
 		const selection = resolveSelection(settings, working)
 
+		// The chat remembers the model its next turn will use, so history can name it and a
+		// reopened chat continues with the same one. A switch mid-chat is a new fact, not an
+		// edit, so it is a log line rather than a change to anything already written.
+		if (!sameModel(working.model, selection.ref)) {
+			working = { ...working, model: selection.ref, updatedAt: now() }
+			commitRun(working)
+			log([{ type: 'chat.model', model: selection.ref }])
+		}
+
 		let context = publishContext(working, settings, selection)
 
 		// Pre-flight compaction: summarize before spending a request that would overflow.
@@ -637,7 +721,6 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 			{
 				type: 'request.sent',
 				turnId,
-				step: steps + 1,
 				model: selection.ref,
 				system: context.system,
 				parts: context.parts.map((part) => ({ id: part.id, label: part.label, tokens: part.tokens })),
@@ -798,16 +881,25 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 				}
 				case 'finish-step': {
 					steps += 1
-					usage = {
-						inputTokens: (usage.inputTokens ?? 0) + (event.usage.inputTokens ?? 0),
-						outputTokens: (usage.outputTokens ?? 0) + (event.usage.outputTokens ?? 0),
-						reasoningTokens:
-							(usage.reasoningTokens ?? 0) + (event.usage.outputTokenDetails?.reasoningTokens ?? 0),
-						cachedInputTokens:
-							(usage.cachedInputTokens ?? 0) + (event.usage.inputTokenDetails?.cacheReadTokens ?? 0),
+					// One line per model call, carrying that call's own usage: the prompt it was
+					// given and what it wrote. Reading one line as "the request" needs it not to be
+					// a running total, which is what `turn.finished` reports instead.
+					const stepUsage: Usage = {
+						inputTokens: event.usage.inputTokens ?? 0,
+						outputTokens: event.usage.outputTokens ?? 0,
+						reasoningTokens: event.usage.outputTokenDetails?.reasoningTokens ?? 0,
+						cachedInputTokens: event.usage.inputTokenDetails?.cacheReadTokens ?? 0,
 						exact: event.usage.inputTokens !== undefined || event.usage.outputTokens !== undefined,
 					}
-					log([{ type: 'step.finished', turnId, step: steps, usage: { ...usage } }])
+					usage = {
+						inputTokens: (usage.inputTokens ?? 0) + stepUsage.inputTokens,
+						outputTokens: (usage.outputTokens ?? 0) + stepUsage.outputTokens,
+						reasoningTokens: (usage.reasoningTokens ?? 0) + (stepUsage.reasoningTokens ?? 0),
+						cachedInputTokens: (usage.cachedInputTokens ?? 0) + (stepUsage.cachedInputTokens ?? 0),
+						exact: stepUsage.exact,
+					}
+					runOutputTokens += stepUsage.outputTokens
+					log([{ type: 'step.finished', turnId, step: steps, usage: stepUsage }])
 					break
 				}
 				case 'error': {
@@ -832,13 +924,19 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 			const input = totalUsage.inputTokens
 			const output = totalUsage.outputTokens
 			if (typeof input === 'number' || typeof output === 'number') {
+				// The provider's own total beats the sum of the steps, so it replaces it. A continued
+				// answer adds this run to the usage the answer already had, and its token rate stays
+				// about the part that just streamed.
+				const seedInput = options.resume ? (assistantMessage.usage?.inputTokens ?? 0) : 0
+				const seedOutput = options.resume ? (assistantMessage.usage?.outputTokens ?? 0) : 0
 				usage = {
-					inputTokens: input ?? 0,
-					outputTokens: output ?? 0,
+					inputTokens: seedInput + (input ?? 0),
+					outputTokens: seedOutput + (output ?? 0),
 					reasoningTokens: totalUsage.outputTokenDetails?.reasoningTokens ?? usage.reasoningTokens,
 					cachedInputTokens: totalUsage.inputTokenDetails?.cacheReadTokens ?? usage.cachedInputTokens,
 					exact: true,
 				}
+				if (typeof output === 'number') runOutputTokens = output
 			}
 		}
 
@@ -876,8 +974,8 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 			startedAt,
 			firstTokenAt: firstTokenAt ?? finishedAt,
 			finishedAt,
-			outputTokens: usage.outputTokens,
-			tokensPerSecond: duration > 0 ? Math.round((usage.outputTokens / duration) * 1000) : undefined,
+			outputTokens: runOutputTokens,
+			tokensPerSecond: duration > 0 ? Math.round((runOutputTokens / duration) * 1000) : undefined,
 			steps,
 		})
 

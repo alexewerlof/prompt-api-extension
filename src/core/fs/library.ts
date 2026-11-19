@@ -31,7 +31,14 @@ export function slugify(value: string, max = 48): string {
 	return slug.slice(0, max).replace(/-+$/, '') || 'page'
 }
 
-/** Local time to the second, the stamp that tells two documents written in one chat apart. */
+/**
+ * A file-name-safe rendering of the capture instant, to the second, in the local zone.
+ *
+ * The tree stores epoch milliseconds; this is the presentation a file *name* needs — sorted,
+ * unambiguous and free of the `:` and space a path cannot carry. It exists so two captures of one
+ * page are two documents. The block prints the same instant for a human, through `Intl`; the two
+ * never claim to be the same string, and only this one has to survive in a path.
+ */
 export function captureStamp(at: number): string {
 	const date = new Date(at)
 	const pad = (value: number) => String(value).padStart(2, '0')

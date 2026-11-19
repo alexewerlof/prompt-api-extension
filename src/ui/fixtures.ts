@@ -99,7 +99,7 @@ export const streamingMessage: ChatMessage = {
 	durationMs: undefined,
 }
 
-/** What the context meter shows: five parts of one assembled prompt. */
+/** What the context meter shows: the parts of one assembled prompt. */
 export const contextSnapshot: ContextSnapshot = {
 	usedTokens: 6_120,
 	contextWindow: 32_768,
@@ -108,10 +108,11 @@ export const contextSnapshot: ContextSnapshot = {
 	budget: null,
 	parts: [
 		{ id: 'system', label: 'System prompt', tokens: 640, detail: 'The system prompt from Settings' },
+		{ id: 'tools', label: 'Tool definitions', tokens: 780, detail: 'The tools offered this turn' },
 		{ id: 'environment', label: 'Language', tokens: 48, detail: 'The page language note' },
 		{ id: 'tab', label: 'Open tab', tokens: 96, detail: 'The tab beside the panel' },
 		{ id: 'memory', label: 'Memory', tokens: 210, detail: 'Memories injected this turn' },
-		{ id: 'history', label: 'Chat history', tokens: 5_126, detail: 'Every earlier turn' },
+		{ id: 'history', label: 'Chat history', tokens: 4_346, detail: 'Every earlier turn' },
 	],
 }
 
