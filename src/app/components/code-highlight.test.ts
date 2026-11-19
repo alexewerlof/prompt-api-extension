@@ -177,11 +177,15 @@ describe('languageForPath', () => {
 	})
 
 	it('names no grammar for a file without an extension', () => {
-		// `pages/p1` is a rendered page whose record is markdown, but the file has no extension
-		// and the explorer shows what the file is, not what its record used to be.
-		expect(languageForPath('/var/chats/abc/pages/p1')).toBeUndefined()
+		// The explorer shows what the file is, not what its record used to be: a name with no
+		// extension reads as text.
+		expect(languageForPath('/var/chats/abc/pages')).toBeUndefined()
 		expect(languageForPath('/etc/passwd')).toBeUndefined()
 		expect(languageForPath('/bin/grep')).toBeUndefined()
+	})
+
+	it('reads a capture as markdown, because its file is a document', () => {
+		expect(languageForPath('/var/chats/abc/pages/example.com/pricing-20261119-124007.md')).toBe('md')
 	})
 
 	it('names no grammar for an extension outside the eight', () => {

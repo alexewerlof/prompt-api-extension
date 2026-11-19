@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { exampleTab, localSettings, waitForPageCount } from '../fixtures.mjs'
+import { exampleTab, localSettings, pagePath, waitForPageCount } from '../fixtures.mjs'
 import { startFakeModelServer } from '../fake-server.mjs'
 
 export const name = '38-steps-group'
@@ -19,7 +19,7 @@ export async function run(ctx) {
 		// keeps the streaming state observable instead of racing the fold.
 		delayMs: 200,
 		toolScript: (_body, index) => (index < 2 ? 'tool-call' : 'text'),
-		toolCall: { name: 'shell', arguments: JSON.stringify({ command: 'toc pages/p1' }) },
+		toolCall: (body) => ({ name: 'shell', arguments: JSON.stringify({ command: `toc ${pagePath(body)}` }) }),
 	})
 	try {
 		await ctx.open({

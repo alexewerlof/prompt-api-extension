@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { expandSteps, localSettings } from '../fixtures.mjs'
+import { expandSteps, localSettings, pagePath } from '../fixtures.mjs'
 import { startFakeModelServer } from '../fake-server.mjs'
 
 export const name = '32-search-access'
@@ -16,10 +16,10 @@ export async function run(ctx) {
 	const server = await startFakeModelServer({
 		chunks: ['According to the results, ', 'the search API is `chrome.search`.'],
 		toolScript: (_body, index) => (index < 2 ? 'tool-call' : 'text'),
-		toolCall: (_body, index) =>
+		toolCall: (body, index) =>
 			index === 0
 				? { name: 'search_web', arguments: JSON.stringify({ query: 'chrome mv3 search api' }) }
-				: { name: 'shell', arguments: JSON.stringify({ command: 'toc pages/p1' }) },
+				: { name: 'shell', arguments: JSON.stringify({ command: `toc ${pagePath(body)}` }) },
 	})
 	try {
 		await ctx.open({

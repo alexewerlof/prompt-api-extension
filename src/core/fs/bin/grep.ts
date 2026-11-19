@@ -201,7 +201,7 @@ export const grep: CommandEntry = {
 				searchPipe(piped)
 				continue
 			}
-			// The display path is what the user typed, so a hit reads as `pages/p1:12:...` and not
+			// The display path is what the user typed, so a hit reads as `pages/example.com/pricing.md:12:...` and not
 			// as an absolute path they have to map back to the call they made.
 			await walk(root, root, 1)
 		}

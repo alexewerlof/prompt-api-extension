@@ -52,9 +52,9 @@ describe('runShell', () => {
 	it('says what the names that mean something else are called here', async () => {
 		// `md` is the markdown extension and MS-DOS's mkdir, so it is the wrong guess a model
 		// actually makes. One sentence naming `toc` costs a line; a bare "not found" costs a step.
-		const result = await runShell('md pages/p1', ctx)
+		const result = await runShell('md notes.md', ctx)
 		expect(result.output).toBe(
-			"/home/user/Documents$ md pages/p1\nmd is `toc` here: run `toc pages/p1` for a file's sections.",
+			"/home/user/Documents$ md notes.md\nmd is `toc` here: run `toc notes.md` for a file's sections.",
 		)
 		expect(result.status).toBe(2)
 	})

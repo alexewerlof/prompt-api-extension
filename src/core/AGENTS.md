@@ -45,7 +45,8 @@ Local rules:
   `browser/`, so the same fold runs in a test, in the panel and in a projection. **Adding an event means teaching the
   fold**, and nothing may rewrite a written line: a correction is a new event.
 - `fs/library.ts` names a document written into the tree from the record it came from — a capture's
-  `<host>-<slug>-<stamp>.md`, a paste's `<stamp>-<slug>.md`, and the frontmatter both render. Pure, because the _name_ a
-  block prints and the _name_ a directory lists must be the same function, and neither may import the store.
+  `<host>/<path…>/<leaf>-<stamp>.md` (its address, with the query dropped and a file type replaced by `.md`), a paste's
+  `<stamp>-<slug>.md`, and the frontmatter both render. Pure, because the _name_ a block prints and the _name_ a
+  directory lists must be the same function, and neither may import the store.
 
 See `../AGENTS.md` for architecture and `../../ontology.yml` for names.

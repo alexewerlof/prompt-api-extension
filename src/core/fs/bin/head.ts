@@ -6,7 +6,7 @@ const USAGE = 'head [-n N] [file ...]'
 /**
  * `head` — the top of a file, which is how a model asks "what is in this?".
  *
- * `head -n 400 pages/p1` is three words of syntax nobody gets wrong, and it is also how a model
+ * `head -n 400 pages/example.com/pricing.md` is three words of syntax nobody gets wrong, and it is also how a model
  * checks a file's size before reading it.
  */
 export const head: CommandEntry = {

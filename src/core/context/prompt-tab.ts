@@ -65,7 +65,7 @@ export function describeOpenTabHint(options: { toolsEnabled: boolean }): string 
 	]
 	if (options.toolsEnabled) {
 		lines.push(
-			'When the line names a handle, read that page in the shell: `toc -s "## Heading" pages/p1` for a section, or `toc pages/p1` for its headings.',
+			'When the line names a handle, that page’s block in the conversation names the file it is read at: `toc -s "## Heading" <path>` for a section, or `toc <path>` for its headings.',
 			'Otherwise you know only its title and URL: `read_page` with that `url` opens the page and asks the user for permission to read it, or ask the user to add the page to the chat.',
 			// The same-site page is related, not the same: reading it instead of the open tab is
 			// the wrong source, which is the failure this sentence exists to prevent.

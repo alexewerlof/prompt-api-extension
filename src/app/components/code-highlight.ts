@@ -220,11 +220,11 @@ export function isSupportedLanguage(tag: string): boolean {
 /**
  * The grammar a file's **extension** names, or `undefined` when it names none.
  *
- * Only the extension decides, with no look at the path: `pages/p1` is a rendered page whose
- * record is markdown, but the file the tree shows has no extension, so it reads as text
- * rather than as a guess. `jsonl` and `ndjson` resolve through `EXTRA_ALIASES`, and every
- * other extension (`md`, `ts`, `py`, `sh`, `yml`, `html`, `svg`, …) through the aliases its
- * grammar declares.
+ * Only the extension decides, with no look at the path: a rendered file whose name has no
+ * extension (a symlink target, `/etc/passwd`) reads as text rather than as a guess, while a
+ * capture — `pages/example.com/pricing-20261119-124007.md` — is markdown like any other `.md`.
+ * `jsonl` and `ndjson` resolve through `EXTRA_ALIASES`, and every other extension (`md`, `ts`,
+ * `py`, `sh`, `yml`, `html`, `svg`, …) through the aliases its grammar declares.
  */
 export function languageForPath(path: string): string | undefined {
 	const extension = extensionOf(basename(path))

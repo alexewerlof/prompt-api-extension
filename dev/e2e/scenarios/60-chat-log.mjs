@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { localSettings, waitForRequests } from '../fixtures.mjs'
+import { localSettings, pagePath, waitForRequests } from '../fixtures.mjs'
 import { startFakeModelServer } from '../fake-server.mjs'
 
 export const name = '60-chat-log'
@@ -16,10 +16,10 @@ export async function run(ctx) {
 	const server = await startFakeModelServer({
 		chunks: ['The price is 25 EUR per seat.'],
 		toolScript: (body) => (body.messages.some((message) => message.role === 'tool') ? 'text' : 'tool-call'),
-		toolCall: {
+		toolCall: (body) => ({
 			name: 'shell',
-			arguments: JSON.stringify({ command: 'cat pages/p1' }),
-		},
+			arguments: JSON.stringify({ command: `cat ${pagePath(body)}` }),
+		}),
 	})
 	try {
 		await ctx.open({ settings: localSettings(server.endpoint, { model: 'llama-3.2-3b-instruct' }) })

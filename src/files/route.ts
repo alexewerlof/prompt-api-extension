@@ -21,8 +21,8 @@ export interface FilesRoute {
  *
  * Asking rather than guessing from the name: a symlink, a directory without an extension and a
  * file called `Documents` all exist here, so the only reliable answer is a `stat`. It reads as
- * `user`, the same account the page lists with, and it follows a symlink to its target, so
- * `pages/p1` opens the capture it points at.
+ * as `user`, the same account the page lists with, and it follows a symlink to its target, so a
+ * link opens the capture it points at.
  *
  * A path that cannot be reached keeps its URL: the middle pane then shows the POSIX error, which
  * is the one thing that explains why the page is empty, and Back still works.

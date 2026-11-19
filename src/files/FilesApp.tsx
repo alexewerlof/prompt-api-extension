@@ -191,8 +191,8 @@ export function FilesApp({ initialRoute, initialPath }: FilesAppProps) {
 	}, [])
 
 	/**
-	 * A link is a name, so the pane follows it to learn whether it opens a directory:
-	 * `pages/p1` points at a file today, but a shared directory would point at a directory.
+	 * A link is a name, so the pane follows it to learn whether it opens a directory: a link may
+	 * point at a file today and at a directory tomorrow.
 	 */
 	const openEntry = useCallback(
 		(entry: FsStat) => {

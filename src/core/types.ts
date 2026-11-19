@@ -195,11 +195,12 @@ export interface PageSnapshot {
 	url: string
 	title: string
 	/**
-	 * The document in the chat's own directory, relative to it (`pastes/<name>.md`).
+	 * The document in the chat's own directory, relative to it: `pages/<host>/<path>-<stamp>.md`
+	 * for a capture, `pastes/<name>.md` for a pasted text.
 	 *
-	 * Only a paste has one: its text lives in the filesystem, and this is the path the
-	 * block names and the shell reads. A capture's text is in the page library instead,
-	 * reachable through the `pages/<handle>` symlink.
+	 * Set when the attachment joins a chat, before its block is rendered: the block names this
+	 * path once and is never re-rendered, so the path a turn was told about has to keep naming the
+	 * same file. A page's text is still a record, and this is the file that record is read as.
 	 */
 	filePath?: string
 	faviconUrl?: string

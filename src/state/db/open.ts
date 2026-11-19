@@ -85,7 +85,7 @@ interface PanelDatabase extends DBSchema {
  * It only ever moves *up*, because a browser refuses to open a database at a lower version than
  * it holds. A profile from an earlier build is recognised by a lower `oldVersion` and rebuilt.
  */
-const DB_VERSION = 7
+const DB_VERSION = 8
 
 /** The row id of the settings and memory documents: there is exactly one of each. */
 export const APP_ROW = 'app'

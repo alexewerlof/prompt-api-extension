@@ -24,6 +24,9 @@ import { writeChatLog } from '../db/chats'
 const CHAT = 'c1'
 const CWD = `/var/chats/${CHAT}`
 
+/** The file the seeded capture is projected as, relative to the chat. */
+const PAGE_FILE = 'pages/example.com/pricing-20231114-221320.md'
+
 /** A chat with one page attached, as the log and the page record store it. */
 async function pricingChat(markdown: string, pageId: string): Promise<Conversation> {
 	const page: PageSnapshot = {
@@ -38,6 +41,7 @@ async function pricingChat(markdown: string, pageId: string): Promise<Conversati
 		capturedAt: 1_700_000_000_000,
 		truncated: false,
 		totalChars: markdown.length,
+		filePath: PAGE_FILE,
 		block: '## Page p1 — Pricing',
 	}
 	await savePage(page)
@@ -139,20 +143,22 @@ describe('runShellCommand', () => {
 		expect(result.output).toContain('Permission denied')
 	})
 
-	it('reads a page through the directory the chat projects', async () => {
+	it('reads a page through the nested directory the chat projects', async () => {
 		await writeChatLog(await pricingChat('# Pricing\n\nThree plans.\n', 'page_1'))
 
-		// There is no file on disk: `pages/p1` is the page record, read as a document.
-		const listed = (await runShellCommand('ls pages')).output
-		expect(listed).toContain('p1')
+		// There is no file on disk: the host directory and the file are both the page record.
+		expect((await runShellCommand('ls pages')).output.split('\n').slice(1)).toEqual(['example.com'])
+		expect((await runShellCommand('ls pages/example.com')).output.split('\n').slice(1)).toEqual([
+			'pricing-20231114-221320.md',
+		])
 
-		const read = (await runShellCommand('head -n 12 pages/p1')).output
+		const read = (await runShellCommand(`head -n 12 ${PAGE_FILE}`)).output
 		expect(read).toContain('# Pricing')
 	})
 
 	it('searches the log and the files the chat projects', async () => {
 		await writeChatLog(await pricingChat('# Chat\n\nWe discussed pricing.\n', 'page_2'))
-		const output = (await runShellCommand('grep -n pricing pages/p1')).output
+		const output = (await runShellCommand(`grep -n pricing ${PAGE_FILE}`)).output
 		expect(output).toContain('We discussed pricing.')
 	})
 

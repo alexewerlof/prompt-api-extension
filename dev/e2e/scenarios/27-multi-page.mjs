@@ -40,12 +40,15 @@ export async function run(ctx) {
 		// A completed turn is not work in progress, so the count stays still.
 		await page.waitForFunction(() => !document.querySelector('.pages-menu__trigger .menu-item__count--busy'))
 
-		// Both blocks are in the same user turn, each with its own handle.
+		// Both blocks are in the same user turn, each with its own handle — and each names the file
+		// it is read at, which is its address rather than the handle.
 		const body = server.requests[0]
 		const userTurn = body.messages.at(-1)
 		assert.match(userTurn.content, /## Page p1 — Example Pricing/)
+		assert.match(userTurn.content, /File: pages\/example\.com\/pricing-\d{8}-\d{6}\.md/)
 		assert.match(userTurn.content, /## Page p2 — Standing desk — Garden/)
 		assert.match(userTurn.content, /URL: https:\/\/garden\.example\/desk/)
+		assert.match(userTurn.content, /File: pages\/garden\.example\/desk-\d{8}-\d{6}\.md/)
 		assert.match(userTurn.content, /Which one is cheaper\?/)
 
 		// Both cards are in the transcript, in order.

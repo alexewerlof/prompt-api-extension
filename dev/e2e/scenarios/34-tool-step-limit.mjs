@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { expandSteps, localSettings, waitForPageCount } from '../fixtures.mjs'
+import { expandSteps, localSettings, pagePath, waitForPageCount } from '../fixtures.mjs'
 import { startFakeModelServer } from '../fake-server.mjs'
 
 export const name = '34-tool-step-limit'
@@ -17,7 +17,7 @@ export async function run(ctx) {
 		chunks: ['The page states it in the first paragraph.'],
 		// Two tool calls, then a stop at the cap, then (after Continue) the answer.
 		toolScript: (_body, index) => (index < 2 ? 'tool-call' : 'text'),
-		toolCall: { name: 'shell', arguments: JSON.stringify({ command: 'toc pages/p1' }) },
+		toolCall: (body) => ({ name: 'shell', arguments: JSON.stringify({ command: `toc ${pagePath(body)}` }) }),
 	})
 	try {
 		await ctx.open({

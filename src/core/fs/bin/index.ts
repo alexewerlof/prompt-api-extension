@@ -109,7 +109,7 @@ async function runPipeline(pipeline: Pipeline, ctx: ShellContext): Promise<Pipel
 			// second step to work out what it should have typed.
 			const renamed = RENAMED_COMMANDS[name]
 			const message = renamed
-				? `${name} is \`${renamed}\` here: run \`${renamed} pages/p1\` for a file's sections.`
+				? `${name} is \`${renamed}\` here: run \`${renamed} notes.md\` for a file's sections.`
 				: `command not found: ${name} (commands: ${COMMAND_NAMES.join(' ')})`
 			return { text: [...notes, message].join('\n'), status: 2 }
 		}

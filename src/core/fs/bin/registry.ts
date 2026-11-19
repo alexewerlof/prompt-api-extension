@@ -70,7 +70,7 @@ export const COMMAND_NAMES: readonly string[] = Object.keys(COMMANDS)
  * Not aliases: they are not in `COMMANDS`, so they are not in the tool description, `help` or
  * `/bin`, and nothing is advertised. They exist only to turn the one wrong guess a model actually
  * makes into a sentence naming the right call — `md` is the file extension and MS-DOS's `mkdir`,
- * so `md pages/p1` reads as "the .md of pages/p1" and as a filesystem verb, and `md-chunker` is the
+ * so `md notes.md` reads as "the .md of notes.md" and as a filesystem verb, and `md-chunker` is the
  * coinage a model proposes when asked what tool it would like. Both are cheap to answer and
  * expensive to leave as `command not found`.
  */

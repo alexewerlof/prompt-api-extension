@@ -93,7 +93,39 @@ export async function waitForPageCount(page, count) {
 export async function togglePagesMenu(page) {
 	await page.locator('.pages-menu__trigger').click()
 }
+/** The text of one recorded request message, which is a string or a list of parts. */
+function messageText(message) {
+	if (typeof message.content === 'string') return message.content
+	if (Array.isArray(message.content)) {
+		return message.content.map((part) => (typeof part?.text === 'string' ? part.text : '')).join('\n')
+	}
+	return ''
+}
 
+/**
+ * The file the request's page block names, e.g. `pages/example.com/pricing-20261119-124007.md`.
+ *
+ * A capture's name carries its capture stamp, which only exists at runtime, so a scenario cannot
+ * write it down. Reading the path out of the request is also the stronger assertion: the command
+ * the prompt taught the model is the command the shell has to accept.
+ *
+ * The block comes first, and the system prompt is skipped because it carries an example path. A
+ * page captured *during* the run has no block yet — its turn has not started — so the tool result
+ * that captured it is the fallback, since that note names the same file.
+ */
+export function pagePath(body) {
+	for (const message of body.messages ?? []) {
+		if (message.role !== 'user') continue
+		const match = messageText(message).match(/^File: (pages\/\S+\.md)$/m)
+		if (match) return match[1]
+	}
+	for (const message of body.messages ?? []) {
+		if (message.role === 'user' || message.role === 'system') continue
+		const match = messageText(message).match(/pages\/[^\s`"')]+\.md/)
+		if (match) return match[0]
+	}
+	throw new Error('the request names no page file')
+}
 /**
  * Open the Pages menu unless it is already open. Rows only exist while it is, so a scenario
  * that inspects pages added by an earlier turn goes through this rather than clicking blind.

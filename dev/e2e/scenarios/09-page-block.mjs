@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { exampleTab, localSettings, waitForPageCount } from '../fixtures.mjs'
+import { exampleTab, localSettings, pagePath, waitForPageCount } from '../fixtures.mjs'
 import { startFakeModelServer } from '../fake-server.mjs'
 
 export const name = '09-page-block'
@@ -47,10 +47,10 @@ export async function run(ctx) {
 		chunks: ['The', ' key', ' is', ' olshausen', '.'],
 		// First turn: the model reads a section. Second turn: it answers.
 		toolScript: (_body, index) => (index === 0 ? 'tool-call' : 'text'),
-		toolCall: {
+		toolCall: (body) => ({
 			name: 'shell',
-			arguments: JSON.stringify({ command: 'toc -s "## Authentication" pages/p1' }),
-		},
+			arguments: JSON.stringify({ command: `toc -s "## Authentication" ${pagePath(body)}` }),
+		}),
 	})
 
 	try {

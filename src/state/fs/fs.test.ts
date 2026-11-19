@@ -5,7 +5,8 @@ import { FsError } from '../../core/fs/errors'
 import { renderListing } from '../../core/fs/listing'
 import { LM_ACCESS, USER_ACCESS } from '../../core/fs/mode'
 import { BIN_DIR, chatDirectory, HOME, MEMORY_DIR, PAGE_LIBRARY, SCRATCH, SKILLS_DIR } from '../../core/fs/mounts'
-import type { Conversation } from '../../core/types'
+import { pageFilePath } from '../../core/fs/library'
+import type { Conversation, PageSnapshot } from '../../core/types'
 import {
 	createHardLink,
 	createSymlink,
@@ -28,6 +29,30 @@ import * as store from './store'
 
 const CHAT = 'c1'
 const CWD = `/var/chats/${CHAT}`
+
+/** The file one capture is projected as: its address, with the stamp the record was frozen with. */
+const PAGE_NAME = 'pricing-20231114-221320.md'
+const PAGE_FILE = `pages/example.com/${PAGE_NAME}`
+
+/** One stored capture, as `freezePage` writes it — including the path its block names. */
+function pageRecord(overrides: Partial<PageSnapshot> = {}): PageSnapshot {
+	return {
+		id: 'page_1',
+		conversationId: CHAT,
+		handle: 'p1',
+		url: 'https://example.com/pricing',
+		title: 'Pricing',
+		markdown: '# Pricing\n\nThree plans.\n',
+		outline: [],
+		chunks: [],
+		capturedAt: 1_700_000_000_000,
+		truncated: false,
+		totalChars: 24,
+		filePath: PAGE_FILE,
+		block: '## Page p1 — Pricing',
+		...overrides,
+	}
+}
 
 function conversationWith(messages: Conversation['messages']): Conversation {
 	return {
@@ -224,22 +249,9 @@ describe('links', () => {
 	it('keeps the model from editing a page the chat projects', async () => {
 		await clearChats()
 		await writeChatLog(conversationWith([]))
-		await savePage({
-			id: 'page_1',
-			conversationId: CHAT,
-			handle: 'p1',
-			url: 'https://example.com/pricing',
-			title: 'Pricing',
-			markdown: '# Pricing',
-			outline: [],
-			chunks: [],
-			capturedAt: 1_700_000_000_000,
-			truncated: false,
-			totalChars: 9,
-			block: '## Page p1 — Pricing',
-		})
-		// `pages/p1` is the page record. It is a file to read and never a name to create or write.
-		expect(await code(writeText('pages/p1', 'rewritten'))).toBe('EACCES')
+		await savePage(pageRecord({ markdown: '# Pricing', totalChars: 9 }))
+		// A page file is a view of a record: it is read, never created or rewritten.
+		expect(await code(writeText(PAGE_FILE, 'rewritten'))).toBe('EACCES')
 		expect(await code(createSymlink('pages/p9', `${HOME}/Documents/x.md`))).toBe('ENOENT')
 	})
 
@@ -413,27 +425,27 @@ describe('rendered mounts', () => {
 		expect(listed.find((entry) => entry.name === 'transcript.md')?.size).toBe(0)
 	})
 
-	it('sizes a page file by the record it is a view of', async () => {
+	it('projects a page as a file named by its address, at the depth its URL had', async () => {
 		await writeChatLog(conversationWith([]))
-		await savePage({
-			id: 'page_1',
-			conversationId: CHAT,
-			handle: 'p1',
-			url: 'https://example.com/pricing',
-			title: 'Pricing',
-			markdown: '# Pricing\n\nThree plans.\n',
-			outline: [],
-			chunks: [],
-			capturedAt: 1_700_000_000_000,
-			truncated: false,
-			totalChars: 24,
-			block: '## Page p1 — Pricing',
-		})
+		await savePage(pageRecord())
 		setFilesystemContext({ conversationId: CHAT })
 
-		expect((await statPath('pages/p1')).size).toBe(24)
+		// The host is a directory the record implies; nothing is created for it.
+		expect((await listPath('pages')).map((entry) => `${entry.name}:${entry.type}`)).toEqual(['example.com:dir'])
+		expect((await listPath('pages/example.com')).map((entry) => entry.name)).toEqual([PAGE_NAME])
+
+		expect((await statPath(PAGE_FILE)).size).toBe(24)
 		// Reading it is the document: frontmatter, then the record's markdown.
-		expect(await readText('pages/p1')).toContain('# Pricing')
+		expect(await readText(PAGE_FILE)).toContain('# Pricing')
+	})
+
+	it('projects a record with no file path at the path the naming rule gives', async () => {
+		// A record stored before the path was frozen is named by the same pure rule.
+		await writeChatLog(conversationWith([]))
+		await savePage(pageRecord({ filePath: undefined }))
+		setFilesystemContext({ conversationId: CHAT })
+
+		expect(await readText(pageFilePath(pageRecord()))).toContain('# Pricing')
 	})
 
 	it('renders memory as one read-only file per live item', async () => {

@@ -70,7 +70,7 @@ export function pasteTitle(text: string): string {
 /**
  * What a chat needs before a filed text can be read, in the same terms a page add uses.
  *
- * Both attachments are read with the shell — a page's markdown through `pages/<handle>`, a
+ * Both attachments are read with the shell — a page's markdown through `pages/<host>/<path>.md`, a
  * paste through `pastes/<name>` — so the same three answers decide whether adding one would
  * leave an outline nobody can expand.
  */

@@ -18,11 +18,13 @@ Local rules:
 - The page reads as `user`, the account that owns the browser, so it sees every entry, and it is why `listPath` takes
   `{ hidden: true }` here and never from a tool.
 - **Everything below a chat is a projection.** `history.jsonl` is the chat's log, `transcript.md` is the fold of it, and
-  `pages/p1` / `pastes/<file>` are page records rendered as documents — all read from the database per listing, with
-  nothing written at capture time. Opening a chat, adding a page and opening the explorer therefore cannot disagree;
-  `59-explorer-sync` is that promise as a test. **Bodies are rendered lazily** (`ProviderEntry.read`), so a listing
-  costs a header rather than a fold: `ls -l` reports the log's exact size, a page its record's `totalChars`, and `0` for
-  a file that could only be sized by producing it — what `/proc` reports too.
+  `pages/<host>/<path>.md` / `pastes/<file>` are page records rendered as documents — all read from the database per
+  listing, with nothing written at capture time. The page's directories are implied by the records' paths and rendered
+  on demand (`treeEntries` in `src/state/fs/providers.ts`), so `pages/example.com` exists because a capture there does.
+  Opening a chat, adding a page and opening the explorer therefore cannot disagree; `59-explorer-sync` is that promise
+  as a test. **Bodies are rendered lazily** (`ProviderEntry.read`), so a listing costs a header rather than a fold:
+  `ls -l` reports the log's exact size, a page its record's `totalChars`, and `0` for a file that could only be sized by
+  producing it — what `/proc` reports too.
 - **The tree is a snapshot, so Refresh re-reads it.** `store.reload()` is what makes a second surface catch up, and the
   page calls it on Refresh and whenever the database channel says `chats`, `pages` or `fs` changed. A listing is cheap
   because it is one map; a stale one is expensive because it is wrong.
@@ -70,11 +72,11 @@ Local rules:
   be useful is one the mode column already answers.
 - **A file is coloured by its extension, and nothing else decides.** `languageForPath` in
   `src/app/components/code-highlight.ts` maps `history.jsonl` to the JSON grammar — JSONL is one object per line and the
-  grammar's modes are not line-anchored, so it highlights per line — `transcript.md` to markdown, and `/etc/passwd` or
-  an extensionless `pages/p1` to nothing, which is printed exactly as before. Never sniff content: a page projection is
-  markdown in its record and a file with no extension in the tree, and the pane shows what the file is. The palette is
-  the transcript's own `--code-*`, so one answer reads the same in both places; the cost is one span per token, which is
-  why `MAX_HIGHLIGHT_CHARS` caps painting at 100k while `MAX_PREVIEW_CHARS` still clips printing at 200k.
+  grammar's modes are not line-anchored, so it highlights per line — `transcript.md` and a captured page
+  (`pages/example.com/pricing-…md`) to markdown, and `/etc/passwd` or any name with no extension to nothing, which is
+  printed exactly as before. Never sniff content: the pane shows what the file is. The palette is the transcript's own
+  `--code-*`, so one answer reads the same in both places; the cost is one span per token, which is why
+  `MAX_HIGHLIGHT_CHARS` caps painting at 100k while `MAX_PREVIEW_CHARS` still clips printing at 200k.
 - **A markdown file also offers the document it describes.** `Rendered`/`Raw` is a `.segmented` in the pane head, shown
   only for an extension the explorer can render (`MARKDOWN_EXTENSIONS`, its own small vocabulary), and **Raw is the
   default** because the pane is the file first. The rendered body is `MarkdownBody` — the panel's `Markdown` over the

@@ -5,7 +5,7 @@ import { panelDatabase } from './open'
  * The name a new chat is given.
  *
  * A chat's id is the one identifier the model pays for on every step: it is the directory name
- * in the working-directory echo of every shell result (`/var/chats/7$ cat pages/p1`), so a uuid
+ * in the working-directory echo of every shell result (`/var/chats/7$ cat pages/example.com/pricing-…md`), so a uuid
  * there spends tokens on every command and says nothing. A number is as short as that gets.
  *
  * A counter is what makes a number safe, and the transaction is what makes the counter safe:

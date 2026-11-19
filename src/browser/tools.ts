@@ -5,6 +5,7 @@ import { openUrl, getTabSelection, searchWeb } from './client'
 import type { SearchDisposition } from './protocol'
 import { clipToolText, MAX_TOOL_CHARS } from '../core/tool-text'
 import { SHELL_TOOL_DESCRIPTION } from '../core/fs/bin/registry'
+import { attachmentPath } from '../core/fs/library'
 import { isPaste } from '../core/paste'
 import { MEMORY_MAX_TEXT, MEMORY_MAX_TITLE, recallMemories, type MemoryAccess } from '../core/memory'
 
@@ -151,7 +152,7 @@ function searchResults(context: ToolContext, handle: string): Record<string, unk
 		url: page.url,
 		text: limited.text,
 		truncated: limited.truncated,
-		note: `These are the captured search results (page ${handle}). Answer from this text; use toc -s "## Heading" pages/${handle} for more of it.`,
+		note: `These are the captured search results (page ${handle}). Answer from this text; use toc -s "## Heading" ${attachmentPath(page)} for more of it.`,
 	}
 }
 
@@ -186,7 +187,7 @@ export function buildTools(
 		tools.read_page = tool({
 			description: [
 				'Open a web page in a tab, ask the user for permission to read it, and add it to this chat.',
-				'Read the added page with the shell: `toc pages/pN` for its headings, `toc -s "## Heading" pages/pN` for one section, `cat pages/pN` for all of it.',
+				'Read the added page with the shell, at the path its block names: `toc <path>` for its headings, `toc -s "## Heading" <path>` for one section, `cat <path>` for all of it.',
 				'Use it only for a URL the user gave or that you already saw; never invent one.',
 			].join(' '),
 			inputSchema: z.object({
@@ -202,11 +203,18 @@ export function buildTools(
 			}),
 			execute: async ({ url, page: handle }, options) => {
 				if (!url) {
+					if (!handle) return { ok: false, message: 'Pass `url`: the page to open and add to this chat.' }
+					const known = context.getPages().find((page) => page.handle === handle)
+					if (!known) {
+						return {
+							ok: false,
+							message: `Page ${handle} is not in this chat, so there is nothing to read.`,
+						}
+					}
+					const path = attachmentPath(known)
 					return {
 						ok: false,
-						message: handle
-							? `Page ${handle} is already in this chat, and reading it is a shell command: \`toc pages/${handle}\` lists its headings, \`toc -s "## Heading" pages/${handle}\` reads one section, \`cat pages/${handle}\` reads all of it.`
-							: 'Pass `url`: the page to open and add to this chat.',
+						message: `Page ${handle} is already in this chat, and reading it is a shell command: \`toc ${path}\` lists its headings, \`toc -s "## Heading" ${path}\` reads one section, \`cat ${path}\` reads all of it.`,
 					}
 				}
 				if (!/^https?:\/\//i.test(url)) {
@@ -272,7 +280,7 @@ export function buildTools(
 					...(addedPage ? { added: true } : {}),
 					text: limited.text,
 					truncated: limited.truncated,
-					note: `Read more with \`toc -s "## Heading" pages/${fetched.handle}\`, or \`toc pages/${fetched.handle}\` for its headings.`,
+					note: `Read more with \`toc -s "## Heading" ${attachmentPath(fetched)}\`, or \`toc ${attachmentPath(fetched)}\` for its headings.`,
 				}
 			},
 		})

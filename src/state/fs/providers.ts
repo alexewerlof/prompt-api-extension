@@ -1,4 +1,4 @@
-import { chatSegment, BIN_DIR, CHAT_ROOT, MEMORY_DIR, PAGE_LIBRARY, PASTE_DIR } from '../../core/fs/mounts'
+import { chatSegment, BIN_DIR, CHAT_ROOT, MEMORY_DIR, PAGE_DIR, PAGE_LIBRARY, PASTE_DIR } from '../../core/fs/mounts'
 import { renderGroup, renderPasswd } from '../../core/fs/accounts'
 import { executableFiles } from '../../core/fs/bin/executables'
 import { renderFrontmatter } from '../../core/fs/frontmatter'
@@ -13,7 +13,7 @@ import { liveMemories, normalizeMemoryDocument } from '../../core/memory'
 import { allPages } from '../database'
 import { listChatHeaders, readChatRows } from '../db/chats'
 import { readMemoryDocument } from '../db/kv'
-import { pageFileName, pasteFileName, renderPageDocument, slugify } from '../../core/fs/library'
+import { attachmentSegments, librarySegments, renderPageDocument, slugify } from '../../core/fs/library'
 
 /**
  * The files a mount renders instead of storing.
@@ -268,9 +268,8 @@ async function chatEntries(dir: string): Promise<ProviderEntry[]> {
 	const header = headers.find((entry) => chatSegment(entry.id) === segment)
 	if (!header) return []
 	if (rest.length === 0) return chatDirectoryEntries(header)
-	if (rest.length === 1 && rest[0] === 'pages') return chatPageEntries(header.id, false)
-	if (rest.length === 1 && rest[0] === PASTE_DIR) return chatPageEntries(header.id, true)
-	return []
+	if (rest[0] !== PAGE_DIR && rest[0] !== PASTE_DIR) return []
+	return attachmentEntries(header.id, rest)
 }
 
 /**
@@ -318,31 +317,63 @@ function chatDirectoryEntries(header: ChatHeader): ProviderEntry[] {
 			at: header.summary.createdAt,
 		})
 	}
-	entries.push({ name: 'pages', kind: 'dir' }, { name: PASTE_DIR, kind: 'dir' })
+	entries.push({ name: PAGE_DIR, kind: 'dir' }, { name: PASTE_DIR, kind: 'dir' })
 	return entries
 }
 
-/** One chat's pages, or its pastes: a view over the `pages` records, not a second copy. */
-async function chatPageEntries(conversationId: string, pastes: boolean): Promise<ProviderEntry[]> {
-	const pages = (await allPages()).filter(
-		(page) => page.conversationId === conversationId && (page.kind === 'paste') === pastes,
+/**
+ * One chat's attachments, at any depth below `pages/` or `pastes/`.
+ *
+ * A capture is named by the address it came from, so its directories are the host and the URL's
+ * path. They are rendered on demand rather than created: nothing is stored for them, and a page
+ * that leaves the chat takes its directories with it.
+ */
+async function attachmentEntries(conversationId: string, dir: readonly string[]): Promise<ProviderEntry[]> {
+	const pages = (await allPages()).filter((page) => page.conversationId === conversationId)
+	return treeEntries(
+		pages.map((page) => ({ segments: attachmentSegments(page), file: pageFileEntry(page) })),
+		dir,
 	)
-	return pages.map((page) => ({
-		name: pastes ? pasteName(page) : page.handle,
-		kind: 'file',
+}
+
+/** What every attachment file has, whatever it is named: its mode, its date, its size and its text. */
+function pageFileEntry(page: PageSnapshot): Omit<ProviderEntry, 'name' | 'kind'> {
+	return {
 		mode: 0o440,
 		at: page.capturedAt,
 		// The record's own size; the frontmatter adds a line or two on top.
 		size: page.totalChars,
 		read: async () => renderPageDocument(page),
-	}))
+	}
 }
 
-/** A paste keeps the name its block printed, so `cat pastes/<name>` answers what the block named. */
-function pasteName(page: PageSnapshot): string {
-	const path = page.filePath
-	if (path) return path.slice(path.lastIndexOf('/') + 1)
-	return pasteFileName(page.title || page.handle, page.capturedAt)
+/** A file a projection renders, named by its path below the projection's root. */
+interface RenderedFile {
+	/** The path below the root, e.g. `pages/example.com/index-20261119-124007.md`. */
+	segments: string[]
+	file: Omit<ProviderEntry, 'name' | 'kind'>
+}
+
+/**
+ * The children of one directory, out of a set of files a projection renders.
+ *
+ * A projection holds paths, while a listing asks for one level of them: a name that no file under
+ * `dir` ends at is a directory, unique by name, and the rest are the files. That is what makes a
+ * nested projection (`pages/<host>/<path>.md`) cost the same as the flat one it replaced — the
+ * listing never builds a directory, it only names the ones the paths already imply.
+ */
+function treeEntries(files: readonly RenderedFile[], dir: readonly string[]): ProviderEntry[] {
+	const matches = new Map<string, ProviderEntry>()
+	const directories = new Set<string>()
+	for (const { segments, file } of files) {
+		if (segments.length <= dir.length) continue
+		if (dir.some((name, index) => segments[index] !== name)) continue
+		const name = segments[dir.length]
+		if (name === undefined) continue
+		if (segments.length === dir.length + 1) matches.set(name, { ...file, name, kind: 'file' })
+		else directories.add(name)
+	}
+	return [...[...directories].map((name): ProviderEntry => ({ name, kind: 'dir' })), ...matches.values()]
 }
 
 function chatIndex(headers: ChatHeader[]): string {
@@ -373,32 +404,19 @@ function renderTranscript(conversation: Conversation): string {
 /* ------------------------------------------------------------------- library */
 
 /**
- * The shared page library: every capture any chat holds, one file each.
+ * The shared page library: every capture any chat holds, one file each, nested by address.
  *
- * The name carries the host, the path and the capture stamp, so two captures of one page are
- * two files and "what changed?" is a question the tree can answer. Deduplicated by name,
- * because two chats that captured the same page in the same second hold the same document.
+ * The path is the one the chat uses without its `pages` directory, so `example.com/pricing-…md`
+ * reads the same in both trees and a document's identity never depends on which chat found it.
+ * Two chats that captured one page in the same second hold the same path, which is one file.
  */
 async function pagesEntries(dir: string): Promise<ProviderEntry[]> {
-	if (dir !== PAGE_LIBRARY) return []
-	const seen = new Set<string>()
-	const entries: ProviderEntry[] = []
-	for (const page of await allPages()) {
-		if (page.kind === 'paste') continue
-		const name = pageFileName(page)
-		if (seen.has(name)) continue
-		seen.add(name)
-		// A library listing names every capture; the markdown is read only when one is opened.
-		entries.push({
-			name,
-			kind: 'file',
-			mode: 0o440,
-			at: page.capturedAt,
-			size: page.totalChars,
-			read: async () => renderPageDocument(page),
-		})
-	}
-	return entries
+	if (dir !== PAGE_LIBRARY && !dir.startsWith(`${PAGE_LIBRARY}/`)) return []
+	const pages = (await allPages()).filter((page) => page.kind !== 'paste')
+	return treeEntries(
+		pages.map((page) => ({ segments: librarySegments(page), file: pageFileEntry(page) })),
+		dir.slice(PAGE_LIBRARY.length).split('/').filter(Boolean),
+	)
 }
 
 /* -------------------------------------------------------------------- memory */

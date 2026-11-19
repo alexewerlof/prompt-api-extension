@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { expandSteps, localSettings, waitForPageCount } from '../fixtures.mjs'
+import { expandSteps, localSettings, pagePath, waitForPageCount } from '../fixtures.mjs'
 import { startFakeModelServer } from '../fake-server.mjs'
 
 export const name = '33-read-page-url'
@@ -16,18 +16,20 @@ export async function run(ctx) {
 	const server = await startFakeModelServer({
 		chunks: ['The guide explains ', 'how to declare optional permissions.'],
 		toolScript: (_body, index) => (index < 4 ? 'tool-call' : 'text'),
-		toolCall: (_body, index) => {
+		toolCall: (body, index) => {
 			if (index === 0) {
 				return { name: 'read_page', arguments: JSON.stringify({ url: 'https://docs.example.org/permissions' }) }
 			}
 			if (index === 1) {
 				return {
 					name: 'shell',
-					arguments: JSON.stringify({ command: 'toc -s "## Declaring optional permissions" pages/p1' }),
+					arguments: JSON.stringify({
+						command: `toc -s "## Declaring optional permissions" ${pagePath(body)}`,
+					}),
 				}
 			}
 			if (index === 2) {
-				return { name: 'shell', arguments: JSON.stringify({ command: 'toc pages/p1' }) }
+				return { name: 'shell', arguments: JSON.stringify({ command: `toc ${pagePath(body)}` }) }
 			}
 			// The same URL again: the chat already holds that document.
 			return { name: 'read_page', arguments: JSON.stringify({ url: 'https://docs.example.org/permissions' }) }

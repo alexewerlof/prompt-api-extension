@@ -270,6 +270,15 @@ export function chatDirectory(conversationId: string): string {
 }
 
 /**
+ * The directory a chat keeps its captured pages in.
+ *
+ * Inside the chat, one directory per host and one per path segment, so a capture is named by the
+ * address it came from: `cat pages/example.com/pricing-…md`. It is a projection of the chat's page
+ * records exactly as `pastes/` is, so no file is written at capture time.
+ */
+export const PAGE_DIR = 'pages'
+
+/**
  * The directory a chat keeps its pasted texts in.
  *
  * Inside the chat rather than in the shared page library: a captured page can belong to several

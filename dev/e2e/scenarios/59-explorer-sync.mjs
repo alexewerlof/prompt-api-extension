@@ -10,9 +10,9 @@ export const name = '59-explorer-sync'
  * file explorer, and a chat deleted in the explorer stayed in history — because the tree was
  * a second store written at capture time, in a page that had loaded it once.
  *
- * Now a chat's directory *is* the database: `history.jsonl` is its log, `pages/p1` is the page
- * record. So a page added in the panel is visible in a second, already-open page, and deleting
- * the chat's directory deletes the chat.
+ * Now a chat's directory *is* the database: `history.jsonl` is its log, and `pages/` is a tree
+ * of the page records named by the address each came from. So a page added in the panel is
+ * visible in a second, already-open page, and deleting the chat's directory deletes the chat.
  */
 export async function run(ctx) {
 	await ctx.open({ settings: localSettings('http://127.0.0.1:1/v1'), tab: exampleTab })
@@ -48,9 +48,13 @@ export async function run(ctx) {
 	assert.match(jsonl, /"type":"chat\.created"/, 'the log opens with the chat')
 	assert.match(jsonl, /"type":"page\.attached"/, 'and records the page the chat holds')
 
-	// The page is readable where its handle says it is.
+	// The page is readable where its address says it is: `pages/<host>/<path>-<stamp>.md`.
 	await openInListing('pages')
-	await openInListing('p1')
+	await openInListing('example.com')
+	const pageFile = listing.locator('.listing__name', { hasText: 'pricing-' }).first()
+	await pageFile.waitFor({ timeout: 15000 })
+	assert.match(await pageFile.innerText(), /^pricing-\d{8}-\d{6}\.md$/, 'the file is named by its address')
+	await pageFile.click()
 	await explorer.waitForSelector('.files__pane--contents >> text=Example Pricing')
 
 	// Deleting the chat's directory deletes the chat, because they are one thing.

@@ -48,9 +48,10 @@ Local rules:
 - `processExtraction` returns a `CapturedPage`: no handle, no prompt block. `freezePage` in `core/context/page-block.ts`
   adds both when the page joins a chat, so the browser layer never decides how a page is presented to the model.
 - **Reading a page is the shell's job, not this area's.** `read_page` keeps only what a command cannot do: open a URL,
-  ask for approval and site access, and return the captured text with a page handle. The block's handle is a path
-  (`pages/p1`), so `toc`, `grep -C` and `cat` read it — which is why enabling the shell is what a page add is gated on
-  (`hasPageTools`), and why a `page` handle with no `url` is answered with a sentence naming the shell.
+  ask for approval and site access, and return the captured text with a page handle. The block names the page's file
+  (`pages/example.com/pricing-…md`), so `toc`, `grep -C` and `cat` read it — which is why enabling the shell is what a
+  page add is gated on (`hasPageTools`), and why a `page` handle with no `url` is answered with a sentence naming the
+  shell.
 - The queue of tool approvals belongs to the panel (`src/state/browser.ts`); this area only calls `requestApproval`.
 - The worker owns the omnibox: it stores the pending `OmniboxPrompt`, answers `prompt.pending` and nudges with
   `prompt.add`. The panel never touches `chrome.omnibox`, exactly as it never opens the panel itself.
