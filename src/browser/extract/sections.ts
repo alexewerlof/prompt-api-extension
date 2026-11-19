@@ -1,8 +1,6 @@
-import MarkdownIt from 'markdown-it'
-import type { OutlineEntry, PageSnapshot, PageChunk } from '../../core/types'
+import { parseHeadings } from '../../core/markdown/headings'
+import type { OutlineEntry, PageChunk } from '../../core/types'
 import { createId } from '../../core/util'
-
-const parser = new MarkdownIt()
 
 /** Sections larger than this are split at paragraph boundaries. */
 const MAX_CHUNK_CHARS = 2400
@@ -40,20 +38,9 @@ function splitLongText(text: string): string[] {
  */
 export function splitIntoSections(markdown: string): SectionSplit {
 	const lines = markdown.split('\n')
-	const tokens = parser.parse(markdown, {})
-
-	const headings = tokens
-		.map((token, index) => ({ token, index }))
-		.filter(({ token }) => token.type === 'heading_open')
-		.map(({ token, index }) => {
-			const inline = tokens[index + 1]
-			const text = (inline?.content ?? '').trim()
-			return {
-				level: Number(token.tag.replace('h', '')) || 1,
-				text,
-				line: token.map?.[0] ?? 0,
-			}
-		})
+	// One heading parser for the whole repo, shared with the `toc` command, so the outline the
+	// model is shown and the sections it can ask for cannot disagree about what a heading is.
+	const headings = parseHeadings(markdown)
 
 	const outline: OutlineEntry[] = headings.map((heading, index) => ({
 		id: `h${index}`,
@@ -106,56 +93,4 @@ export function splitIntoSections(markdown: string): SectionSplit {
 	}
 
 	return { outline, chunks: merged }
-}
-
-/** Read a section by outline id, heading text, or a fuzzy match. */
-export function readSection(attachment: PageSnapshot, reference: string): { heading: string; text: string } | null {
-	const needle = reference.trim().toLowerCase()
-	if (!needle) return null
-
-	const byId = attachment.outline.find((entry) => entry.id === reference)
-	const heading =
-		byId ??
-		attachment.outline.find((entry) => entry.text.toLowerCase() === needle) ??
-		attachment.outline.find((entry) => entry.text.toLowerCase().includes(needle))
-
-	const matching = heading
-		? attachment.chunks.filter((chunk) => chunk.heading === heading.text)
-		: attachment.chunks.filter((chunk) => chunk.text.toLowerCase().includes(needle))
-
-	if (matching.length === 0) return null
-	return {
-		heading: heading?.text ?? matching[0]?.heading ?? reference,
-		text: matching.map((chunk) => chunk.text).join('\n\n'),
-	}
-}
-
-/** Substring search with a little context, grouped by section. */
-export function findInAttachment(
-	attachment: PageSnapshot,
-	query: string,
-	limit = 5,
-): Array<{ heading: string; snippet: string }> {
-	const needle = query.trim().toLowerCase()
-	if (!needle) return []
-	const results: Array<{ heading: string; snippet: string }> = []
-
-	for (const chunk of attachment.chunks) {
-		const haystack = chunk.text.toLowerCase()
-		let index = haystack.indexOf(needle)
-		while (index !== -1 && results.length < limit) {
-			const start = Math.max(0, index - 160)
-			const end = Math.min(chunk.text.length, index + needle.length + 240)
-			const prefix = start > 0 ? '…' : ''
-			const suffix = end < chunk.text.length ? '…' : ''
-			results.push({
-				heading: chunk.heading || 'Page',
-				snippet: `${prefix}${chunk.text.slice(start, end).trim()}${suffix}`,
-			})
-			index = haystack.indexOf(needle, index + needle.length)
-		}
-		if (results.length >= limit) break
-	}
-
-	return results
 }

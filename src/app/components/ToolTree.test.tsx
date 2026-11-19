@@ -81,8 +81,8 @@ describe('ToolTree', () => {
 		const rows = container.querySelectorAll('.tool-tree__row')
 		expect(rows).toHaveLength(6)
 		// Name above description, and no icon: the row is text only.
-		expect(rows[0]?.querySelector('.popover__item-main')?.textContent).toBe('Read page')
-		expect(rows[0]?.querySelector('.popover__item-sub')?.textContent).toMatch(/outline/)
+		expect(rows[0]?.querySelector('.popover__item-main')?.textContent).toBe('Open and read a URL')
+		expect(rows[0]?.querySelector('.popover__item-sub')?.textContent).toMatch(/permission/)
 		expect(rows[0]?.querySelector('svg')).toBeNull()
 	})
 

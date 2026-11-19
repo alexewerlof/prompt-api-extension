@@ -18,7 +18,7 @@ const USAGE = 'help [command]'
 export function createHelpCommand(commands: () => Readonly<Record<string, CommandEntry>>): CommandEntry {
 	return {
 		usage: USAGE,
-		summary: 'list the commands, or show one command in detail',
+		summary: 'list the commands, or one of them',
 		run: (argv) => {
 			const [name] = argv.slice(1)
 			const registry = commands()

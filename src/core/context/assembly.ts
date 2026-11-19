@@ -87,7 +87,7 @@ export function pagesForPrompt(conversation: Conversation, pages: PageSnapshot[]
 
 /**
  * Pages whose turn the summary now covers. Their blocks cannot ride a summarized
- * message any more, so they move into the system prompt — otherwise the page tools would
+ * message any more, so they move into the system prompt — otherwise the shell would
  * still offer handles the model has never seen.
  */
 export function archivedPages(conversation: Conversation, pages: PageSnapshot[]): PageSnapshot[] {
@@ -297,8 +297,8 @@ export function buildContext(options: BuildContextOptions): AssembledContext {
 			tokens: pageBlocksTokens(allPages),
 			detail:
 				allPages.length === 1
-					? 'One page outline is in the conversation; the model reads sections with the page tools.'
-					: `${allPages.length} page outlines are in the conversation; the model reads sections with the page tools.`,
+					? 'One page outline is in the conversation; the model reads sections with the shell.'
+					: `${allPages.length} page outlines are in the conversation; the model reads sections with the shell.`,
 		})
 	}
 

@@ -10,7 +10,7 @@ export const name = '33-read-page-url'
  * `read_page` with a `url` asks whether to open the link, then whether the extension may
  * read that site, and only then returns text. The call stays open across both, so the page
  * is in the chat by the time the model answers — and a denial is an answer, not a reason
- * to guess. A later `mode` call then reads the section it needs from the same page.
+ * to guess. The shell then reads the section it needs from the same page.
  */
 export async function run(ctx) {
 	const server = await startFakeModelServer({
@@ -22,12 +22,12 @@ export async function run(ctx) {
 			}
 			if (index === 1) {
 				return {
-					name: 'read_page',
-					arguments: JSON.stringify({ mode: 'section', headings: ['Declaring optional permissions'] }),
+					name: 'shell',
+					arguments: JSON.stringify({ command: 'toc -s "## Declaring optional permissions" pages/p1' }),
 				}
 			}
 			if (index === 2) {
-				return { name: 'read_page', arguments: JSON.stringify({ mode: 'outline' }) }
+				return { name: 'shell', arguments: JSON.stringify({ command: 'toc pages/p1' }) }
 			}
 			// The same URL again: the chat already holds that document.
 			return { name: 'read_page', arguments: JSON.stringify({ url: 'https://docs.example.org/permissions' }) }
@@ -45,8 +45,8 @@ export async function run(ctx) {
 					maxToolSteps: 6,
 				},
 				tools: {
-					enabled: ['read_page'],
-					autoApprove: ['read_page'],
+					enabled: ['read_page', 'shell'],
+					autoApprove: ['read_page', 'shell'],
 				},
 			}),
 			hostAccess: 'ask',
@@ -116,27 +116,24 @@ export async function run(ctx) {
 		const fetched = toolResult(server.requests[1], 'read_page')
 		assert.equal(fetched.added, true, JSON.stringify(fetched))
 		assert.equal(fetched.page, 'p1', JSON.stringify(fetched))
-		assert.equal(fetched.mode, 'all', JSON.stringify(fetched))
 		assert.match(fetched.text, /List the origins you may ask for/)
 		assert.match(fetched.text, /Call permissions\.request/)
 		assert.notEqual(fetched.text, 'https://docs.example.org/permissions')
+		// The result names the call that reads more of it, rather than leaving a bare handle.
+		assert.match(fetched.note, /toc -s/)
 
 		// A section read returns that section and nothing else.
-		const section = toolResult(server.requests[2], 'read_page')
-		assert.equal(section.mode, 'section', JSON.stringify(section))
-		assert.deepEqual(
-			section.sections.map((entry) => entry.heading),
-			['Declaring optional permissions'],
-		)
-		assert.match(section.text, /List the origins/)
-		assert.doesNotMatch(section.text, /Asking at runtime/)
-		assert.doesNotMatch(section.text, /Call permissions\.request/)
+		const section = toolResult(server.requests[2], 'shell')
+		assert.match(section.output, /## Declaring optional permissions/)
+		assert.match(section.output, /List the origins/)
+		assert.doesNotMatch(section.output, /Asking at runtime/)
+		assert.doesNotMatch(section.output, /Call permissions\.request/)
 
-		// And the outline is what tells the model those sections exist.
-		const outline = toolResult(server.requests[3], 'read_page')
-		assert.equal(outline.mode, 'outline')
-		const headings = outline.pages[0].outline.map((entry) => entry.heading)
-		assert.deepEqual(headings, ['Permissions', 'Declaring optional permissions', 'Asking at runtime'])
+		// And the heading list is what tells the model those sections exist.
+		const outline = toolResult(server.requests[3], 'shell')
+		assert.match(outline.output, /# Permissions — L\d+/)
+		assert.match(outline.output, /## Declaring optional permissions — L\d+/)
+		assert.match(outline.output, /## Asking at runtime — L\d+/)
 
 		// The same URL again is a cache hit: no second tab, no second capture, no claim
 		// that a page was added when the chat already held it.

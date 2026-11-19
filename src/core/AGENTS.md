@@ -29,5 +29,10 @@ Local rules:
 - `fs/` is the filesystem vocabulary and `fs/bin/` its shell. A command is a pure function of `(argv, ctx)` over an
   injected `ShellFs` port — no `src/state` import, no path resolution of its own, no error formatting. See
   `fs/bin/AGENTS.md` before adding one, and use `fs/bin/testing.ts` rather than the stores in a test.
+- `markdown/headings.ts` is the one heading parser, and it exists because two readers needed it: the capture pipeline
+  splits a page into sections with it, and the `toc` command prints them. A second scan would let the outline the model
+  is shown and the section it can ask for disagree — silently, since a `#` inside a fence is only a heading to one of
+  them. Its line numbers are 0-based against the text it was given, which is why `toc` adds the frontmatter's `bodyLine`
+  from `fs/frontmatter.ts`.
 
 See `../AGENTS.md` for architecture and `../../ontology.yml` for names.

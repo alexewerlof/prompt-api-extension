@@ -160,8 +160,7 @@ export type PageSource = 'user' | 'search'
 /**
  * One page the user added to a chat. Captured once and immutable afterwards: the full
  * text lives here, outside the conversation, and the model pulls what it needs with
- * the page tools.
- */
+ * the shell. */
 export interface PageSnapshot {
 	id: string
 	/**

@@ -135,7 +135,8 @@ describe('renderPageIndex', () => {
 	})
 
 	it('tells the model how to read the rest', () => {
-		expect(renderPageIndex(page())).toContain('read_page')
+		expect(renderPageIndex(page())).toContain('toc -s')
+		expect(renderPageIndex(page())).toContain('cat pages/pN')
 	})
 
 	it('handles a page without headings', () => {

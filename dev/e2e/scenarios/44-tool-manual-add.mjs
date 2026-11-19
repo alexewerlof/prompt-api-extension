@@ -23,9 +23,9 @@ export async function run(ctx) {
 		await ctx.open({
 			settings: localSettings(server.endpoint, {
 				model: 'llama-3.2-3b-instruct',
-				// The page tools have to be on: a page nobody can read is not worth asking a
-				// site for, and `attachTab` refuses before it offers the chip.
-				tools: { enabled: ['search_web', 'read_page'], autoApprove: ['search_web'] },
+				// The shell has to be on: a page nobody can read is not worth asking a site for,
+				// and `attachTab` refuses before it offers the chip.
+				tools: { enabled: ['search_web', 'read_page', 'shell'], autoApprove: ['search_web'] },
 			}),
 			hostAccess: 'ask',
 		})

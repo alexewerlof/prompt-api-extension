@@ -168,7 +168,7 @@ export async function run(ctx) {
 	await waitForCommand(page, 'cat /bin/grep')
 	const record = await page.locator('.terminal__output').last().textContent()
 	assert.match(record, /^# grep — /)
-	assert.match(record, /# usage: grep \[-i\] \[-n\] text \[path \.\.\.\]/)
+	assert.match(record, /# usage: grep \[-i\] \[-n\] \[-C N\] text \[path \.\.\.\]/)
 	assert.match(record, /Not a separate program\.$/)
 
 	// A refusal is a result, not a hang: `||` is named, and only a usage error exits 2.

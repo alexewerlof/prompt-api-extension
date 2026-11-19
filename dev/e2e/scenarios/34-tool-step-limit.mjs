@@ -17,7 +17,7 @@ export async function run(ctx) {
 		chunks: ['The page states it in the first paragraph.'],
 		// Two tool calls, then a stop at the cap, then (after Continue) the answer.
 		toolScript: (_body, index) => (index < 2 ? 'tool-call' : 'text'),
-		toolCall: { name: 'read_page', arguments: JSON.stringify({ mode: 'outline' }) },
+		toolCall: { name: 'shell', arguments: JSON.stringify({ command: 'toc pages/p1' }) },
 	})
 	try {
 		await ctx.open({
@@ -30,7 +30,7 @@ export async function run(ctx) {
 					outputReserveRatio: 0.2,
 					maxToolSteps: 2,
 				},
-				tools: { enabled: ['read_page'], autoApprove: ['read_page'] },
+				tools: { enabled: ['shell'], autoApprove: ['shell'] },
 			}),
 			tab: { id: 42, url: 'https://example.com/pricing', title: 'Example Pricing' },
 		})

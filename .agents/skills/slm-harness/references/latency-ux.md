@@ -23,7 +23,7 @@ page", "Searching the web", "Searching memory", "Saving to memory", "Checking th
 - for a remote tool, its server name, so the user knows where the data went
 
 Labels are prose, and they are the only place a tool's identity is explained. The enum value
-never reaches the screen. When a tool is added, its label is part of the work — "Reading page
+never reaches the screen. When a tool is added, its label is part of the work — "Opening page
 (h4)" is a sentence, `read_page` is not.
 
 ## What to hide

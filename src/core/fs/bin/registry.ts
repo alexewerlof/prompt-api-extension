@@ -11,6 +11,7 @@ import { mount } from './mount'
 import { pwd } from './pwd'
 import { sort } from './sort'
 import { tail } from './tail'
+import { toc } from './toc'
 import { uname } from './uname'
 import { uniq } from './uniq'
 import { wc } from './wc'
@@ -38,6 +39,7 @@ const builtIns: Readonly<Record<string, CommandEntry>> = {
 	pwd,
 	sort,
 	tail,
+	toc,
 	uname,
 	uniq,
 	wc,
@@ -61,6 +63,21 @@ export const COMMANDS: Readonly<Record<string, CommandEntry>> = Object.fromEntri
 
 /** The names, in registry order: what a refusal and the terminal both print. */
 export const COMMAND_NAMES: readonly string[] = Object.keys(COMMANDS)
+
+/**
+ * Names a model reaches for that mean something else, and the command that does the job.
+ *
+ * Not aliases: they are not in `COMMANDS`, so they are not in the tool description, `help` or
+ * `/bin`, and nothing is advertised. They exist only to turn the one wrong guess a model actually
+ * makes into a sentence naming the right call — `md` is the file extension and MS-DOS's `mkdir`,
+ * so `md pages/p1` reads as "the .md of pages/p1" and as a filesystem verb, and `md-chunker` is the
+ * coinage a model proposes when asked what tool it would like. Both are cheap to answer and
+ * expensive to leave as `command not found`.
+ */
+export const RENAMED_COMMANDS: Readonly<Record<string, string>> = {
+	md: 'toc',
+	'md-chunker': 'toc',
+}
 
 /** The `shell` tool's description, generated from `COMMANDS` so the two cannot disagree. */
 export const SHELL_TOOL_DESCRIPTION = shellDescription(COMMANDS)

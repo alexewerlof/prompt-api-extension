@@ -161,7 +161,7 @@ function openPanel(windowId: number | undefined): void {
  *
  * A selection is sent *alongside* the page, never instead of it: the panel quotes the
  * text into the draft and captures the page it came from, so the model knows the title
- * and URL and can read the rest of the page with the page tools.
+ * and URL and can read the rest of the page in the shell.
  */
 function addFromMenu(
 	tabId: number,

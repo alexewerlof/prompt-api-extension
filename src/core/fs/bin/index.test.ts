@@ -44,9 +44,25 @@ describe('runShell', () => {
 	it('names the commands it has when given one it does not', async () => {
 		const result = await runShell('curl example.com', ctx)
 		expect(result.output).toBe(
-			'/home/user/Documents$ curl example.com\ncommand not found: curl (commands: cat date find grep head help ls mount pwd sort tail uname uniq wc whoami)',
+			'/home/user/Documents$ curl example.com\ncommand not found: curl (commands: cat date find grep head help ls mount pwd sort tail toc uname uniq wc whoami)',
 		)
 		expect(result.status).toBe(2)
+	})
+
+	it('says what the names that mean something else are called here', async () => {
+		// `md` is the markdown extension and MS-DOS's mkdir, so it is the wrong guess a model
+		// actually makes. One sentence naming `toc` costs a line; a bare "not found" costs a step.
+		const result = await runShell('md pages/p1', ctx)
+		expect(result.output).toBe(
+			"/home/user/Documents$ md pages/p1\nmd is `toc` here: run `toc pages/p1` for a file's sections.",
+		)
+		expect(result.status).toBe(2)
+	})
+
+	it('does not advertise a renamed hint as a command', async () => {
+		// A hint is not an alias: `help` and the command list must not mention it at all.
+		const result = await runShell('help', ctx)
+		expect(result.output).not.toContain('md-chunker')
 	})
 
 	it('reports a refused line as a result, not an exception', async () => {
@@ -134,7 +150,7 @@ describe('runShell with a pipeline', () => {
 	it('names a command inside a pipeline that does not exist', async () => {
 		const result = await runShell('pwd | curl', ctx)
 		expect(result.output).toBe(
-			'/home/user/Documents$ pwd | curl\ncommand not found: curl (commands: cat date find grep head help ls mount pwd sort tail uname uniq wc whoami)',
+			'/home/user/Documents$ pwd | curl\ncommand not found: curl (commands: cat date find grep head help ls mount pwd sort tail toc uname uniq wc whoami)',
 		)
 		expect(result.status).toBe(2)
 	})

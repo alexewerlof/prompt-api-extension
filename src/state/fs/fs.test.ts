@@ -148,7 +148,7 @@ describe('/bin', () => {
 
 	it('says what the command is when it is read', async () => {
 		// The file is a record, not a program: the usage line is the reason to open it.
-		expect(await readText(`${BIN_DIR}/grep`)).toContain('usage: grep [-i] [-n] text [path ...]')
+		expect(await readText(`${BIN_DIR}/grep`)).toContain('usage: grep [-i] [-n] [-C N] text [path ...]')
 	})
 })
 

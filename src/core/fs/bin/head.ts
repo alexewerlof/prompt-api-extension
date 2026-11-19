@@ -11,7 +11,7 @@ const USAGE = 'head [-n N] [file ...]'
  */
 export const head: CommandEntry = {
 	usage: USAGE,
-	summary: 'print the first lines of a file (default 10)',
+	summary: 'print the first lines of a file',
 	run: (argv, ctx) =>
 		runLineWindow(argv, ctx, {
 			command: 'head',

@@ -2,7 +2,7 @@ import { describeFsError, isFsError } from '../errors'
 import { clipOutput } from '../shell/output'
 import { parseShellLine, renderPipeline } from '../shell/parse'
 import type { CommandOutput, Pipeline, ShellContext, ShellResult, ShellPipeline } from '../shell/types'
-import { COMMAND_NAMES, COMMANDS } from './registry'
+import { COMMAND_NAMES, COMMANDS, RENAMED_COMMANDS } from './registry'
 
 /**
  * The shell's entry point.
@@ -104,10 +104,14 @@ async function runPipeline(pipeline: Pipeline, ctx: ShellContext): Promise<Pipel
 		const entry = COMMANDS[name]
 
 		if (!entry) {
-			return {
-				text: [...notes, `command not found: ${name} (commands: ${COMMAND_NAMES.join(' ')})`].join('\n'),
-				status: 2,
-			}
+			// A name that means something else elsewhere gets one sentence naming the real call,
+			// because `md` is a wrong guess a model will make and a bare "not found" costs it a
+			// second step to work out what it should have typed.
+			const renamed = RENAMED_COMMANDS[name]
+			const message = renamed
+				? `${name} is \`${renamed}\` here: run \`${renamed} pages/p1\` for a file's sections.`
+				: `command not found: ${name} (commands: ${COMMAND_NAMES.join(' ')})`
+			return { text: [...notes, message].join('\n'), status: 2 }
 		}
 
 		try {

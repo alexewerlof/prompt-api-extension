@@ -19,15 +19,15 @@ export async function run(ctx) {
 		toolCall: (_body, index) =>
 			index === 0
 				? { name: 'search_web', arguments: JSON.stringify({ query: 'chrome mv3 search api' }) }
-				: { name: 'read_page', arguments: JSON.stringify({ mode: 'outline' }) },
+				: { name: 'shell', arguments: JSON.stringify({ command: 'toc pages/p1' }) },
 	})
 	try {
 		await ctx.open({
 			settings: localSettings(server.endpoint, {
 				model: 'llama-3.2-3b-instruct',
 				tools: {
-					enabled: ['search_web', 'read_page'],
-					autoApprove: ['search_web'],
+					enabled: ['search_web', 'shell'],
+					autoApprove: ['search_web', 'shell'],
 				},
 			}),
 			// Nothing is granted yet: the extension has to ask, and the user has to answer.
@@ -107,9 +107,8 @@ export async function run(ctx) {
 		assert.match(searchResult.text, /chrome\.search/)
 
 		const outline = toolResult(server.requests[2])
-		const headings = JSON.stringify(outline)
-		assert.match(headings, /Using chrome\.search/)
-		assert.match(headings, /Manifest requirements/)
+		assert.match(outline.output, /## Using chrome\.search/)
+		assert.match(outline.output, /## Manifest requirements/)
 	} finally {
 		await server.close()
 	}

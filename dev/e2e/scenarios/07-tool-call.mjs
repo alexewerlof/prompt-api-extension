@@ -13,7 +13,7 @@ export async function run(ctx) {
 			if (index > 0) return 'text'
 			return body.messages.some((message) => message.role === 'tool') ? 'text' : 'tool-call'
 		},
-		toolCall: { name: 'read_page', arguments: JSON.stringify({ mode: 'find', query: 'Teams' }) },
+		toolCall: { name: 'shell', arguments: JSON.stringify({ command: 'pwd' }) },
 	})
 	try {
 		await ctx.open({
@@ -38,7 +38,7 @@ export async function run(ctx) {
 		// Opening it brings the call back: complete, and without a badge saying so, because a
 		// finished step is the quiet default.
 		await summary.click()
-		assert.match(await page.locator('.tool__name').textContent(), /Reading page/)
+		assert.match(await page.locator('.tool__name').textContent(), /Using the shell/)
 		assert.equal(await page.locator('.tool[data-state="complete"]').count(), 1)
 		assert.equal(await page.locator('.tool__head .badge').count(), 0)
 

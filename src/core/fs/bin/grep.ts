@@ -1,10 +1,10 @@
-import { parseArgs } from '../shell/args'
+import { parseArgs, parseCount } from '../shell/args'
 import { noInput, noStdin, STDIN_NAME } from '../shell/input'
 import { joinLines, splitLines } from '../shell/lines'
 import { plural, streamed, usageError } from '../shell/output'
 import type { CommandEntry } from '../shell/types'
 
-const USAGE = 'grep [-i] [-n] text [path ...]'
+const USAGE = 'grep [-i] [-n] [-C N] text [path ...]'
 
 /**
  * The search budget.
@@ -34,16 +34,27 @@ const matchCap = `grep: stopped after ${MAX_MATCHES} matches; narrow the search`
  * a prefix would be noise, and `find . -name '*.md' | grep pricing` is the call this exists for.
  * A search that matched nothing reports that in one sentence and hands the pipe nothing, so
  * `grep zzz x | wc -l` counts zero lines rather than one.
+ *
+ * `-C N` adds N lines around each hit, because a bare `path:12:text` line often answers nothing on
+ * its own and the model's next call would be `head -n 12 | tail -n 1` to see what the sentence was.
+ * Context lines are separated with GNU's `-`, so which line actually matched is still readable at a
+ * glance; the `--` group dividers are left out, because on a 3-line window they are pure overhead.
  */
 export const grep: CommandEntry = {
 	usage: USAGE,
-	summary: 'search for literal text; a directory is searched recursively',
+	summary: 'search for literal text; -C N adds context, a directory recurses',
 	run: async (argv, ctx) => {
-		const parsed = parseArgs(argv.slice(1), { switches: 'in' })
+		const parsed = parseArgs(argv.slice(1), { switches: 'in', values: ['C'] })
 		if (!parsed.ok) return usageError('grep', parsed.error, USAGE)
 
 		const [needle, ...paths] = parsed.args.operands
 		if (needle === undefined) return usageError('grep', 'missing search text', USAGE)
+
+		const contextValue = parsed.args.values.get('C') ?? '0'
+		const context = parseCount(contextValue)
+		if (context === undefined) {
+			return usageError('grep', `invalid context length: '${contextValue}'`, USAGE)
+		}
 
 		const numbered = parsed.args.switches.has('n')
 		const fold = parsed.args.switches.has('i')
@@ -71,17 +82,44 @@ export const grep: CommandEntry = {
 		const searchText = (display: string | undefined, text: string) => {
 			chars += text.length
 			const all = splitLines(text)
+
+			// The cap counts matches, not printed lines, so it is applied while finding them and the
+			// context is expanded afterwards — otherwise a wide window on one hit would look like
+			// dozens of matches to the budget.
+			const hits = new Set<number>()
 			for (const [index, line] of all.entries()) {
 				if (matches >= MAX_MATCHES) break
 				const haystack = fold ? line.toLowerCase() : line
 				if (!haystack.includes(needleKey)) continue
 				matches += 1
-				if (display === undefined) lines.push(numbered ? `${index + 1}:${line}` : line)
-				else lines.push(numbered ? `${display}:${index + 1}:${line}` : `${display}:${line}`)
+				hits.add(index)
 			}
 			// Reported here rather than per file, so a search of a pipe says so too: a search that
 			// quietly stopped is indistinguishable from one that found nothing.
 			if (matches >= MAX_MATCHES && !notes.includes(matchCap)) notes.push(matchCap)
+			if (hits.size === 0) return
+
+			const shown = new Array<boolean>(all.length).fill(false)
+			for (const index of hits) {
+				const from = Math.max(0, index - context)
+				const to = Math.min(all.length - 1, index + context)
+				for (let cursor = from; cursor <= to; cursor += 1) shown[cursor] = true
+			}
+
+			for (const [index, line] of all.entries()) {
+				if (!shown[index]) continue
+				// GNU's two separators: `:` for the line that matched, `-` for the ones around it.
+				const separator = hits.has(index) ? ':' : '-'
+				if (display === undefined) {
+					lines.push(numbered ? `${index + 1}${separator}${line}` : line)
+				} else {
+					lines.push(
+						numbered
+							? `${display}${separator}${index + 1}${separator}${line}`
+							: `${display}${separator}${line}`,
+					)
+				}
+			}
 		}
 
 		const searchPipe = (text: string) => {

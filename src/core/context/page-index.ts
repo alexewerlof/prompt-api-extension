@@ -184,7 +184,7 @@ export function renderPageIndex(attachment: PageSnapshot, options: PageIndexOpti
 
 	lines.push(
 		'',
-		'Only this index is in the prompt. Call `read_page` with `mode: "section"` and a heading or `[id]` to read a section, or `mode: "find"` to search for a phrase.',
+		'Only this index is in the prompt. Read a section with `toc -s "## Heading" pages/pN`, or the whole page with `cat pages/pN`.',
 	)
 
 	return lines.join('\n')

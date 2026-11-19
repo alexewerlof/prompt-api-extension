@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findInAttachment, readSection, splitIntoSections } from './sections'
-import type { PageSnapshot } from '../../core/types'
+import { splitIntoSections } from './sections'
 
 const markdown = [
 	'Intro paragraph before any heading.',
@@ -46,70 +45,5 @@ describe('splitIntoSections', () => {
 		for (const chunk of chunks) {
 			expect(chunk.text.length).toBeLessThanOrEqual(2600)
 		}
-	})
-})
-
-function attachment(): PageSnapshot {
-	const { outline, chunks } = splitIntoSections(markdown)
-	return {
-		id: 'p',
-		conversationId: 'chat',
-		handle: 'p1',
-		url: 'https://example.com',
-		title: 'Example',
-		markdown,
-		outline,
-		chunks,
-		capturedAt: 0,
-		truncated: false,
-		totalChars: markdown.length,
-		block: '',
-	}
-}
-
-describe('readSection', () => {
-	it('reads by exact heading', () => {
-		const section = readSection(attachment(), 'Teams')
-		expect(section?.text).toContain('25 EUR')
-	})
-
-	it('reads by partial heading', () => {
-		const section = readSection(attachment(), 'team')
-		expect(section?.heading).toBe('Teams')
-	})
-
-	it('reads by outline id', () => {
-		const section = readSection(attachment(), 'h0')
-		expect(section?.heading).toBe('Pricing')
-	})
-
-	it('falls back to a body match', () => {
-		const section = readSection(attachment(), 'annual billing')
-		expect(section?.text.toLowerCase()).toContain('annual billing')
-	})
-
-	it('returns null for a missing section', () => {
-		expect(readSection(attachment(), 'Blockchain')).toBeNull()
-	})
-})
-
-describe('findInAttachment', () => {
-	it('returns snippets with their section', () => {
-		const matches = findInAttachment(attachment(), 'EUR')
-		expect(matches.length).toBeGreaterThan(0)
-		expect(matches[0]?.heading).toBeDefined()
-		expect(matches[0]?.snippet).toContain('EUR')
-	})
-
-	it('is case insensitive', () => {
-		expect(findInAttachment(attachment(), 'teams').length).toBeGreaterThan(0)
-	})
-
-	it('respects the limit', () => {
-		expect(findInAttachment(attachment(), 'the', 1).length).toBeLessThanOrEqual(1)
-	})
-
-	it('returns nothing for an empty query', () => {
-		expect(findInAttachment(attachment(), '   ')).toEqual([])
 	})
 })

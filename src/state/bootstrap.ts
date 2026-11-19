@@ -55,8 +55,8 @@ export const bootStatusStore = new Store<'loading' | 'ready'>('loading')
 
 /**
  * Pages are only useful to a model that can read them on demand: the block carries the
- * outline and the handle, and the text stays behind the page tools. An add whose page
- * tools are off would produce a chat that cannot be grounded, so it is refused.
+ * outline and the handle, and the text is read with the shell (`toc`, `cat`, `grep`). An add
+ * whose shell is off would produce a chat that cannot be grounded, so it is refused.
  */
 function pageReadable(): { ok: true } | { ok: false; message: string } {
 	const settings = normalizeSettings(settingsStore.get())
@@ -74,7 +74,7 @@ function pageReadable(): { ok: true } | { ok: false; message: string } {
 	if (!hasPageTools(enabledBuiltInTools(settings))) {
 		return {
 			ok: false,
-			message: 'The page tools are turned off. Enable them in Settings → Tools to add pages.',
+			message: 'The shell is turned off. Enable it in Settings → Tools to add and read pages.',
 		}
 	}
 	return { ok: true }

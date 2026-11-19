@@ -8,13 +8,26 @@ describe('parseFrontmatter', () => {
 		expect(parsed.body).toBe('Use tabs.\n')
 	})
 
+	it('reports how many lines precede the body, so a body line can be mapped back', () => {
+		// Three fence lines, one blank line: a heading on the body's first line is line 5 of the
+		// file when the file is counted from zero. `toc` prints one-based numbers, so it adds one.
+		const parsed = parseFrontmatter('---\ntitle: x\n---\n\n# Head\n')
+		expect(parsed.bodyLine).toBe(4)
+		expect(parsed.body).toBe('# Head\n')
+	})
+
+	it('counts the blank lines it strips, so a hand-written file is not off by one', () => {
+		expect(parseFrontmatter('---\ntitle: x\n---\n\n\n\n# Head\n').bodyLine).toBe(6)
+		expect(parseFrontmatter('---\ntitle: x\n---\n# Head\n').bodyLine).toBe(3)
+	})
+
 	it('treats a file without frontmatter as all body', () => {
-		expect(parseFrontmatter('Just text.\n')).toEqual({ data: {}, body: 'Just text.\n' })
+		expect(parseFrontmatter('Just text.\n')).toEqual({ data: {}, body: 'Just text.\n', bodyLine: 0 })
 	})
 
 	it('ignores a fence that never closes', () => {
 		const text = '---\ntitle: x\n\nbody'
-		expect(parseFrontmatter(text)).toEqual({ data: {}, body: text })
+		expect(parseFrontmatter(text)).toEqual({ data: {}, body: text, bodyLine: 0 })
 	})
 
 	it('keeps a colon inside a quoted value', () => {

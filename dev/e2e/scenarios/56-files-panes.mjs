@@ -233,5 +233,5 @@ export async function run(ctx) {
 	await ctx.waitFor(() => document.querySelector('.files__pane--contents pre') !== null)
 	const record = await page.locator('.files__pane--contents pre').textContent()
 	assert.match(record, /^# grep — /)
-	assert.match(record, /# usage: grep \[-i\] \[-n\] text \[path \.\.\.\]/)
+	assert.match(record, /# usage: grep \[-i\] \[-n\] \[-C N\] text \[path \.\.\.\]/)
 }

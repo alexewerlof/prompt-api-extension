@@ -62,6 +62,18 @@ Readers are `cat`, `grep`, `head`, `tail`, `wc`, `sort` and `uniq`. `find`, `ls`
 `mount` and `help` never read stdin: they answer a question about the tree, and a pipe into one is a mistake worth
 ignoring rather than a second meaning.
 
+**`toc` is the one command that refuses a pipe, and it says why.** Every line it prints is a line number, and the
+numbers of a merged stream belong to no file — worse, `head -n 200 f | toc` would _look_ right while `tail -n 200 f`
+would not, which is the kind of bug nobody reads twice. The refusal is one sentence
+(`toc: name a file; line numbers belong to a file, not to a pipe`), and it is a status 1 so a pipeline keeps going. It
+still _writes_ to a pipe: `toc f | grep -i x` narrows the heading list, because the headings are data and nothing about
+them is a position.
+
+**A wrong name that means something else elsewhere gets a sentence.** `RENAMED_COMMANDS` in `registry.ts` maps the names
+a model reaches for — `md`, `md-chunker` — to `toc`, and `index.ts` answers them with `md is \`toc\` here:
+…`instead of`command not found`. They are not aliases and appear nowhere else: not in `COMMANDS`, `help`, `/bin` or the
+description.
+
 ## The shell it is not
 
 No redirection, no variables, no command substitution, no programs, no network, no `cd`, and no `||`. The parser refuses

@@ -3,7 +3,6 @@ import { z } from 'zod'
 import type { MemoryItem, PageSnapshot, PageSource } from '../core/types'
 import { openUrl, getTabSelection, searchWeb } from './client'
 import type { SearchDisposition } from './protocol'
-import { findInAttachment, readSection } from './extract/sections'
 import { clipToolText, MAX_TOOL_CHARS } from '../core/tool-text'
 import { SHELL_TOOL_DESCRIPTION } from '../core/fs/bin/registry'
 import { MEMORY_MAX_TEXT, MEMORY_MAX_TITLE, recallMemories, type MemoryAccess } from '../core/memory'
@@ -70,10 +69,10 @@ const PAGE_HANDLE_HINT = 'Handle of the page, e.g. "p1". Omit it when the chat h
 export const TOOL_DEFINITIONS: ToolDefinition[] = [
 	{
 		id: 'read_page',
-		label: 'Read page',
-		description: 'Read an added page by outline or section, search it, or open a URL and read it.',
+		label: 'Open and read a URL',
+		description: 'Open a link in a tab, ask for site permission, and add the page to this chat.',
 		requiresApproval: false,
-		autoApproveHint: 'Reading a URL also opens a tab, so that one form always asks.',
+		autoApproveHint: 'Opening a link always asks, because it opens a tab and needs the site.',
 	},
 	{
 		id: 'get_selection',
@@ -110,10 +109,13 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
 ]
 
 /**
- * Tools that read an added page. A page block is only an outline plus a handle, so a
- * chat with none of these enabled cannot ground an answer in the page at all.
+ * Tools that can read an added page.
+ *
+ * A page block is only an outline plus a handle, so the reading is done by the shell — `toc` for
+ * the headings and one section, `cat` for all of it. A chat with no shell therefore cannot ground
+ * an answer in an added page at all, which is what the add is gated on.
  */
-export const PAGE_TOOL_IDS = ['read_page']
+export const PAGE_TOOL_IDS = ['shell']
 
 export function hasPageTools(enabledIds: string[]): boolean {
 	return enabledIds.some((id) => PAGE_TOOL_IDS.includes(id))
@@ -140,7 +142,7 @@ function pageList(pages: PageSnapshot[]): string {
 function searchResults(context: ToolContext, handle: string): Record<string, unknown> {
 	const page = context.getPages().find((candidate) => candidate.handle === handle)
 	if (!page) {
-		return { note: `The results are page ${handle}. Read them with read_page before answering.` }
+		return { note: `The results are page ${handle}. Read them with toc before answering.` }
 	}
 	const limited = clipToolText(page.markdown, MAX_TOOL_CHARS)
 	return {
@@ -148,7 +150,7 @@ function searchResults(context: ToolContext, handle: string): Record<string, unk
 		url: page.url,
 		text: limited.text,
 		truncated: limited.truncated,
-		note: `These are the captured search results (page ${handle}). Answer from this text; use read_page for more of it.`,
+		note: `These are the captured search results (page ${handle}). Answer from this text; use toc -s "## Heading" pages/${handle} for more of it.`,
 	}
 }
 
@@ -168,30 +170,6 @@ function resolvePage(pages: PageSnapshot[], handle?: string): PageSnapshot {
 	return page
 }
 
-/** Pages a read covers: the one named, or every page when none is named. */
-function targetsOf(pages: PageSnapshot[], handle?: string): PageSnapshot[] {
-	return handle ? [resolvePage(pages, handle)] : pages
-}
-
-/**
- * The headings of one page, with the reading size of each section.
- *
- * The size is what lets the model choose a section instead of reading everything, so it is
- * measured from the chunks rather than guessed from the heading level.
- */
-function outlineOf(page: PageSnapshot): Array<{ id: string; level: number; heading: string; chars: number }> {
-	const sizes = new Map<string, number>()
-	for (const chunk of page.chunks) {
-		sizes.set(chunk.heading, (sizes.get(chunk.heading) ?? 0) + chunk.text.length)
-	}
-	return page.outline.map((entry) => ({
-		id: entry.id,
-		level: entry.level,
-		heading: entry.text,
-		chars: sizes.get(entry.text) ?? 0,
-	}))
-}
-
 /** Build the tool set the model may call for this turn. */
 export function buildTools(
 	context: ToolContext,
@@ -206,44 +184,41 @@ export function buildTools(
 	if (enabled.has('read_page')) {
 		tools.read_page = tool({
 			description: [
-				'Read a web page. Pass `page` for a page already in this chat, or `url` to open a page and add it first.',
-				'`mode` picks the detail: "outline" (the default — headings with ids and sizes), "section" (needs `headings`), "all" (the whole page, clipped) or "find" (needs `query`; searches every page and tags each match).',
-				'Start with "outline", then read the sections you need; use "all" only when the question spans the whole page. Reading a page that is already in the chat never asks the user; opening a `url` asks first, and also asks for access to that site.',
+				'Open a web page in a tab, ask the user for permission to read it, and add it to this chat.',
+				'Read the added page with the shell: `toc pages/pN` for its headings, `toc -s "## Heading" pages/pN` for one section, `cat pages/pN` for all of it.',
+				'Use it only for a URL the user gave or that you already saw; never invent one.',
 			].join(' '),
 			inputSchema: z.object({
-				page: z.string().optional().describe(PAGE_HANDLE_HINT),
 				url: z
 					.string()
 					.url()
 					.optional()
 					.describe('Absolute http(s) URL to open and add to this chat. Never invent one.'),
-				mode: z.enum(['outline', 'section', 'all', 'find']).optional(),
-				headings: z
-					.array(z.string())
-					.max(8)
-					.optional()
-					.describe('Mode "section": headings or outline ids to read.'),
-				query: z.string().optional().describe('Mode "find": the text to look for.'),
-				maxChars: z.number().int().min(500).max(20_000).optional(),
+				// A chat saved by an older build has a frozen page block whose footer names this tool
+				// and its `mode`, and a block is never re-rendered. Accepting `page` lets that call
+				// land on a sentence naming the shell instead of a schema error.
+				page: z.string().optional().describe('Unused: a page already in this chat is read with the shell.'),
 			}),
-			execute: async ({ page: handle, url, mode, headings, query, maxChars }, options) => {
-				if (handle && url) {
-					return { ok: false, message: 'Pass either `page` or `url`, not both.' }
+			execute: async ({ url, page: handle }, options) => {
+				if (!url) {
+					return {
+						ok: false,
+						message: handle
+							? `Page ${handle} is already in this chat, and reading it is a shell command: \`toc pages/${handle}\` lists its headings, \`toc -s "## Heading" pages/${handle}\` reads one section, \`cat pages/${handle}\` reads all of it.`
+							: 'Pass `url`: the page to open and add to this chat.',
+					}
+				}
+				if (!/^https?:\/\//i.test(url)) {
+					return { ok: false, message: 'Only http and https URLs can be opened.' }
 				}
 
-				let fetched: PageSnapshot | undefined
-				if (url) {
-					if (!/^https?:\/\//i.test(url)) {
-						return { ok: false, message: 'Only http and https URLs can be opened.' }
-					}
-					// A page the chat already holds is read from the transcript: same document,
-					// no tab, no second permission request for a site the user already allowed.
-					fetched = context.findPageByUrl(url)
-				}
+				// A page the chat already holds is read from its snapshot: same document, no tab, no
+				// second permission request for a site the user already allowed.
+				let fetched: PageSnapshot | undefined = context.findPageByUrl(url)
 
 				/** True only when this call opened a tab and added the page it found. */
 				let addedPage = false
-				if (url && !fetched) {
+				if (!fetched) {
 					// Opening a tab is an action, so this is the one form of a read that asks.
 					const approved = await context.requestApproval(
 						options.toolCallId,
@@ -285,122 +260,18 @@ export function buildTools(
 					}
 				}
 
-				// A page captured during this run has no block in the prompt, so its text has to
-				// come back with the call — hence "all" rather than "outline" for a fresh URL.
-				const detail = mode ?? (url ? 'all' : 'outline')
-				const pages = fetched ? [fetched] : context.getPages()
-				if (pages.length === 0) {
-					return {
-						ok: false,
-						message: 'No page is in this chat. Pass a `url` to open one, or ask the user to add a page.',
-					}
-				}
-				const targets =
-					detail === 'outline' || detail === 'find' ? targetsOf(pages, handle) : [resolvePage(pages, handle)]
-
-				if (detail === 'outline') {
-					return {
-						ok: true,
-						mode: detail,
-						pages: targets.map((attachment) => ({
-							page: attachment.handle,
-							title: attachment.title,
-							url: attachment.url,
-							outline: outlineOf(attachment),
-						})),
-					}
-				}
-
-				if (detail === 'find') {
-					const needle = query?.trim()
-					if (!needle) {
-						return {
-							ok: false,
-							message: 'Mode "find" needs `query`. Or use mode "section" with `headings`.',
-						}
-					}
-					const total = 5
-					const matches: Array<{ page: string; title: string; heading: string; snippet: string }> = []
-					for (const attachment of targets) {
-						for (const match of findInAttachment(attachment, needle, total)) {
-							matches.push({ page: attachment.handle, title: attachment.title, ...match })
-						}
-						if (matches.length >= total) break
-					}
-					return {
-						ok: true,
-						mode: detail,
-						query: needle,
-						count: matches.length,
-						matches: matches.slice(0, total),
-					}
-				}
-
-				const attachment = targets[0]
-				if (!attachment) {
-					return { ok: false, message: 'That page is not in this chat. Ask the user to add it again.' }
-				}
-
-				if (detail === 'section') {
-					const requested = headings ?? []
-					if (requested.length === 0) {
-						return {
-							ok: false,
-							message: 'Mode "section" needs `headings`. Use mode "outline" to see what is available.',
-						}
-					}
-					const found: Array<{ id: string; heading: string; text: string }> = []
-					const missing: string[] = []
-					for (const reference of requested) {
-						const section = readSection(attachment, reference)
-						if (!section) {
-							missing.push(reference)
-							continue
-						}
-						const id = attachment.outline.find((entry) => entry.text === section.heading)?.id ?? ''
-						found.push({ id, heading: section.heading, text: section.text })
-					}
-
-					if (found.length === 0) {
-						return {
-							ok: false,
-							message: `No section matching ${missing.map((value) => `"${value}"`).join(', ')}. Available headings: ${attachment.outline
-								.map((entry) => entry.text)
-								.slice(0, 20)
-								.join(' | ')}`,
-						}
-					}
-
-					const limited = clipToolText(
-						found.map((section) => `## ${section.heading}\n${section.text}`).join('\n\n'),
-						maxChars ?? MAX_TOOL_CHARS,
-					)
-					return {
-						ok: true,
-						mode: detail,
-						page: attachment.handle,
-						title: attachment.title,
-						sections: found.map((section) => ({
-							id: section.id,
-							heading: section.heading,
-							chars: section.text.length,
-						})),
-						missing,
-						text: limited.text,
-						truncated: limited.truncated,
-					}
-				}
-
-				const limited = clipToolText(attachment.markdown, maxChars ?? MAX_TOOL_CHARS)
+				// A page captured during this run has no block in the prompt, so its text has to come
+				// back with the call. That is why this returns the markdown rather than a handle.
+				const limited = clipToolText(fetched.markdown)
 				return {
 					ok: true,
-					mode: detail,
-					page: attachment.handle,
-					title: attachment.title,
-					url: attachment.url,
+					page: fetched.handle,
+					title: fetched.title,
+					url: fetched.url,
 					...(addedPage ? { added: true } : {}),
 					text: limited.text,
 					truncated: limited.truncated,
+					note: `Read more with \`toc -s "## Heading" pages/${fetched.handle}\`, or \`toc pages/${fetched.handle}\` for its headings.`,
 				}
 			},
 		})

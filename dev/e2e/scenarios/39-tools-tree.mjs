@@ -49,9 +49,9 @@ export async function run(ctx) {
 
 		// Expanding the built-in set lists its tools, each name above its description.
 		await page.locator('.tool-tree__toggle:has-text("Built-in")').click()
-		const readPage = page.locator('.tool-tree__row:has-text("Read page")')
+		const readPage = page.locator('.tool-tree__row:has-text("Open and read a URL")')
 		await readPage.waitFor()
-		assert.match(await readPage.textContent(), /outline/)
+		assert.match(await readPage.textContent(), /permission/)
 		assert.equal(await readPage.locator('svg').count(), 0)
 		assert.equal(
 			await page.locator('.tool-tree__toggle:has-text("Built-in")').getAttribute('aria-expanded'),

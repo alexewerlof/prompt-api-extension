@@ -110,10 +110,47 @@ describe('grep', () => {
 	it('refuses a pattern engine it does not implement', async () => {
 		const result = await run('grep -E "a|b" Documents')
 		expect(result.status).toBe(2)
-		expect(result.text).toBe(`grep: invalid option -- 'E'\nusage: grep [-i] [-n] text [path ...]`)
+		expect(result.text).toBe(`grep: invalid option -- 'E'\nusage: grep [-i] [-n] [-C N] text [path ...]`)
 	})
 
 	it('asks for the search text when it is missing', async () => {
 		expect((await run('grep')).status).toBe(2)
+	})
+
+	describe('-C', () => {
+		const context = testContext({ '/home/user/a.md': 'one\ntwo\nTHREE\nfour\nfive\nsix\n' })
+
+		it('adds the lines around a hit, marking the hit with a colon', async () => {
+			// The model's next call after a bare hit is often "what was that sentence?", so the
+			// window is one flag rather than a second command.
+			const result = await grep.run(['grep', '-n', '-C', '1', 'THREE', 'a.md'], context)
+			expect(result.text).toBe('a.md-2-two\na.md:3:THREE\na.md-4-four')
+		})
+
+		it('clamps the window at the ends of the file', async () => {
+			expect((await grep.run(['grep', '-n', '-C', '2', 'six', 'a.md'], context)).text).toBe(
+				'a.md-4-four\na.md-5-five\na.md:6:six',
+			)
+		})
+
+		it('prints a line once when two hits share a window', async () => {
+			const shared = testContext({ '/home/user/b.md': 'A\nx\nB\n' })
+			expect((await grep.run(['grep', '-n', '-C', '1', 'A', 'b.md'], shared)).text).toBe('b.md:1:A\nb.md-2-x')
+			// Both edges of the file, because a window wider than the file must not invent lines.
+			expect((await grep.run(['grep', '-n', '-C', '2', 'A', 'b.md'], shared)).text).toBe(
+				'b.md:1:A\nb.md-2-x\nb.md-3-B',
+			)
+		})
+
+		it('shows context on a pipe, where the match is the only line with a colon', async () => {
+			const piped = testContext({}, { stdin: 'one\ntwo\nTHREE\nfour\n' })
+			expect((await grep.run(['grep', '-n', '-C', '1', 'THREE'], piped)).text).toBe('2-two\n3:THREE\n4-four')
+		})
+
+		it('refuses a context length that is not a whole number', async () => {
+			const result = await run('grep -C two THREE a.md')
+			expect(result.status).toBe(2)
+			expect(result.text).toContain("invalid context length: 'two'")
+		})
 	})
 })

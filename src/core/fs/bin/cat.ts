@@ -19,7 +19,7 @@ const USAGE = 'cat [file ...]'
  */
 export const cat: CommandEntry = {
 	usage: USAGE,
-	summary: 'print a file, or what was piped into it',
+	summary: 'print a file, or the pipe above it',
 	run: async (argv, ctx) => {
 		const parsed = parseArgs(argv.slice(1), {})
 		if (!parsed.ok) return usageError('cat', parsed.error, USAGE)

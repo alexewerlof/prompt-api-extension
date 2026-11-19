@@ -19,7 +19,7 @@ export async function run(ctx) {
 		// keeps the streaming state observable instead of racing the fold.
 		delayMs: 200,
 		toolScript: (_body, index) => (index < 2 ? 'tool-call' : 'text'),
-		toolCall: { name: 'read_page', arguments: JSON.stringify({ mode: 'outline', page: 'p1' }) },
+		toolCall: { name: 'shell', arguments: JSON.stringify({ command: 'toc pages/p1' }) },
 	})
 	try {
 		await ctx.open({

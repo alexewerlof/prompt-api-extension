@@ -40,7 +40,7 @@ const extraction = {
 
 /**
  * A long page costs only its outline in the conversation, and the model reads the
- * section it needs through the page tools.
+ * section it needs through the shell.
  */
 export async function run(ctx) {
 	const server = await startFakeModelServer({
@@ -48,8 +48,8 @@ export async function run(ctx) {
 		// First turn: the model reads a section. Second turn: it answers.
 		toolScript: (_body, index) => (index === 0 ? 'tool-call' : 'text'),
 		toolCall: {
-			name: 'read_page',
-			arguments: JSON.stringify({ mode: 'section', headings: ['Authentication'] }),
+			name: 'shell',
+			arguments: JSON.stringify({ command: 'toc -s "## Authentication" pages/p1' }),
 		},
 	})
 
@@ -70,8 +70,9 @@ export async function run(ctx) {
 		const body = server.requests[0]
 		const userTurn = body.messages.at(-1)
 		assert.match(userTurn.content, /## Page p1 — Transport guide/)
-		assert.match(userTurn.content, /Outline \(id, heading, reading size\)/)
-		assert.match(userTurn.content, /read_page/)
+		assert.match(userTurn.content, /Outline \(heading, reading size\)/)
+		// The block names the call that reads a section, not a tool that no longer has modes.
+		assert.match(userTurn.content, /toc -s "## Heading" pages\/p1/)
 		assert.doesNotMatch(userTurn.content, /Filler paragraph 30/)
 		assert.ok(userTurn.content.length < 2500, `page block should be small, was ${userTurn.content.length} chars`)
 

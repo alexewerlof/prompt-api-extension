@@ -163,7 +163,7 @@ describe('runShellCommand', () => {
 		const result = await runShellCommand('curl https://example.com')
 		expect(result.status).toBe(2)
 		expect(result.output).toContain(
-			'command not found: curl (commands: cat date find grep head help ls mount pwd sort tail uname uniq wc whoami)',
+			'command not found: curl (commands: cat date find grep head help ls mount pwd sort tail toc uname uniq wc whoami)',
 		)
 	})
 

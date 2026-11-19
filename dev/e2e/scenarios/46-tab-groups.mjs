@@ -34,7 +34,7 @@ export async function run(ctx) {
 		await ctx.open({
 			settings: localSettings(server.endpoint, {
 				model: 'llama-3.2-3b-instruct',
-				tools: { enabled: ['search_web', 'read_page'], autoApprove: ['search_web'] },
+				tools: { enabled: ['search_web', 'read_page', 'shell'], autoApprove: ['search_web'] },
 			}),
 			tab: exampleTab,
 		})

@@ -10,19 +10,31 @@
 export interface FrontmatterDocument {
 	data: Record<string, string>
 	body: string
+	/**
+	 * How many lines of the file precede `body`.
+	 *
+	 * A heading's line number is only meaningful against the file on disk, and `body` has the
+	 * block removed, so a caller that parses the body (`toc`) adds this back to every number it
+	 * prints. It counts past the closing fence *and* the blank lines that were stripped, so the
+	 * arithmetic is right for a hand-written file with two blank lines after the block as well as
+	 * for the one blank line this renderer writes. Zero when there is no frontmatter.
+	 */
+	bodyLine: number
 }
 
 const FENCE = '---'
 
 export function parseFrontmatter(text: string): FrontmatterDocument {
 	const normalized = text.replace(/\r\n/g, '\n')
-	if (!normalized.startsWith(`${FENCE}\n`)) return { data: {}, body: text }
+	if (!normalized.startsWith(`${FENCE}\n`)) return { data: {}, body: text, bodyLine: 0 }
 
 	const end = normalized.indexOf(`\n${FENCE}`, FENCE.length)
-	if (end === -1) return { data: {}, body: text }
+	if (end === -1) return { data: {}, body: text, bodyLine: 0 }
 
 	const block = normalized.slice(FENCE.length + 1, end)
-	const body = normalized.slice(end + FENCE.length + 1).replace(/^\n+/, '')
+	const fenceEnd = end + 1 + FENCE.length
+	const afterFence = normalized.slice(fenceEnd)
+	const body = afterFence.replace(/^\n+/, '')
 	const data: Record<string, string> = {}
 	for (const line of block.split('\n')) {
 		const cut = line.indexOf(':')
@@ -32,7 +44,16 @@ export function parseFrontmatter(text: string): FrontmatterDocument {
 		if (!key) continue
 		data[key] = unwrap(value)
 	}
-	return { data, body }
+	return { data, body, bodyLine: countNewlines(normalized.slice(0, fenceEnd + (afterFence.length - body.length))) }
+}
+
+/** Lines before `text` ends, which is the 0-based line the text after it starts on. */
+function countNewlines(text: string): number {
+	let count = 0
+	for (const character of text) {
+		if (character === '\n') count += 1
+	}
+	return count
 }
 
 /** Strip one layer of quotes, so `title: "a: b"` round-trips. */

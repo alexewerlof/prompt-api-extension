@@ -11,7 +11,6 @@ import { renderPageIndex } from '../../src/core/context/page-index'
 import { estimateTokens } from '../../src/core/context/tokens'
 import { extractPageInPageContext } from '../../src/browser/extract/inject/index'
 import { processExtraction } from '../../src/browser/extract/pipeline'
-import { findInAttachment } from '../../src/browser/extract/sections'
 
 interface Fixture {
 	name: string
@@ -149,7 +148,6 @@ function measureFixture(fixture: Fixture): Row[] {
 	const injection = extractPageInPageContext({ mode: 'page' })
 	const attachment = processExtraction(injection)
 	const block = renderPageBlock(freezePage(attachment, 'bench', 'p1'))
-	const excerptHits = findInAttachment(attachment, fixture.marker, 2)
 
 	return [
 		row('raw html (source)', html, fixture.marker),
@@ -160,14 +158,6 @@ function measureFixture(fixture: Fixture): Row[] {
 		row(`chosen representation (${attachment.representation})`, attachment.markdown, fixture.marker),
 		row('page block (what the prompt carries)', block, fixture.marker),
 		row('index only', renderPageIndex(attachment, { query: fixture.marker }), fixture.marker),
-		row(
-			'index + 2 excerpts',
-			[
-				renderPageIndex(attachment, { query: fixture.marker }),
-				...excerptHits.map((hit) => `### ${hit.heading}\n${hit.snippet}`),
-			].join('\n\n'),
-			fixture.marker,
-		),
 	]
 }
 

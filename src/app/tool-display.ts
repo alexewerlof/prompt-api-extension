@@ -17,7 +17,7 @@ import type { ToolCallPart, ToolCallState } from '../core/types'
  * which is what an MCP tool gets: its label names the server above the row.
  */
 export const TOOL_LABELS: Record<string, string> = {
-	read_page: 'Reading page',
+	read_page: 'Opening page',
 	get_selection: 'Reading selection',
 	shell: 'Using the shell',
 	search_web: 'Searching the web',

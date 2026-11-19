@@ -21,8 +21,8 @@ export async function run(ctx) {
 				// Search plus one page tool: the results tab becomes a page in the chat, and a
 				// page nobody can read is refused.
 				tools: {
-					enabled: ['search_web', 'read_page'],
-					autoApprove: ['search_web', 'read_page'],
+					enabled: ['search_web', 'shell'],
+					autoApprove: ['search_web'],
 				},
 			}),
 		})
