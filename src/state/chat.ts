@@ -32,6 +32,7 @@ import { buildTools, toolDefinitionTokens, type ToolContext } from '../browser/t
 import { getModelInfo, modelContextWindow, normalizeThinking, type ModelInfo } from '../providers/catalog'
 import { AppError, toAppError } from '../providers/errors'
 import { buildProviderOptions, createLanguageModel } from '../providers/registry'
+import { ensureProviderReachable } from '../providers/probe'
 import { settingsStore } from './settings'
 import { requestApproval, recordToolTab, attachTabForTool, refreshActiveTab } from './browser'
 import { runShellCommand } from './fs/shell'
@@ -661,6 +662,10 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 
 	try {
 		const selection = resolveSelection(settings, working)
+
+		// Before anything spends the key, ask whether anyone is there. The compaction below is
+		// itself a model call, so a gate placed after it would leak the token it exists to protect.
+		await ensureProviderReachable(selection.provider, { signal: controller.signal })
 
 		// The chat remembers the model its next turn will use, so history can name it and a
 		// reopened chat continues with the same one. A switch mid-chat is a new fact, not an
@@ -1380,6 +1385,8 @@ export async function compactNow(): Promise<void> {
 	runStore.set({ status: 'compacting' })
 	try {
 		const selection = resolveSelection(settings, conversation)
+		// Compaction is a model call of its own, so it needs the same gate a turn does.
+		await ensureProviderReachable(selection.provider)
 		const compacted = await summarize(conversation, settings, selection)
 		commit(compacted)
 	} catch (error) {

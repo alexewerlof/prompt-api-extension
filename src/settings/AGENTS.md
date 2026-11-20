@@ -96,7 +96,10 @@ Local rules:
 - **Site access belongs to the Base URL, not to the model list.** The Base URL row is a stacked `.field` holding
   `.url-row` (input + `Check site access`) and, underneath, the answer (`Host access granted.` or
   `Chrome has not granted access to {host}.` with `Grant host access`). `Refresh` sits alone under the table. The row is
-  a plain `<div>`, not `Field`, because a button inside that `<label>` would fire twice.
+  a plain `<div>`, not `Field`, because a button inside that `<label>` would fire twice. **Nothing is granted at install
+  time, so a `localhost` server is asked for like any other host** — the loopback exemption in the warning below is
+  about the _transport_, never about permission, and `src/platform/permissions.ts` no longer short-circuits it. The hint
+  above the field says so, because a user who expects a free local server reads the prompt as a mistake.
 - **A plain-HTTP address is a privacy warning, not a validation error.** Directly under `.url-row` (above the host
   answer, so it shows before Chrome has been asked for anything) `.url-warning` names the host and says that every
   device in between can read the prompt and any page attached to it, and that an https address, a VPN or a trusted
@@ -107,7 +110,10 @@ Local rules:
 - The MCP server's headers are `Name`/`Value` rows (`HeaderRow` + `headersToRows`/`rowsToHeaders` in `src/core/mcp.ts`),
   not a textarea: one row per pair with a trash button, and an "Add header" button below. The helpers own validation (a
   fully blank row is dropped; a name without a value, an invalid name and a repeated name are row errors) so the
-  component only renders `headerErrors`.
+  component only renders `headerErrors`. **Those rows are the credential**, so `Test` and `Save` both grant the host
+  first and `refreshMcpServer` probes the endpoint without them before connecting; a remote plain-HTTP server that does
+  not answer therefore reports that it was skipped and the headers were not sent, rather than a bare "could not
+  connect".
 - Card titles and control labels are quoted verbatim in the ontology. Never invent a second word for a setting that
   already has an entry.
 

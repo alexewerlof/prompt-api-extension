@@ -187,11 +187,14 @@ describe('buildMcpTools', () => {
 
 	it('keeps the reachable servers and warns about the others', async () => {
 		createMCPClientMock.mockImplementation(async (config: { transport: { url: string } }) => {
-			if (config.transport.url.includes('broken')) throw new TypeError('Failed to fetch')
+			if (config.transport.url.includes(':9/')) throw new TypeError('Failed to fetch')
 			return fakeClient()
 		})
 		const healthy = server({ id: 'good', label: 'Good' })
-		const broken = server({ id: 'bad', label: 'Broken', url: 'http://broken.test/mcp' })
+		// Loopback, so the reachability probe stays out of this test: it only runs for a plain-HTTP
+		// host off this machine, and `mcp-probe.test.ts` covers it. This is about one server failing
+		// to connect while the other one still works.
+		const broken = server({ id: 'bad', label: 'Broken', url: 'http://127.0.0.1:9/mcp' })
 
 		const bundle = await buildMcpTools(context(), [healthy, broken], runSignal)
 
@@ -237,17 +240,18 @@ describe('refreshMcpServer', () => {
 
 	it('stores a readable error and still closes the client', async () => {
 		createMCPClientMock.mockRejectedValue(new TypeError('Failed to fetch'))
-		const entry = await refreshMcpServer(server({ url: 'http://down.test/mcp' }))
+		// Loopback again: a refused connection, not a probe verdict.
+		const entry = await refreshMcpServer(server({ url: 'http://127.0.0.1:9/mcp' }))
 
 		expect(entry.status).toBe('error')
 		expect(entry.error).toMatch(/Could not reach/)
-		expect(mcpCatalogEntry(server({ url: 'http://down.test/mcp' })).status).toBe('error')
+		expect(mcpCatalogEntry(server({ url: 'http://127.0.0.1:9/mcp' })).status).toBe('error')
 	})
 
 	it('deduplicates concurrent refreshes of the same server', async () => {
 		createMCPClientMock.mockClear()
 		createMCPClientMock.mockResolvedValue(fakeClient({ tools: [toolDef('one')] }))
-		const target = server({ id: 'dedupe', url: 'http://dedupe.test/mcp' })
+		const target = server({ id: 'dedupe', url: 'http://127.0.0.1:9/mcp' })
 
 		const [first, second] = await Promise.all([refreshMcpServer(target), refreshMcpServer(target)])
 

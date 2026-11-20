@@ -29,19 +29,17 @@ export function hostOf(url: string): string {
 	}
 }
 
-function isLoopback(url: string): boolean {
-	try {
-		const host = new URL(url).hostname
-		return host === 'localhost' || host === '127.0.0.1' || host === '[::1]'
-	} catch {
-		return false
-	}
-}
-
+/**
+ * Whether the extension may call `url`'s origin.
+ *
+ * Nothing is granted at install time, loopback included: an endpoint on this machine is a
+ * permission like any other, so the manifest carries no `host_permissions` and every host
+ * arrives through one prompt. A `localhost` server that needs a grant is a click, while a
+ * silent assumption about it is a grant the user never made.
+ */
 export async function hasHostAccess(url: string): Promise<boolean> {
 	const pattern = originPattern(url)
 	if (!pattern) return false
-	if (isLoopback(url)) return true
 	const chromeApi = getChrome()
 	if (!chromeApi?.permissions?.contains) return true
 	try {
@@ -57,12 +55,11 @@ export async function hasHostAccess(url: string): Promise<boolean> {
  * Chrome only shows that prompt from `chrome.permissions.request()`, and only while a user
  * gesture is live, so call this first in a click handler — before any other `await`.
  * Already-granted origins resolve `true` without a prompt, and URLs that need no permission
- * (loopback, non-http) also return `true`, so callers can gate on the result alone.
+ * (a non-http scheme) also return `true`, so callers can gate on the result alone.
  */
 export async function requestHostAccess(url: string): Promise<boolean> {
 	const pattern = originPattern(url)
 	if (!pattern) return false
-	if (isLoopback(url)) return true
 	const chromeApi = getChrome()
 	if (!chromeApi?.permissions?.request) return true
 	try {

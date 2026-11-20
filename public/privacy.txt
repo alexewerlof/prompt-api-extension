@@ -1,6 +1,8 @@
 Local Browser AI does not collect, use or share any user data.
 
 All settings, keys and conversations are stored locally in your browser profile.
+The extension requests no site access when it is installed. Access to a host is granted
+one host at a time, when you save a provider or MCP server, or when you attach a page.
 Page content is only read when you explicitly attach the current tab (from the
 right-click menu, the add button in the panel, or with a question typed in the
 address bar), and it is only sent to the model server you configured yourself.

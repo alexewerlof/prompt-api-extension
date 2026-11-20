@@ -43,6 +43,17 @@ export function chromeShim(config = {}) {
 	// Persisted values win on reload; the scenario config only seeds a fresh page.
 	const storage = new Map(Object.entries({ ...seeded, ...persisted }))
 
+	/** `http://127.0.0.1:9931/v1` -> `http://127.0.0.1/*`, the pattern a grant is keyed by. */
+	function originPattern(url) {
+		try {
+			const parsed = new URL(url)
+			if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+			return `${parsed.protocol}//${parsed.hostname}/*`
+		} catch {
+			return null
+		}
+	}
+
 	const changeListeners = []
 	const messageListeners = []
 
@@ -150,8 +161,7 @@ export function chromeShim(config = {}) {
 
 	let extraction = config.extraction ?? defaultExtraction
 	/** Extraction per tab id, for scenarios that add more than one page. */
-	const extractionByTab = new Map()
-	// `config.tab` means "the user added this page before the panel opened".
+	const extractionByTab = new Map() // `config.tab` means "the user added this page before the panel opened".
 	let pendingTabs = config.tab ? [config.tab.id ?? 42] : []
 	const opened = []
 	const searches = []
@@ -164,6 +174,19 @@ export function chromeShim(config = {}) {
 	 */
 	let hostAccess = config.hostAccess ?? 'granted'
 	const grantedOrigins = new Set()
+	/**
+	 * Under `ask` the user has simply not answered yet, and a provider in the seeded settings is
+	 * one they saved — saving is what raised that prompt, so its origin is already granted.
+	 * Without this a scenario that asks about a *page's* site would also refuse the model server,
+	 * and no run could start. `deny` means the user refused every prompt, so nothing is granted
+	 * and the panel's own gate reports the missing permission.
+	 */
+	if (hostAccess === 'ask') {
+		for (const provider of config.settings?.providers ?? []) {
+			const pattern = originPattern(provider.baseURL)
+			if (pattern) grantedOrigins.add(pattern)
+		}
+	}
 	const hostAccessRequests = []
 	const hostAccessRemoved = []
 	const permissionsAdded = inertEvent()

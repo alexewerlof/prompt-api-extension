@@ -27,6 +27,17 @@ Entry points: `side-panel.html` + `src/app/main.tsx`, `settings.html` + `src/set
 unlinked and reached by URL), and the service worker `src/browser/background.ts` (built separately to keep React and the
 AI SDK out of it).
 
+## Skills
+
+`.agents/skills/` holds the domain knowledge to load before acting, one skill per axis of the problem:
+
+- `slm-harness` — the model's limits: context window, tokens per second, prefix caching, brittle tool calls.
+- `privacy-security` — what may leave the browser and to whom: credentials and transport, host grants, untrusted page
+  and MCP content, data at rest, the filesystem's accounts and modes, and which decisions need the user's consent. Load
+  it for anything touching an API key, a provider or MCP endpoint, permissions, page capture, memory, error reporting,
+  or `privacy.txt`.
+- `chrome-extensions` — vendored and hash-locked in `skills-lock.json`; the other two are written here.
+
 ## Ontology
 
 `ontology.yml` (repo root) is the naming contract: one term per concept, grouped hierarchically, with the code
@@ -977,9 +988,21 @@ both. The wording and the fallback count live in `core/steps.ts`.
   overrides; provider-reported usage is the source of truth once a request completes.
 - **Tab access is `activeTab`, and only for adding a page** — except from the panel, which no click there can grant, so
   it asks for the site itself one origin at a time, after the consent box. A context-menu click grants `activeTab` — and
-  so do the toolbar button and accepting an omnibox suggestion — so extraction works for that tab and no install-time
-  host permission is needed for page content. The `tabs` permission is requested only for tab _URLs_ — `openSettings`,
-  `page.focus` and resolving the omnibox's active tab use them — and it grants no page content.
+  so do the toolbar button and accepting an omnibox suggestion — so extraction works for that tab. **The manifest
+  carries no `host_permissions` at all, loopback included**: a provider or MCP endpoint is granted by the prompt its
+  Save raises, so no install arrives holding a site the user never chose, and `src/platform/permissions.ts` must not
+  special-case `localhost` (the loopback exemption in `core/endpoint.ts` is about the transport warning, never about
+  permission). The `tabs` permission is requested only for tab _URLs_ — `openSettings`, `page.focus` and resolving the
+  omnibox's active tab use them — and it grants no page content.
+- **The API key is only sent to a server that proved it answers.** Every path that spends it — `runTurn`, `compactNow`
+  and `discoverModels` — calls `ensureProviderReachable` first (`src/providers/probe.ts`). It checks the grant, then,
+  only for a plain-HTTP non-loopback endpoint, sends `GET {base}/models` with no `Authorization` and no
+  `provider.headers`. A refused connection is `unreachable`; a redirect, HTML, or JSON that is not a model list is
+  `not-server`; a JSON answer of any status (llama.cpp's `401`) is reachable. Either failure means **nothing was sent**,
+  and the transcript says the key stayed in the browser (`describeProbeFailure`). In `runTurn` the gate sits before the
+  compaction pre-flight, because that is itself a model call. `OPTIONS` is not a reachability probe: servers 405 it and
+  captive portals pass it through. This is mitigation, not encryption — https, `ssh -L` and a VPN DNS name are the fixes
+  that make the probe unnecessary, which is why it is skipped for https and loopback.
 - **The toolbar button adds the page, it does not toggle the panel.** `openPanelOnActionClick: false` is what lets
   `action.onClicked` fire at all, so the worker **resets** that flag on every start (`ensureToolbarAddsPage`) and the
   listener does the work: closed panel → open it on the captured page, open panel → just add. Chrome's own X closes the
@@ -1023,6 +1046,16 @@ both. The wording and the fallback count live in `core/steps.ts`.
   receiver is not the global scope ("Illegal invocation"). A server is edited in place in the list (`McpServerEditor`, a
   `.mcp-editor` child of its card), never in a second card, and its headers are Name/Value rows
   (`headersToRows`/`rowsToHeaders` in `src/core/mcp.ts`) rather than a textarea.
+- **An MCP server's headers are only sent to a server that proved it answers.** `ensureMcpServerReachable`
+  (`src/state/mcp-probe.ts`) runs before `connect()` in `buildMcpTools` and `refreshMcpServer`, under the same rule as a
+  provider: permission first, then a keyless probe, and neither for https or loopback. MCP authorization is optional,
+  but a server that uses it wants `Authorization` on every request — `initialize` included — so the probe is the
+  transport's own `GET {url}` (the notification stream): no body, no session, no header. `text/event-stream`, `405` (the
+  spec's "no stream here"), any JSON (including the `403` an origin-validating server sends, which is reachable) or a
+  `WWW-Authenticate` challenge means the server; HTML, a redirect or a bare text `401` does not. A refusal is a
+  **warning**, not a failed turn — the chat runs on without that server's tools — so the copy says the server was
+  skipped and its headers were not sent (`describeMcpProbeFailure`). Never probe with `POST initialize`: that opens a
+  session nobody uses and puts a body on the wire for a stranger.
 - **A server that rejects browser origins is handled in the browser, not the header.** Many MCP servers answer 403 to
   any request carrying `Origin` (DNS-rebinding protection), and `Origin` is a forbidden header no script can drop. A
   server with `stripOrigin: true` gets a session-scoped `declarativeNetRequest` rule (`src/platform/net-rules.ts`,
@@ -1079,8 +1112,9 @@ server instead of only being stored. Its CORS reply echoes the requested header 
 cover `Authorization`.
 
 `npm run e2e:ext` additionally exercises what the shim cannot: the real service worker, the injectable extractor against
-a localhost fixture page (localhost is in `host_permissions`, so no `activeTab` grant is needed) and the panel-behavior
-migration.
+a localhost fixture page and the panel-behavior migration. It loads a **copy** of `dist` whose manifest re-adds
+`http://127.0.0.1/*`: the shipped manifest grants no site, and Chrome's own host-permission dialog is native UI that
+Playwright cannot dismiss, so the copy stands in for the grant a user makes once.
 
 **Which scenario owns a check.** `52-ui-gallery` owns the kit's appearance — the popover seam, the prompt band's token,
 the resize line's cursor and rule, the ring, the `ch` measure, the row densities, the table head — because it reaches
@@ -1108,8 +1142,9 @@ it is the only `archiver` caller and `scripts/` is not typechecked.
 - **TypeScript is held at 6.x** although 7.x is published: `typescript-eslint` caps its peer at `<6.1.0`, so TS 7 alone
   would silently drop the type-aware rules. Take it with a typescript-eslint that supports it.
 - Node 24.15+ is the floor (`engines`): Vitest 5, jsdom 31 and ESLint 10 support nothing below it.
-- `npm run fmt` skips `/.agents`. Vendored skills there are hash-locked in `skills-lock.json`; `slm-harness` is written
-  in this repo instead, so it has no lock entry and is edited in place.
+- `npm run fmt` skips `/.agents`. Vendored skills there are hash-locked in `skills-lock.json`; `slm-harness` and
+  `privacy-security` are written in this repo instead, so they have no lock entry and are edited in place. A rule in a
+  skill must match what the code does — when a change alters one, change the other in the same commit.
 
 ## Conventions
 

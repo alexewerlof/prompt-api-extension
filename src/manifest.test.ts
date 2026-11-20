@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 const manifest = JSON.parse(readFileSync(new URL('../public/manifest.json', import.meta.url), 'utf8')) as {
 	manifest_version: number
 	permissions: string[]
-	host_permissions: string[]
+	host_permissions?: string[]
 	optional_host_permissions: string[]
 	background: { service_worker: string; type: string }
 	omnibox: { keyword: string }
@@ -31,11 +31,14 @@ describe('manifest', () => {
 		expect(manifest.permissions).toContain('tabs')
 	})
 
-	it('grants tab access through activeTab, not broad host permissions', () => {
+	it('grants no site at install time, loopback included', () => {
+		// Page content arrives through `activeTab` (the context menu, the toolbar button and an
+		// accepted omnibox suggestion are the gestures) and a provider or MCP endpoint through the
+		// prompt the save raises. A `host_permissions` entry here would hand every install a host
+		// the user never chose, which is why the key is absent rather than empty.
 		expect(manifest.permissions).toContain('activeTab')
-		for (const host of manifest.host_permissions) {
-			expect(host).toMatch(/^http:\/\/(localhost|127\.0\.0\.1)\//)
-		}
+		expect(manifest.host_permissions).toBeUndefined()
+		// The patterns that are askable still cover loopback, so a local server is one prompt.
 		expect(manifest.optional_host_permissions).toEqual(['http://*/*', 'https://*/*'])
 	})
 

@@ -258,8 +258,8 @@ function ProviderEditor({
 				<span className="field__text">
 					<span className="field__label">Base URL</span>
 					<span className="field__hint">
-						Examples: llama.cpp http://localhost:9931/v1 · Ollama http://localhost:11434/v1 · LM Studio
-						http://localhost:1234/v1
+						Saving asks Chrome for access to this host once, this machine included. Examples: llama.cpp
+						http://localhost:9931/v1 · Ollama http://localhost:11434/v1 · LM Studio http://localhost:1234/v1
 					</span>
 				</span>
 				<div className="url-row">

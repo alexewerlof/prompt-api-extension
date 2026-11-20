@@ -56,12 +56,18 @@ describe('hostOf', () => {
 })
 
 describe('hasHostAccess', () => {
-	it('allows loopback without asking the browser', async () => {
-		const contains = vi.fn(() => Promise.reject(new Error('should not be called')))
+	it('treats loopback as an ordinary host, because nothing is granted at install time', async () => {
+		const contains = vi.fn(() => Promise.resolve(true))
 		stubChrome({ contains })
 		await expect(hasHostAccess('http://localhost:8080/v1')).resolves.toBe(true)
 		await expect(hasHostAccess('http://127.0.0.1:11434')).resolves.toBe(true)
-		expect(contains).not.toHaveBeenCalled()
+		expect(contains).toHaveBeenCalledWith({ origins: ['http://localhost/*'] })
+		expect(contains).toHaveBeenCalledWith({ origins: ['http://127.0.0.1/*'] })
+	})
+
+	it('reports the missing loopback grant like any other', async () => {
+		stubChrome({ contains: () => Promise.resolve(false) })
+		await expect(hasHostAccess('http://localhost:9931/v1')).resolves.toBe(false)
 	})
 
 	it('queries the portless pattern for a network host', async () => {
@@ -98,10 +104,10 @@ describe('requestHostAccess', () => {
 		await expect(requestHostAccess('http://llm.example.com:8080/v1')).resolves.toBe(false)
 	})
 
-	it('does not prompt for loopback hosts', async () => {
-		const request = vi.fn(() => Promise.resolve(false))
+	it('asks for loopback too, because the manifest grants no site at install time', async () => {
+		const request = vi.fn(() => Promise.resolve(true))
 		stubChrome({ request })
 		await expect(requestHostAccess('http://localhost:8080/v1')).resolves.toBe(true)
-		expect(request).not.toHaveBeenCalled()
+		expect(request).toHaveBeenCalledWith({ origins: ['http://localhost/*'] })
 	})
 })

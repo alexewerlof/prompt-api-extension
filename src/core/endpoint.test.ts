@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { insecureEndpoint, isLoopbackHost } from './endpoint'
+import { describeMcpProbeFailure, describeProbeFailure, insecureEndpoint, isLoopbackHost } from './endpoint'
 
 describe('isLoopbackHost', () => {
 	it('accepts the loopback names a provider editor can be given', () => {
@@ -57,5 +57,35 @@ describe('insecureEndpoint', () => {
 		expect(insecureEndpoint(undefined)).toBeNull()
 		expect(insecureEndpoint('   ')).toBeNull()
 		expect(insecureEndpoint('http://')).toBeNull()
+	})
+})
+
+describe('describeProbeFailure', () => {
+	it('names the address and says the key did not leave the browser', () => {
+		for (const reason of ['unreachable', 'not-server'] as const) {
+			const message = describeProbeFailure(reason, '192.168.1.10:8080')
+			expect(message).toContain('192.168.1.10:8080')
+			expect(message).toContain('API key stayed in this browser')
+		}
+	})
+
+	it('says what to check for each of the two cases', () => {
+		expect(describeProbeFailure('unreachable', 'host:8080')).toContain('VPN')
+		expect(describeProbeFailure('not-server', 'host:8080')).toContain('does not look like a model server')
+	})
+})
+
+describe('describeMcpProbeFailure', () => {
+	it('names the address and says the headers stayed in the browser', () => {
+		for (const reason of ['unreachable', 'not-server'] as const) {
+			const message = describeMcpProbeFailure(reason, '192.168.1.10')
+			expect(message).toContain('192.168.1.10')
+			expect(message).toContain('headers were not sent')
+		}
+	})
+
+	it('says the server was skipped, because the chat still runs without it', () => {
+		expect(describeMcpProbeFailure('unreachable', 'host')).toContain('skipped')
+		expect(describeMcpProbeFailure('not-server', 'host')).toContain('does not look like an MCP server')
 	})
 })

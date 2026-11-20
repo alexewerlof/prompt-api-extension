@@ -1,7 +1,7 @@
 import type { ModelDetails, ModelModality, ProviderSettings } from '../core/types'
-import { hasHostAccess, hostOf } from '../platform/permissions'
 import { DEFAULT_BASE_URL, normalizeBaseURL } from './registry'
 import { AppError, toAppError } from './errors'
+import { ensureProviderReachable } from './probe'
 
 /**
  * One entry of a `/models` response. The shape is deliberately loose: OpenAI-compatible
@@ -101,12 +101,9 @@ export function parseModelEntry(entry: RawModelEntry): ModelDetails | null {
  */
 export async function discoverModels(provider: ProviderSettings): Promise<ModelDetails[]> {
 	const baseURL = normalizeBaseURL(provider.baseURL, DEFAULT_BASE_URL)
-	if (!(await hasHostAccess(baseURL))) {
-		throw new AppError(
-			'permission',
-			`The extension does not have permission for ${hostOf(baseURL)}. Save the provider to grant it.`,
-		)
-	}
+	// The same gate a run goes through, so Refresh cannot hand the key to an endpoint a chat
+	// would have refused to talk to.
+	await ensureProviderReachable(provider)
 
 	const headers: Record<string, string> = { Accept: 'application/json', ...(provider.headers ?? {}) }
 	if (provider.apiKey) headers.Authorization = `Bearer ${provider.apiKey}`

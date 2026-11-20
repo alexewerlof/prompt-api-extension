@@ -22,6 +22,7 @@ import {
 } from '../core/mcp'
 import { Store } from '../core/store'
 import { isMcpToolAutoApproved, isMcpToolEnabled } from '../core/tool-selection'
+import { ensureMcpServerReachable } from './mcp-probe'
 
 /** How long connecting and listing tools may take before the server counts as down. */
 const CONNECT_TIMEOUT_MS = 10_000
@@ -152,6 +153,9 @@ export function refreshMcpServer(server: McpServerSettings): Promise<McpCatalogE
 	const promise = (async (): Promise<McpCatalogEntry> => {
 		let client: MCPClient | null = null
 		try {
+			// Refresh must not hand the server its headers over an unreachable or wrong host
+			// any more than a turn does; the answer is the same notice either way.
+			await ensureMcpServerReachable(server, { timeoutMs: CONNECT_TIMEOUT_MS })
 			client = await connect(server, AbortSignal.timeout(CONNECT_TIMEOUT_MS))
 			const tools = await listAllTools(client)
 			return { status: 'ready', tools, checkedAt: Date.now() }
@@ -214,6 +218,9 @@ export async function buildMcpTools(
 
 	const results = await Promise.allSettled(
 		selected.map(async (server): Promise<ConnectedServer> => {
+			// Before the first request that carries this server's headers. A refusal here is a
+			// skipped server, not a failed turn, so it lands in the warnings below.
+			await ensureMcpServerReachable(server, { signal })
 			const client = await connect(server, signal)
 			try {
 				return { server, client, tools: await listAllTools(client) }

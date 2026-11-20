@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -85,11 +85,40 @@ function startFixtureServer() {
 
 const openContexts = []
 
+/** The directory the browser loads. `stageExtension` replaces it with the patched copy. */
+let extensionDir = DIST
+
+/**
+ * Copy `dist/` and give the copy one loopback host grant.
+ *
+ * The shipped manifest carries no `host_permissions` at all, so a fresh profile holds no site — and
+ * Chrome's host-permission dialog is native UI that Playwright cannot dismiss. Extracting the
+ * localhost fixture is exactly what a grant exists for, so the copy stands in for the one prompt a
+ * user answers, while the manifest that ships stays free of any site. The same temporary path is
+ * used for every launch so the unpacked extension id (a hash of that path) stays stable across
+ * the profile reused by the later checks.
+ */
+async function stageExtension() {
+	const staging = await mkdtemp(join(tmpdir(), 'lbai-ext-dist-'))
+	const dir = join(staging, 'extension')
+	await cp(DIST, dir, { recursive: true })
+	const manifestPath = join(dir, 'manifest.json')
+	const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
+	manifest.host_permissions = ['http://127.0.0.1/*']
+	await writeFile(manifestPath, `${JSON.stringify(manifest, null, '\t')}\n`)
+	return { dir, cleanup: () => rm(staging, { recursive: true, force: true }) }
+}
+
 async function launch(profile) {
 	const context = await chromium.launchPersistentContext(profile, {
 		executablePath: chromiumExecutablePath(),
 		headless: false,
-		args: ['--headless=new', `--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`, '--no-sandbox'],
+		args: [
+			'--headless=new',
+			`--disable-extensions-except=${extensionDir}`,
+			`--load-extension=${extensionDir}`,
+			'--no-sandbox',
+		],
 		// Playwright disables extensions by default; this switch must be dropped.
 		ignoreDefaultArgs: ['--disable-extensions'],
 	})
@@ -113,6 +142,8 @@ async function removeProfile(profile) {
 
 async function main() {
 	const profile = await mkdtemp(join(tmpdir(), 'lbai-ext-'))
+	const staged = await stageExtension()
+	extensionDir = staged.dir
 	const fixture = await startFixtureServer()
 	const failures = []
 	const pageErrors = []
@@ -163,15 +194,16 @@ async function main() {
 		assert.equal(invalid.ok, false)
 		assert.equal(invalid.error.kind, 'invalid-request')
 
-		// 4. Real extraction: localhost is in host_permissions, so no activeTab grant is
-		//    needed and the injected function runs against a real page.
+		// 4. Real extraction. The shipped manifest grants no site, so the copy this run loads
+		//    re-adds `http://127.0.0.1/*` and the injected function runs against a real page with
+		//    the same authority a user's first prompt gives it.
 		const fixtureTab = await context.newPage()
 		await fixtureTab.goto(fixture.url)
 		const fixtureTabId = await page.evaluate(async (url) => {
 			const tabs = await chrome.tabs.query({})
 			return tabs.find((tab) => tab.url === url)?.id ?? null
 		}, fixture.url)
-		assert.ok(fixtureTabId, 'the fixture tab should be scriptable without activeTab')
+		assert.ok(fixtureTabId, 'the fixture tab should be scriptable through the copied loopback grant')
 		const extracted = await page.evaluate(async (url) => {
 			const tabs = await chrome.tabs.query({})
 			const target = tabs.find((tab) => tab.url === url)
@@ -439,6 +471,7 @@ async function main() {
 			await context.close().catch(() => {})
 		}
 		await removeProfile(profile)
+		await staged.cleanup()
 	}
 }
 
