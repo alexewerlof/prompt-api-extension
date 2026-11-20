@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Retries — Service handbook</title>
+    </head>
+
+    <body>
+        <div class="topbar">
+            <a href="/">Service handbook</a>
+            <a href="/search">Search</a>
+        </div>
+
+        <!--
+            A documentation sidebar. It is genuinely useful to a human *and* to the model, but
+            as a list of 24 links it must never dominate the outline: what the page says is the
+            content column, and the sidebar is a map of other pages.
+        -->
+        <div class="sidebar">
+            <h2>On this site</h2>
+            <a href="/retries">Retries</a>
+            <a href="/timeouts">Timeouts</a>
+            <a href="/circuit-breakers">Circuit breakers</a>
+            <a href="/bulkheads">Bulkheads</a>
+            <a href="/backoff">Backoff</a>
+            <a href="/idempotency">Idempotency</a>
+            <a href="/dead-letters">Dead letters</a>
+            <a href="/queues">Queues</a>
+            <a href="/sagas">Sagas</a>
+            <a href="/rollbacks">Rollbacks</a>
+        </div>
+
+        <main>
+            <h1>Retries</h1>
+            <p>
+                A retry is a bet that the failure was temporary. Most of the time the bet is good: a
+                connection dropped, a packet was lost, a service was restarting. Sometimes the bet is
+                bad, and retrying a request that will never succeed is how a small outage becomes a
+                large one.
+            </p>
+            <p>
+                The useful question is not "should we retry" but "what tells us this failure is
+                different from the last one". A retry budget is the answer most systems land on: a
+                small allowance of extra attempts per request, shared across the fleet, so a retry
+                storm cannot feed itself.
+            </p>
+
+            <h2>Which failures to retry</h2>
+            <p>
+                Retry timeouts and connection errors. Do not retry a request the server rejected on
+                purpose: a 400 will be a 400 again, and a 401 will be a 401 until the token changes.
+                A 429 is the interesting middle case, because the server is telling you to come back
+                later, and later is exactly what a retry with backoff provides.
+            </p>
+
+            <h2>Backoff and jitter</h2>
+            <p>
+                Retry after a growing delay, and randomise the delay so that every client that failed
+                at once does not come back at once. Exponential backoff without jitter synchronises
+                the fleet into a wave; with jitter it spreads the same work over time and the server
+                sees a slope instead of a spike.
+            </p>
+
+            <h2>What a retry costs</h2>
+            <p>
+                Every retry multiplies the load on the thing that is already struggling. That is why
+                the budget exists, and why an idempotency key matters: a retry that creates a second
+                order is not a retry, it is a bug with a delay on it.
+            </p>
+        </main>
+
+        <footer>
+            <a href="/terms">Terms</a> <a href="/privacy">Privacy</a>
+        </footer>
+    </body>
+</html>

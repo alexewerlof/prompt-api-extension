@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Deployments — Workspace</title>
+    </head>
+
+    <body>
+        <div role="banner">
+            <a href="/">Workspace</a>
+            <div role="navigation"><a href="/projects">Projects</a> <a href="/team">Team</a></div>
+        </div>
+
+        <main>
+            <h1>Deployments</h1>
+            <p>
+                The environment is healthy. Nothing needs your attention right now, and the last
+                deployment finished four minutes ago.
+            </p>
+
+            <div class="controls">
+                <input type="search" placeholder="Filter deployments" />
+                <select>
+                    <option>All branches</option>
+                    <option>main</option>
+                </select>
+                <button>Deploy</button>
+                <button>Roll back</button>
+                <button>Open logs</button>
+                <label><input type="checkbox" checked /> Auto-deploy on merge</label>
+                <label><input type="checkbox" /> Notify on failure</label>
+                <button>Save settings</button>
+            </div>
+
+            <table>
+                <tr>
+                    <th>Branch</th>
+                    <th>Commit</th>
+                    <th>Status</th>
+                </tr>
+                <tr>
+                    <td>main</td>
+                    <td>4f2a1c</td>
+                    <td>Live</td>
+                </tr>
+                <tr>
+                    <td>release/9</td>
+                    <td>99b3de</td>
+                    <td>Building</td>
+                </tr>
+            </table>
+        </main>
+
+        <footer>
+            <a href="/status">Status</a> <a href="/docs">Docs</a>
+        </footer>
+    </body>
+</html>

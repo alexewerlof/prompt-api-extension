@@ -37,8 +37,20 @@ That function is what the worker receives — through the Vite virtual module `v
 | `boilerplate.ts`   | What is not content: tags that never carry prose, and banner-shaped blocks. |
 | `clean-markup.ts`  | The live DOM → cleaned markup, via a clone that follows shadow roots.       |
 | `accessibility.ts` | The role/name/state skeleton, plus the control count.                       |
+| `navigation.ts`    | The page's menus as `{ title, url }`, read from the live DOM.               |
 | `dropped.ts`       | The development-only record of what went, for `npm run pages`.              |
 | `index.ts`         | Composition: the injected function itself, and its failure path.            |
+
+`navigation.ts` is the one selector in this folder that **wants** what `isHidden` rejects: a dropdown's links are
+`display: none` until it opens, and a closed `<details>` holds its links too. It also ranks menus, because a page
+carries a handful of two-link utility menus beside the one menu that maps the site — richest on-site menu first, a menu
+that mostly leaves the host last, and each menu contributes at most sixteen links so one long list (a Wikipedia language
+switcher) cannot take the budget.
+
+Both live-DOM judgements happen in the cloner, for the same reason: the copy only carries whitelisted attributes, so
+`hidden`, `aria-hidden`, `class` and `id` are all gone by the time a rule over the clone could look at them. `isHidden`
+answers the first; `isBoilerplate` answers the second, and its banner hints live in `class`/`id` — judged on the clone
+they match nothing, which is how the rule was dead for months.
 
 Dependency direction runs one way — `index` → the parts, `clean-markup`/`accessibility` →
 `visibility`/`boilerplate`/`metadata`, and `dropped` on its own. Keep it that way: a cycle would still bundle, but it

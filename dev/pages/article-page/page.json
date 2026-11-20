@@ -16,6 +16,6 @@
 		"representation": "article",
 		"mustInclude": ["Write the thing that surprised you", "the crossings out are the part"],
 		"mustExclude": ["Related notes", "orders, delivery and returns"],
-		"why": "The control: a real article on a page with a nav, a sidebar and a footer. Readability must be kept here — the fragment rules exist to catch product and search pages, and they must not turn every article into a full-page dump with the site's chrome around it."
+		"why": "The control: a real article on a page with a nav, a sidebar and a footer. The region must win here — the fragment rules exist to catch product and search pages, and they must not turn every article into a full-page dump with the site's chrome around it."
 	}
 }

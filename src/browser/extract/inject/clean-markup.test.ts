@@ -44,6 +44,34 @@ describe('cleanMarkup', () => {
 		expect(html).toContain('Body text')
 	})
 
+	/**
+	 * The hints that name a banner live in `class`/`id`, which the clone never carries — so
+	 * chrome has to be judged on the live element, or the hint list is dead code and a cookie
+	 * bar reaches the model.
+	 */
+	it('drops page chrome named by class or id, but not a wrapper around real prose', () => {
+		const { html } = clean(`
+			<div class="cookie-banner"><p>We use cookies. Accept?</p></div>
+			<div id="sidebar-layout">
+				<h2>Related notes</h2><p>Short teaser.</p>
+			</div>
+			<div class="sidebar-layout">
+				${'<p>A long paragraph of the article that happens to sit inside a wrapper called a sidebar.</p>'.repeat(12)}
+			</div>
+		`)
+		expect(html).not.toContain('We use cookies')
+		expect(html).not.toContain('Short teaser')
+		expect(html).toContain('A long paragraph of the article')
+	})
+
+	it('reports chrome as chrome, not as a hidden node', () => {
+		const reasons: DropReason[] = []
+		clean('<div class="newsletter-signup"><p>Subscribe</p></div><p>Body</p>', {
+			record: (_element, reason) => reasons.push(reason),
+		})
+		expect(reasons).toContain('chrome')
+	})
+
 	it('drops hidden nodes by attribute and by inline style', () => {
 		const { html } = clean(`
 			<article>

@@ -1,0 +1,23 @@
+{
+	"version": 1,
+	"url": "https://search.example.com/?q=how+to+size+a+thread+pool",
+	"title": "how to size a thread pool - search",
+	"lang": "en",
+	"capturedAt": "2026-11-20T00:00:00.000Z",
+	"viewport": { "width": 1440, "height": 900 },
+	"userAgent": "fixture",
+	"visibleText": "",
+	"truncated": false,
+	"hidden": [],
+	"counts": { "elements": 0, "hidden": 0 },
+	"expect": {
+		"minCoverage": 0.6,
+		"mustInclude": ["Sizing a thread pool for blocking work", "Concurrency equals throughput times latency"],
+		"mustExclude": ["Sponsored: managed pools", "Free trial for teams"],
+		"outline": {
+			"contains": ["Sizing a thread pool", "Little's law for engineers"],
+			"maxEntries": 8
+		},
+		"why": "A search result page. The results column is in a `display: contents` wrapper, which `checkVisibility()` reports as invisible because it generates no box — this capture guards that shape, and it did once reduce a capture to 40 words of 863. Every result is a heading and a snippet, so it is also the case where a link-heavy block is the content and the density guard must not throw it away; the sponsored block, by name, must."
+	}
+}

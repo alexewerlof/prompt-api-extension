@@ -1,0 +1,32 @@
+{
+	"version": 1,
+	"url": "https://agentskills.example.com/specification",
+	"title": "Specification - Agent Skills",
+	"lang": "en",
+	"description": "The format of a skill directory and its SKILL.md file.",
+	"capturedAt": "2026-11-20T00:00:00.000Z",
+	"viewport": { "width": 1440, "height": 900 },
+	"userAgent": "fixture",
+	"visibleText": "",
+	"truncated": false,
+	"hidden": [],
+	"counts": { "elements": 0, "hidden": 0 },
+	"expect": {
+		"minCoverage": 0.8,
+		"representation": "article",
+		"mustInclude": [
+			"A skill is a directory with a `SKILL.md` at its root",
+			"## Site navigation",
+			"Quickstart",
+			"Optimizing descriptions",
+			"Adding skills support"
+		],
+		"mustExclude": ["Sign in", "href=\"#directory-structure\""],
+		"outline": {
+			"first": "Specification",
+			"contains": ["Directory structure", "SKILL.md format", "Progressive disclosure", "Site navigation"],
+			"maxEntries": 6
+		},
+		"why": "A documentation site whose tree is folded behind a disclosure button, modelled on a real page: the links to the other chapters are `display: none` until a reader clicks, so a capture that honours `isHidden` loses exactly the navigation the model needs to find the next chapter. They must arrive under `## Site navigation`, the article's own headings must still be the outline, fragment links must not appear as navigation (the outline already names them), and a sign-in link must not be offered as a page to read."
+	}
+}

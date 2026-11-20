@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>how to size a thread pool - search</title>
+    </head>
+
+    <body>
+        <div role="banner">
+            <a href="/">Search</a>
+            <div role="navigation"><a href="/images">Images</a> <a href="/news">News</a></div>
+        </div>
+
+        <!--
+            The results column is `display: contents`, which is the shape that once emptied a
+            capture: `checkVisibility()` says an element that generates no box is invisible.
+        -->
+        <div role="main" style="display: contents">
+            <div class="result">
+                <h3><a href="https://example.com/a">Sizing a thread pool for blocking work</a></h3>
+                <p>
+                    Start from the number of cores and the share of time a task spends waiting. A pool
+                    sized for CPU-bound tasks starves on I/O, and one sized for I/O floods the CPU.
+                </p>
+            </div>
+            <div class="result">
+                <h3><a href="https://example.com/b">Why your pool queue is the real problem</a></h3>
+                <p>
+                    An unbounded queue turns a slow dependency into an out-of-memory error. Bound the
+                    queue, then decide what a rejected task does, because that decision is the product.
+                </p>
+            </div>
+            <div class="result">
+                <h3><a href="https://example.com/c">Little's law for engineers</a></h3>
+                <p>
+                    Concurrency equals throughput times latency. When latency rises and throughput stays
+                    flat, the pool has run out of room and is now a queue with extra steps.
+                </p>
+            </div>
+            <div class="result">
+                <h3><a href="https://example.com/d">Measuring saturation instead of guessing</a></h3>
+                <p>
+                    Queue depth and wait time are the two numbers that tell you the pool is saturated
+                    before your users do. Export both, and alert on the wait.
+                </p>
+            </div>
+
+            <div class="sponsored">
+                <h3><a href="https://ads.example.com/x">Sponsored: managed pools, no config</a></h3>
+                <p>Hand the hard part to us. Free trial for teams.</p>
+            </div>
+        </div>
+
+        <footer>
+            <a href="/privacy">Privacy</a> <a href="/terms">Terms</a>
+        </footer>
+    </body>
+</html>

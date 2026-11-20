@@ -40,11 +40,12 @@ export interface CleanMarkup {
  * Deep-clone a node, following open shadow roots.
  *
  * A web component keeps its text in a shadow root, which `outerHTML` and a plain clone never
- * see, so the walk follows it. Hidden nodes are dropped here rather than later: the copy only
- * carries whitelisted attributes, so `hidden`/`aria-hidden` would be gone by the time a rule
- * over the clone could look at them.
+ * see, so the walk follows it. Two questions can only be answered on the **live** node and are
+ * decided here: whether it is hidden, and whether it is page chrome — the copy only carries
+ * whitelisted attributes, so `hidden`/`aria-hidden`/`class`/`id` would all be gone by the time
+ * a rule over the clone could look at them.
  */
-function createCloner(doc: Document, baseUrl: string, onHidden: (element: Element) => void) {
+function createCloner(doc: Document, baseUrl: string, onDrop: (element: Element, reason: DropReason) => void) {
 	let imagesCopied = 0
 
 	const cloneNode = (node: Node, into: Node): void => {
@@ -56,7 +57,13 @@ function createCloner(doc: Document, baseUrl: string, onHidden: (element: Elemen
 
 		const element = node as Element
 		if (isHidden(element)) {
-			onHidden(element)
+			onDrop(element, 'hidden')
+			return
+		}
+		// Chrome is judged on the live element: the hints that name a banner, a sidebar or a
+		// cookie bar live in `class`/`id`, and the clone has neither.
+		if (isBoilerplate(element)) {
+			onDrop(element, 'chrome')
 			return
 		}
 
@@ -117,9 +124,6 @@ function stripNonContent(doc: Document, clone: Element, record: (element: Elemen
 		if (isRemovedTag(tag)) {
 			record(element, 'tag')
 			doomed.push(element)
-		} else if (isBoilerplate(element)) {
-			record(element, 'chrome')
-			doomed.push(element)
 		} else {
 			for (const attribute of Array.from(element.attributes)) {
 				const name = attribute.name.toLowerCase()
@@ -160,10 +164,10 @@ function pruneEmpty(clone: Element): void {
 export function cleanMarkup(root: ParentNode, options: CleanMarkupOptions): CleanMarkup {
 	const doc = root.ownerDocument ?? document
 	const record = options.record ?? (() => {})
-	const cloner = createCloner(doc, options.baseUrl, (element) => record(element, 'hidden'))
+	const cloner = createCloner(doc, options.baseUrl, record)
 	const clone = cloner.tree(root)
 
-	const iframes = doc.querySelectorAll('iframe')
+	const iframes = root.querySelectorAll('iframe')
 	if (iframes.length > 0) {
 		for (const iframe of Array.from(iframes)) {
 			try {

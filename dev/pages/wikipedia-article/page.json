@@ -1,0 +1,33 @@
+{
+	"version": 1,
+	"url": "https://en.wikipedia.org/wiki/Beam_bridge",
+	"title": "Beam bridge - Wikipedia",
+	"lang": "en",
+	"description": "A beam bridge is the simplest structural form of bridge span.",
+	"capturedAt": "2026-11-20T00:00:00.000Z",
+	"viewport": { "width": 1440, "height": 900 },
+	"userAgent": "fixture",
+	"visibleText": "",
+	"truncated": false,
+	"hidden": [],
+	"counts": { "elements": 0, "hidden": 0 },
+	"expect": {
+		"minCoverage": 0.8,
+		"representation": "article",
+		"mustInclude": [
+			"simplest structural form",
+			"**Span range** — Short",
+			"imitations of fallen trees",
+			"Longer crossings place several spans in a row",
+			"## Site navigation",
+			"Cantilever"
+		],
+		"mustExclude": ["Jump to content", "Privacy policy", "action=edit&section="],
+		"outline": {
+			"first": "Beam bridge",
+			"contains": ["History", "Design", "See also", "References", "Site navigation"],
+			"maxEntries": 7
+		},
+		"why": "Wikipedia's Vector 2022 skin, modelled on a real capture (dev/pages/local/wikipedia-beam-bridge). Three things make it a fixture: the section headings must survive as the outline, with the title above them from `withTitle` because the h1 is wrapped in `div.mw-heading` markup; the per-heading `[edit]` links (`span.mw-editsection`) must not appear, because they read as actions the model may think it is being asked to take; and the table-of-contents sidebar, the navbox and the footer must stay out, while the infobox becomes key/value lines rather than raw table markup."
+	}
+}

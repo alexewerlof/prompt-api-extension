@@ -49,6 +49,16 @@ describe('buildAccessibilitySkeleton', () => {
 		expect(aria).toContain('textbox "Project name"')
 	})
 
+	it('names a control through the label wrapped around it', () => {
+		// A checkbox has no text of its own, so the wrapping `<label>` is the only thing that
+		// says what it toggles — without it the skeleton lists a row of anonymous checkboxes.
+		const aria = describePage(
+			'<main><label><input type="checkbox" checked> Auto-deploy on merge</label><label><input type="checkbox"> Notify on failure</label></main>',
+		)
+		expect(aria).toContain('- checkbox "Auto-deploy on merge" [checked]')
+		expect(aria).toContain('- checkbox "Notify on failure"')
+	})
+
 	it('keeps same-origin link targets but drops externals', () => {
 		const aria = describePage(
 			'<main><a href="/billing">Billing</a><a href="https://other.example/x">Elsewhere</a></main>',

@@ -120,5 +120,11 @@ function toolResult(body) {
 	assert.ok(messages.length > 0, 'the tool result should be sent back to the model')
 	const message = messages[messages.length - 1]
 	const content = typeof message.content === 'string' ? message.content : JSON.stringify(message.content)
-	return JSON.parse(content)
+	try {
+		return JSON.parse(content)
+	} catch {
+		// A `shell` result is the command's own text, not an object — parsing it as JSON would
+		// make every assertion about what the command printed dead.
+		return { output: content }
+	}
 }

@@ -1,7 +1,7 @@
 /**
  * The second half of a replay: turn an extraction into the text a chat would receive.
  *
- * `processExtraction` needs a DOM (Readability and Turndown both parse HTML), so it runs on
+ * `processExtraction` needs a DOM (the region scorer and Turndown both parse HTML), so it runs on
  * jsdom here, exactly as `pipeline.test.ts` does. `src/` is TypeScript that imports its own
  * modules without extensions, which Node's type stripper cannot resolve; `ts-resolve.mjs`
  * registers a resolver for that, and must be imported before `pipeline.ts`.
@@ -37,4 +37,15 @@ export function loadPipeline() {
 export async function processInjection(injection) {
 	const { processExtraction } = await loadPipeline()
 	return processExtraction(injection)
+}
+
+/**
+ * Every candidate the pipeline compared, with the numbers the choice turns on.
+ *
+ * The table comes from `pipeline.ts` rather than being rebuilt here: a report that measures
+ * its own candidates is a second opinion about a decision it does not make.
+ */
+export async function representationTableOf(injection) {
+	const { representationTable } = await loadPipeline()
+	return representationTable(injection)
 }

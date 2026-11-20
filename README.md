@@ -90,9 +90,9 @@ picker in the composer only switches the chat you are in.
 
 ## How pages reach the model
 
-Adding a page captures it once: Readability cleans it into markdown for articles, the accessibility skeleton is used for
-control-heavy app pages, and the page's own text is the last resort. The full text and its sections are stored with the
-chat, but **not** sent.
+Adding a page captures it once: our own scorer picks the content region and cleans it into markdown for articles, the
+accessibility skeleton is used for control-heavy app pages, and the page's own text is the last resort. The full text
+and its sections are stored with the chat, but **not** sent.
 
 What enters the conversation is a block of a few dozen tokens per page:
 

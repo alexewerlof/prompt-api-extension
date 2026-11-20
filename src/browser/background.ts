@@ -648,7 +648,7 @@ function createMenus(): void {
 /**
  * Convert a tab and show it as markdown, in a tab of its own.
  *
- * The viewer page does the conversion, because the worker has no DOM to run Readability
+ * The viewer page does the conversion, because the worker has no DOM to parse the page with
  * in; the tab id is all it needs, and the click that reached here already granted
  * `activeTab` for that very tab. The opener keeps the new tab beside the page it came
  * from, and a browser that refuses it still gets the tab.

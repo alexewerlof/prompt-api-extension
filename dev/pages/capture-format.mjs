@@ -14,7 +14,7 @@
  *   path in the captured tree (`0.12.3`, child indices from `<html>`) and the computed
  *   `display`/`visibility` it had. This is the part a plain HTML dump cannot carry: without
  *   it, a replay has no stylesheets and every block looks visible, which changes
- *   Readability's choice completely (measured on an Amazon product page: 7 words captured
+ *   the extractor's choice completely (measured on an Amazon product page: 7 words captured
  *   from a 4,301-word page, versus the real run's output). It is also how a
  *   `display: contents` wrapper keeps answering the way Chromium does. A path, not a
  *   document-order index: stripping `script` shifts indices, and a shifted record marked

@@ -14,7 +14,7 @@ Local rules:
   shows; every edit belongs to the panel or to Settings.
 - **The conversion is the chat's own.** `getTabInfo` → `extractTab` → `processExtraction` is the same three calls
   `extractPage` in `src/state/browser.ts` makes, minus the panel's state. Never write a second markdown pipeline, and
-  never move the conversion into the worker: it has no `DOMParser` and no Readability.
+  never move the conversion into the worker: it has no `DOMParser`.
 - **The look is shared, the chrome is not.** The rendered view reuses `src/app/components/Markdown.tsx` and the
   `.markdown` rules from `src/styles/markdown.css`. This folder owns only the bar, the reading measure
   (`--viewer-measure`) and the print sheet. A future "paper" theme is a change to `markdown-view.css` alone.

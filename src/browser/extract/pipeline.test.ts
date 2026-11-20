@@ -17,6 +17,7 @@ function result(overrides: Partial<InjectResult> = {}): InjectResult {
 		html: '',
 		text: '',
 		aria: '',
+		navigation: [],
 		controls: 0,
 		selection: '',
 		truncated: false,
@@ -58,7 +59,7 @@ describe('processExtraction', () => {
 			result({ html: '<div><main><button>Save</button></main></div>', aria: appAria, controls: 9 }),
 		)
 		expect(attachment.representation).toBe('app')
-		expect(attachment.markdown).toBe(appAria)
+		expect(attachment.markdown).toBe(`# Fixture\n\n${appAria}`)
 	})
 
 	it('does not use the accessibility view for prose pages with few controls', () => {
@@ -75,9 +76,9 @@ describe('processExtraction', () => {
 	})
 
 	/**
-	 * A shop's product page is the case that broke: Readability picked one customer review
-	 * out of a page that also held the title, the bullets, the spec table and a dozen other
-	 * reviews, and that one review was all the model got. The captured page is in
+	 * A shop's product page is the case that broke: a narrower extractor picked one customer
+	 * review out of a page that also held the title, the bullets, the spec table and a dozen
+	 * other reviews, and that one review was all the model got. The captured page is in
 	 * `dev/pages/`, and `npm run pages` replays it; this is the same decision in words.
 	 */
 	describe('the representation it keeps', () => {
@@ -85,47 +86,71 @@ describe('processExtraction', () => {
 		const aria = `${'- button "Save" '.repeat(20)}`
 
 		const choose = (overrides: Partial<RepresentationCandidates>) =>
-			chooseRepresentation({
-				article: '',
-				page: '',
-				aria: '',
-				pageText: words(1000),
-				controls: 0,
-				...overrides,
-			})
+			chooseRepresentation({ region: '', page: '', aria: '', pageText: words(1000), controls: 0, ...overrides })
 
-		it('keeps a Readability article that explains most of the page', () => {
-			const choice = choose({ article: words(800), page: words(1000) })
+		it('keeps the region when it explains the page', () => {
+			const choice = choose({ region: words(700), page: words(1000) })
 			expect(choice.representation).toBe('article')
-			expect(choice.markdown).toBe(words(800))
+			expect(choice.source).toBe('region')
+			expect(choice.markdown).toBe(words(700))
 		})
 
-		it('drops an article that explains only a sliver of the page', () => {
-			// The Amazon shape: 112 words of article against 2,760 words of page.
-			const choice = choose({ article: words(100), page: words(900), aria, controls: 9 })
+		it('falls back to the page when the region is a fragment', () => {
+			const choice = choose({ region: words(50), page: words(900) })
 			expect(choice.representation).toBe('text')
+			expect(choice.source).toBe('page')
 			expect(choice.markdown).toBe(words(900))
+		})
+
+		it('refuses a region that drops the page’s headings', () => {
+			const page = `## One\n${words(300)}\n## Two\n${words(300)}\n## Three\n${words(300)}`
+			// The region keeps the prose and none of the structure — a fragment by shape.
+			const choice = choose({ region: words(900), page, pageText: words(1000) })
+			expect(choice.markdown).not.toBe(words(900))
+		})
+
+		it('refuses a region too thin to be prose, so a shell keeps its skeleton', () => {
+			// A dashboard: the main column *is* the page and holds 50 words around nine
+			// buttons. Only the skeleton describes the controls.
+			const choice = choose({ region: words(50), page: words(60), pageText: words(50), aria, controls: 9 })
+			expect(choice.representation).toBe('app')
+		})
+
+		it('keeps a short region when the page has no shell to prefer', () => {
+			// A 114-word article has no controls and no skeleton worth having; refusing it for
+			// being short would turn a real article into the page's own text.
+			const choice = choose({ region: words(114), page: words(120), pageText: words(120), controls: 0 })
+			expect(choice.representation).toBe('article')
+			expect(choice.source).toBe('region')
+		})
+
+		it('keeps a region that covers the whole page rather than falling through', () => {
+			// The Wikipedia shape: a narrower candidate kept 238 of 291 words and lost the
+			// infobox. A region that holds the page is simply the page.
+			const choice = choose({ region: words(277), page: words(289), pageText: words(291) })
+			expect(choice.markdown).toBe(words(277))
+			expect(choice.source).toBe('region')
 		})
 
 		it('still prefers the skeleton when the page markup is thin, as in a shell', () => {
 			// A dashboard: cleaned markup lost its forms and buttons, so only the skeleton
 			// describes it — even though the skeleton is not most of the page either.
-			const choice = choose({ article: words(50), page: words(100), aria, controls: 9 })
+			const choice = choose({ region: words(50), page: words(100), aria, controls: 9 })
 			expect(choice.representation).toBe('app')
 			expect(choice.markdown).toBe(aria)
 		})
 
-		it('keeps the old order on a page too short to measure', () => {
-			const shortPage = { pageText: words(40), aria, controls: 9 }
-			expect(choose({ ...shortPage, article: words(30) }).representation).toBe('article')
-			expect(choose(shortPage).representation).toBe('app')
+		it('prefers the region over the skeleton when both qualify', () => {
+			const shell = { pageText: words(400), page: '', aria, controls: 9 }
+			expect(choose({ ...shell, region: words(200) }).representation).toBe('article')
+			expect(choose(shell).representation).toBe('app')
 		})
 	})
 
 	it('falls back to the page text when there is nothing else', () => {
 		const attachment = processExtraction(result({ html: '', text: 'Short text only.' }))
 		expect(attachment.representation).toBe('text')
-		expect(attachment.markdown).toBe('Short text only.')
+		expect(attachment.markdown).toBe('# Fixture\n\nShort text only.')
 	})
 
 	it('keeps the extraction cap on the attachment', () => {

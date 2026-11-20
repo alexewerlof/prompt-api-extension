@@ -1,0 +1,25 @@
+{
+	"version": 1,
+	"url": "https://code.example.com/stdlib-extra/blob/main/docs/thread-safety.md",
+	"title": "Thread safety · stdlib-extra",
+	"lang": "en",
+	"capturedAt": "2026-11-20T00:00:00.000Z",
+	"viewport": { "width": 1440, "height": 900 },
+	"userAgent": "fixture",
+	"visibleText": "",
+	"truncated": false,
+	"hidden": [],
+	"counts": { "elements": 0, "hidden": 0 },
+	"expect": {
+		"minCoverage": 0.7,
+		"representation": "article",
+		"mustInclude": ["A guard is a small object that holds a lock", "self.items.append(item)"],
+		"mustExclude": ["Pull requests", "On this page"],
+		"outline": {
+			"first": "Thread safety",
+			"contains": ["Guards", "Reentrancy", "Examples"],
+			"maxEntries": 5
+		},
+		"why": "A rendered README. The code fence must survive as a fence with its language, because a captured example that arrives as prose is worse than no example at all, and the right-hand \"on this page\" list of anchors must not become outline entries — those are fragment links, and a capture that lists them describes its own table of contents instead of the document."
+	}
+}

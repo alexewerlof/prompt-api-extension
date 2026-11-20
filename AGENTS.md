@@ -159,13 +159,13 @@ own.
 
 Capture happens once. Extraction runs in the page (`src/browser/extract/inject/`, assembled into one function by
 `scripts/extract-source.js`) and returns cleaned HTML, the page's own text and an accessibility skeleton; `pipeline.ts`
-picks a representation (Readability for articles, the skeleton for control-heavy shells, plain text last) and returns a
-`CapturedPage`. `freezePage` in `core/context/page-block.ts` then gives it a `conversationId`, a handle (`p1`, `p2`),
-the file it is read at (`pages/<host>/<path>-<stamp>.md`) and its **block** — and that block is what is stored and later
-sent. The path comes from `core/fs/library.ts` and is stored on the record before the block names it, so the file a turn
-was told about keeps its name. A node counts as hidden only when the page really hides it: `checkVisibility()` says a
-`display: contents` wrapper has no box, which is not the same as invisible, and treating the two as one emptied the
-capture of every page built that way.
+picks a representation (our own content region for articles, the skeleton for control-heavy shells, the page last) and
+returns a `CapturedPage`. `freezePage` in `core/context/page-block.ts` then gives it a `conversationId`, a handle (`p1`,
+`p2`), the file it is read at (`pages/<host>/<path>-<stamp>.md`) and its **block** — and that block is what is stored
+and later sent. The path comes from `core/fs/library.ts` and is stored on the record before the block names it, so the
+file a turn was told about keeps its name. A node counts as hidden only when the page really hides it:
+`checkVisibility()` says a `display: contents` wrapper has no box, which is not the same as invisible, and treating the
+two as one emptied the capture of every page built that way.
 
 The block is the whole point: a few dozen tokens naming the page, its URL, its size and its outline.
 
@@ -627,15 +627,15 @@ own folder `src/markdown-view/`) opens as a **new tab** beside the page, convert
 touches a conversation, and a second conversion opens a second tab rather than reusing one, exactly as a second add
 captures again.
 
-**The viewer does the conversion; the worker only opens the tab.** The worker has no `DOMParser` and no Readability, so
-storing a megabyte of extracted HTML in `chrome.storage.session` (with a TTL and a cleanup) would buy nothing:
-`openMarkdownView` creates `chrome.runtime.getURL(markdownViewPath(tabId))` and the page runs the same three calls the
-panel's `extractPage` runs — `tab.info`, `tab.extract`, then `processExtraction`. What it shows is therefore the text
-the **model** would receive, not a second opinion, and the bar names which representation won (`article`, `app view`,
-`text`) for the same reason the page card does. The tab id is the whole handoff (`src/core/markdown-view.ts` owns the
-path and the parser, so the two sides cannot disagree), and the click that opened the menu already granted `activeTab`
-for that tab, so no permission is added. The tab is created with `openerTabId` so it lands beside its source, and a
-refusal falls back to a plain `tabs.create`.
+**The viewer does the conversion; the worker only opens the tab.** The worker has no `DOMParser`, so storing a megabyte
+of extracted HTML in `chrome.storage.session` (with a TTL and a cleanup) would buy nothing: `openMarkdownView` creates
+`chrome.runtime.getURL(markdownViewPath(tabId))` and the page runs the same three calls the panel's `extractPage` runs —
+`tab.info`, `tab.extract`, then `processExtraction`. What it shows is therefore the text the **model** would receive,
+not a second opinion, and the bar names which representation won (`article`, `app view`, `text`) for the same reason the
+page card does. The tab id is the whole handoff (`src/core/markdown-view.ts` owns the path and the parser, so the two
+sides cannot disagree), and the click that opened the menu already granted `activeTab` for that tab, so no permission is
+added. The tab is created with `openerTabId` so it lands beside its source, and a refusal falls back to a plain
+`tabs.create`.
 
 **The look is shared, the chrome is not.** The `.markdown` rules live in `src/styles/markdown.css`, imported by both
 `src/app/main.tsx` and the viewer, so one answer reads the same in the transcript and on the page;
@@ -658,30 +658,69 @@ each fell back to almost nothing, and both were found this way rather than by re
 
 - a search result page wrapped its whole results column in `<div role="main" style="display: contents">`, and
   `checkVisibility()` answers false for an element that generates no box — 40 words out of 863;
-- a shop's product page made Readability pick one customer review — 112 words out of 2,760.
+- a shop's product page once produced one customer review — 112 words out of 2,760.
 
 A third was not about coverage but about shape: a specification table with no heading row cannot be a GFM table, so it
 arrived as raw `<table>` markup, which the transcript and the Markdown view show as text because `rehype-raw` is off.
 `markdown.ts` claims those tables before the plugin's `keep` and writes them as `- **Key** — Value` lines.
 
-`chooseRepresentation` in `src/browser/extract/pipeline.ts` is the second defence: a Readability article is only
-believed when it explains at least 40% of the page's words **and** keeps at least half of the page's headings. An
-article that loses the headings is a fragment of the page, whatever its prose. A fragment loses to the page's own
-cleaned markdown, which keeps navigation crumbs and describes everything; the accessibility skeleton comes after that,
-for pages that really are shells, because cleaned markup drops forms and buttons. Do not tune those two constants
-against a single page — replay the captures (`npm run pages`) and look at the coverage column.
+`chooseRepresentation` in `src/browser/extract/pipeline.ts` is the second defence, and it considers **three**
+candidates: our own **region** (`src/browser/extract/region.ts`), the page's whole cleaned markdown, and the
+accessibility skeleton. The region is scored on the _cleaned_ markup — `cleanMarkup` has already dropped `nav`, `aside`,
+forms, buttons and everything the page called invisible — so it needs no browser and can be tested in jsdom: prose
+blocks vote for their parent, a link-dense block is an index rather than prose, and a declared
+`<main>`/`article`/`role="main"` wins when it holds a real share of the page. A region still has to explain at least 40%
+of the page's words **and** keep at least half of the page's headings; a region that loses the headings is a fragment
+whatever its prose. A refused region loses to the page's own cleaned markdown, which keeps navigation crumbs and
+describes everything; the skeleton comes after that, for pages that really are shells. A region is only refused for
+being thin (under 120 words, so a dashboard's main column does not beat its skeleton) — _not_ for holding the whole
+page. That was tried and reverted: comparing the region with the page hid the case where the region is right and a
+narrower candidate is partial, and a Wikipedia article lost its infobox to it. Do not tune those constants against a
+single page — replay the captures (`npm run pages`) and look at the candidate table.
+
+**The page's menus are a section at the end, not content.** A capture has to answer "where do I find X", and the answer
+is usually a page the site links from every one of its pages — a docs tree, a chapter list, a news site's related
+stories. That is not content: a sidebar of forty links would win the region score and become the page, so
+`inject/navigation.ts` collects it separately and `pipeline.ts` appends it under `## Site navigation`, after the title
+and after everything the page says.
+
+Three rules make it work. It reads the **live DOM**, unlike every other rule here: a dropdown's links are
+`display: none` until it opens, and a closed `<details>` holds its links anyway, so honouring `isHidden` would drop
+exactly the menu a reader has to click. It **ranks** menus before reading them — richest on-site menu first, a menu that
+mostly leaves the host last, at most sixteen links each — because a page carries a handful of two-link utility menus
+beside the one menu that maps the site, and on Wikipedia the three-hundred-language switcher sits inside the article's
+own header and would otherwise fill the whole budget before the navbox of related subjects was reached. And it goes
+**last**, because `cat` prints as much as it can before saying it was cut: menus at the end mean a long page loses its
+menu rather than its answer, while `toc` still lists `## Site navigation` in one call, which is how the model discovers
+it at all. One heading and not one per menu, for the same reason: the block's outline is what a model reads first, and
+forty menu groups would spend its whole budget on headings.
+
+**The title heads the document, not only the record.** No candidate guaranteed a title in the markdown: an extractorthat
+folds a page's `<h1>` into its own `title` returns a body starting at `##`, a header block beside the prose is never in
+the kept region, and the plain-text fallback may or may not open with the heading. `withTitle`
+(`src/core/markdown/title.ts`) therefore puts it back as the first heading, preferring the page's own heading over the
+tab's title — which carries the site's name (`Pricing | Acme`) — and collapsing repeats, so a sticky header cannot put
+the page name in the outline once per section. Without it `toc` had no `#` line to print and `toc -s "# …"` had nothing
+to ask for.
 
 **`dev/pages/` holds the pages that taught us this**, and `npm run pages` replays every one through the real extractor
 and the real pipeline with no network and no extension. A capture is `page.html` (the DOM as rendered, `script`s
 trimmed) plus `page.json` (address, the page's own text, and the visibility record below). `expect` in that file is what
-turns a capture into a test: `minCoverage`, `representation`, `mustInclude`, `mustExclude`, and a `why` that says what
-broke — a fixture nobody can explain is a fixture somebody deletes. `dev/pages/local/` is git-ignored, for a real page
-we may read but must not commit; `npm run capture -- --cdp http://localhost:9222 --name <slug>` grabs the page open in
-your own browser, which is the only way to capture a shop, a search engine or anything behind a login.
+turns a capture into a test: `minCoverage`, `representation`, `mustInclude`, `mustExclude`, `outline`
+(`first`/`contains`/`maxEntries`) and a `why` that says what broke — a fixture nobody can explain is a fixture somebody
+deletes. `outline` is the expectation that matters most to a small model, because the block it reads _is_ the outline: a
+capture can cover every word of a page and still be useless because its outline is sixty navigation links. The committed
+captures cover a blog whose title sits beside the prose, a docs page with a link sidebar, a paywalled post, a search
+result page, a forum thread, a control-heavy dashboard, a rendered README, a shop's product page and Wikipedia's Vector
+2022 skin. `dev/pages/local/` is git-ignored, for a real page we may read but must not commit — it holds a real Amazon
+product page, a BBC article and a real Wikipedia article, which are the honest measurement: a hand-written fixture
+encodes what we imagined, and when a real capture disagrees the fixture is what changes.
+`npm run capture -- --cdp http://localhost:9222 --name <slug>` grabs the page open in your own browser, which is the
+only way to capture a shop, a search engine or anything behind a login.
 
 **A capture records what a stylesheet would have said.** With every request aborted, a replay has no CSS, so every
-hidden block would look visible and Readability would score a completely different page — measured: 7 words instead of
-2,407. The capture therefore stores, for each element the browser calls invisible, its **path** in the captured tree
+hidden block would look visible and the scorer would settle on a completely different region — measured: 7 words instead
+of 2,407. The capture therefore stores, for each element the browser calls invisible, its **path** in the captured tree
 (`0.12.3`, child indices from `<html>`) and the computed `display`/`visibility` behind that verdict; the replay puts
 those back and stubs `checkVisibility` with the recorded answers. Paths, not document-order indices: stripping `script`
 shifts indices, and the first version of this harness marked the whole body invisible because of it. Shadow DOM is not
@@ -689,8 +728,9 @@ captured (`outerHTML` is the light tree) — `npm run e2e:ext` is where that, an
 
 The extractor grows an opt-in `debug` request flag for this tool: when it is set, `InjectResult.debug` lists every
 subtree it dropped with the reason (`hidden`, `tag`, `chrome`). The panel never asks for it, and it costs nothing when
-off. `npm run pages -- --variants` prints what the representations it did not choose would have said, which is the
-question that comes up whenever a capture looks wrong.
+off. `npm run pages -- --variants` prints the candidate table — region, article, page and skeleton, each with its words,
+headings and links, and a `*` on the one that won — which is the question that comes up whenever a capture looks wrong:
+was the choice made badly, or was there nothing better to choose?
 
 ## Omnibox
 
@@ -858,7 +898,7 @@ why in the comment when it does.
 Assistant output is rendered by **Streamdown** (`src/app/components/Markdown.tsx`), not by a hand-rolled markdown-it
 pipeline. It handles unterminated markdown while streaming, GFM, and the copy buttons; a wrapper component with
 `dangerouslySetInnerHTML` used to do that job and is gone. `markdown-it` remains only in
-`src/browser/extract/sections.ts`, which splits page markdown into sections — do not remove that dependency.
+`src/core/markdown/sections.ts`, which splits page markdown into sections — do not remove that dependency.
 
 Streamdown ships **no compiled CSS**: it emits Tailwind utility classes and expects the app to provide them.
 `src/app/tailwind.css` imports only Tailwind's theme and utilities layers (no Preflight — `base.css` already normalises

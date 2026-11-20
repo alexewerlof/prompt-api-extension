@@ -88,7 +88,7 @@ that exception narrow — it exists so one-page chats stay terse, not as a gener
 ## What a page costs before it is read
 
 Capture produces cleaned HTML, the page's own text, and an accessibility skeleton. The
-pipeline picks a representation: Readability for articles, the skeleton for control-heavy
+pipeline picks a representation: our own content region for articles, the skeleton for control-heavy
 shells, plain text last. Then the block is rendered once and the text lives beside the chat
 rather than inside it, so the transcript stays small and the history drawer stays fast.
 

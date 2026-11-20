@@ -13,6 +13,7 @@ import { buildAccessibilitySkeleton, countControls } from './accessibility'
 import { cleanMarkup } from './clean-markup'
 import { createDropRecorder } from './dropped'
 import { readMetadata } from './metadata'
+import { collectNavigation } from './navigation'
 import type { InjectRequest, InjectResult } from './types'
 
 /** Hard cap on the page's own text, which is a fallback representation, not the payload. */
@@ -44,6 +45,7 @@ export function extractPageInPageContext(request: InjectRequest): InjectResult {
 		html: '',
 		text: '',
 		aria: '',
+		navigation: [],
 		controls: 0,
 		selection: '',
 		truncated: false,
@@ -72,6 +74,7 @@ export function extractPageInPageContext(request: InjectRequest): InjectResult {
 			html,
 			text: (body.innerText ?? '').slice(0, MAX_TEXT_CHARS),
 			aria,
+			navigation: collectNavigation(body, { baseUrl: metadata.baseUrl, selfUrl: metadata.url }),
 			controls: countControls(document),
 			truncated,
 			...(request.debug === true ? { debug: recorder.entries() } : {}),

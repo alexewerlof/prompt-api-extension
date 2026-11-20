@@ -1,0 +1,25 @@
+{
+	"version": 1,
+	"url": "https://forum.example.com/t/retry-loop-worse/4242",
+	"title": "Why does my retry loop make things worse? - Forum",
+	"lang": "en",
+	"capturedAt": "2026-11-20T00:00:00.000Z",
+	"viewport": { "width": 1440, "height": 900 },
+	"userAgent": "fixture",
+	"visibleText": "",
+	"truncated": false,
+	"hidden": [],
+	"counts": { "elements": 0, "hidden": 0 },
+	"expect": {
+		"minCoverage": 0.7,
+		"representation": "article",
+		"mustInclude": ["Three retries multiplies the traffic", "backoff without jitter is a wave"],
+		"mustExclude": ["Postgres vacuum mysteries", "This site uses cookies"],
+		"outline": {
+			"first": "Why does my retry loop make things worse?",
+			"contains": ["Answer: your retries were the load", "Answer: a circuit breaker"],
+			"maxEntries": 6
+		},
+		"why": "A question followed by three answers, each its own <article> inside <main>. A capture that keeps only one <article> would hand the model a single reply and call it the page, which is the shop-review failure in another shape; the sidebar of other threads and the cookie bar must be gone."
+	}
+}

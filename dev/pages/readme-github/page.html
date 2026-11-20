@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Thread safety · stdlib-extra</title>
+    </head>
+
+    <body>
+        <div class="repo-header">
+            <a href="/stdlib-extra">stdlib-extra</a>
+            <a href="/stdlib-extra/issues">Issues</a>
+            <a href="/stdlib-extra/pulls">Pull requests</a>
+        </div>
+
+        <div class="on-this-page">
+            <h2>On this page</h2>
+            <a href="#guards">Guards</a>
+            <a href="#reentrancy">Reentrancy</a>
+            <a href="#examples">Examples</a>
+        </div>
+
+        <article class="markdown-body">
+            <h1>Thread safety</h1>
+            <p>
+                Every type in this package is safe to use from several threads at once, provided that
+                the object you hand it is itself safe. The package does not copy your data, so a shared
+                object that is not thread-safe makes the wrapper not thread-safe.
+            </p>
+
+            <h2>Guards</h2>
+            <p>
+                A guard is a small object that holds a lock and runs a function while holding it. It
+                exists so that the lock is released on every path, including the one that throws.
+            </p>
+
+            <pre><code class="language-python">from stdlib_extra import guard
+
+with guard(lock):
+    self.items.append(item)
+</code></pre>
+
+            <p>
+                The guard is deliberately not reentrant. A nested guard on the same lock is a bug in
+                the caller, and the package reports it rather than deadlocking quietly.
+            </p>
+
+            <h2>Reentrancy</h2>
+            <p>
+                Reentrant locks are available, but they make a different promise: the same thread may
+                take the lock twice, and it must release it twice. Code that relies on this is usually
+                code that should be restructured, which is why the reentrant variant is opt-in.
+            </p>
+
+            <h2>Examples</h2>
+            <p>
+                The examples directory holds one file per pattern, each runnable on its own, because a
+                threading example that requires a harness to run is an example nobody runs.
+            </p>
+        </article>
+
+        <div class="repo-footer">
+            <a href="/stdlib-extra/license">MIT</a>
+        </div>
+    </body>
+</html>

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>The quiet cost of a cache | Field Notes</title>
+    </head>
+
+    <body>
+        <div role="banner">
+            <a href="/">Field Notes</a>
+            <div role="navigation"><a href="/latest">Latest</a> <a href="/archive">Archive</a></div>
+        </div>
+
+        <article>
+            <h1>The quiet cost of a cache</h1>
+            <p>
+                A cache is the cheapest performance win you will ever ship and the most expensive
+                correctness bug you will ever debug. Both statements are true at once, which is why
+                every cache decision is really a decision about which kind of trouble you would rather
+                have.
+            </p>
+            <p>
+                The trouble with a cache is that it hides a change. The database is the truth, the cache
+                is a memory of the truth, and every invalidation bug is a memory that outlived the fact.
+                Nobody notices until a user reports a number that cannot be right.
+            </p>
+
+            <h2>What a cache actually buys</h2>
+            <p>
+                Latency, mostly, and only for reads that repeat. A cache in front of a workload with no
+                repeats is a second database you now have to keep correct, with none of the benefits and
+                all of the invalidation work.
+            </p>
+            <p>
+                Before adding one, measure the repeat rate. If ten percent of reads repeat, the cache can
+                serve ten percent of the traffic, and you have added a failure mode for a tenth of the
+                win you imagined.
+            </p>
+
+            <h2>Then the wall</h2>
+            <p>
+                This is where the article stops for readers without a subscription. The rest covers
+                invalidation strategies, the two-phase delete, and why a TTL is not an invalidation
+                policy, whatever the blog post said.
+            </p>
+        </article>
+
+        <div class="subscribe-card">
+            <h2>Subscribe to continue</h2>
+            <p>Get every Field Notes piece, and the archive, for less than a coffee a month.</p>
+        </div>
+
+        <div class="related-posts">
+            <h2>Read next</h2>
+            <a href="/notes/p99">The p99 is not your user</a>
+            <a href="/notes/queues">Queues make latency worse</a>
+        </div>
+
+        <div class="cookie-banner">
+            <p>We use cookies to improve your experience. Accept or reject.</p>
+        </div>
+    </body>
+</html>

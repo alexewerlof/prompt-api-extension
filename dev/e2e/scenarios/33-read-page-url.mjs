@@ -172,5 +172,12 @@ function toolResult(body, toolName) {
 	const match = messages.findLast((entry) => (entry.tool_call_id ?? '').length > 0 && entry.name === toolName)
 	const message = match ?? messages[messages.length - 1]
 	const content = typeof message.content === 'string' ? message.content : JSON.stringify(message.content)
-	return JSON.parse(content)
+	try {
+		return JSON.parse(content)
+	} catch {
+		// A `shell` result is the command's own text — the same string the provider puts in the
+		// tool message — so it is not JSON, and parsing it as JSON would make every assertion
+		// about the command's output dead.
+		return { output: content }
+	}
 }

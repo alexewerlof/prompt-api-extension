@@ -71,19 +71,52 @@ A committed capture is three things in one directory:
 	"representation": "text",
 	"mustInclude": ["Eight gigabit ports, plug and play"],
 	"mustExclude": ["Autumn sale"],
+	"outline": {
+		"first": "Harbour 8-Port Switch",
+		"contains": ["Technical details", "Ports and capacity"],
+		"maxEntries": 8
+	},
 	"why": "A product page: Readability used to keep only the longest review."
 }
 ```
 
+`outline` is the part that matters most to a small model: the block it reads is the outline, so a capture can cover
+every word of a page and still be useless because its outline is sixty navigation links. `first` is matched against the
+first heading, `contains` against any heading, and `maxEntries` bounds how many the found page ends up with.
+
 `why` is not decorative — it is the only thing that stops the next person from deleting a fixture whose failure they do
 not understand.
+
+## What a capture carries besides the page
+
+`## Site navigation` is appended last: the links the page offers to other pages, collected from its menus by
+`src/browser/extract/inject/navigation.ts`. It is the one part of a capture that reads the **live** DOM rather than the
+cleaned clone, because a dropdown's links are `display: none` until it opens and a closed `<details>` holds its links
+anyway — honouring `isHidden` there would drop exactly the menu a reader has to click. Menus are ranked before they are
+read (richest on-site menu first, a menu that mostly leaves the host last, sixteen links each) so a Wikipedia language
+switcher cannot fill the budget before the navbox of related subjects, and the section goes last because `cat` prints
+what fits — a long page should lose its menu, not its answer. `docs-dropdown-nav` is the fixture for it.
+
+## The captures there are
+
+Committed, hand-written so they can ship: `article-page` (a blog, the control), `blog-sticky-title` (a title in a header
+block beside the prose — the shape that lost the title), `docs-sidebar` (a link sidebar), `docs-dropdown-nav` (a
+documentation tree folded behind a disclosure button), `paywalled-post`, `search-results` (a results column in
+`display: contents`), `forum-thread` (three answers), `spa-dashboard` (a control surface), `readme-github` (a rendered
+README with a code fence) and `wikipedia-article` (Wikipedia's Vector 2022 skin).
+
+`dev/pages/local/` holds real captures, which are git-ignored because they are somebody else's page: `amazon-product`,
+`bbc-youth-mobility` and `wikipedia-beam-bridge`. They are the honest measurement — a hand-written fixture encodes what
+we imagined, and when a real capture disagrees the fixture is what changes. The two Wikipedia captures have the same
+name on purpose: one is the real page, the other is the same skin reduced to the parts that decide a capture, so a CI
+run protects the structure without shipping the article.
 
 ## Why the record carries visibility
 
 `checkVisibility()` can only be asked of a live node, and a replay has no stylesheets (every request is aborted, so
 nothing can be fetched). Left to the markup alone, every hidden block looks visible — measured on the Amazon capture,
-that changed the pipeline from 2,407 words to 7 words, because Readability scores a completely different set of blocks.
-So the capture records, for each element the browser calls invisible, its path in the captured tree and the computed
+that changed the pipeline from 2,407 words to 7 words, because the scorer settles on a completely different block. So
+the capture records, for each element the browser calls invisible, its path in the captured tree and the computed
 `display`/`visibility` that explained the verdict; the replay puts those back and stubs the API with the recorded
 answers.
 

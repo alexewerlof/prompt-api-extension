@@ -1,0 +1,25 @@
+{
+	"version": 1,
+	"url": "https://notes.example.com/p/quiet-cost-of-a-cache",
+	"title": "The quiet cost of a cache | Field Notes",
+	"lang": "en",
+	"capturedAt": "2026-11-20T00:00:00.000Z",
+	"viewport": { "width": 1440, "height": 900 },
+	"userAgent": "fixture",
+	"visibleText": "",
+	"truncated": false,
+	"hidden": [],
+	"counts": { "elements": 0, "hidden": 0 },
+	"expect": {
+		"minCoverage": 0.6,
+		"representation": "article",
+		"mustInclude": ["A cache is the cheapest performance win", "Before adding one, measure the repeat rate"],
+		"mustExclude": ["Subscribe to continue", "Read next", "We use cookies"],
+		"outline": {
+			"first": "The quiet cost of a cache",
+			"contains": ["What a cache actually buys", "Then the wall"],
+			"maxEntries": 5
+		},
+		"why": "A paywalled post: prose, then a subscribe card, then related links, then a cookie bar. The capture must keep the free part and none of the three blocks that ask for something. The extraction that counted words per element used to prefer the whole page here, which brought the cookie bar into the transcript."
+	}
+}

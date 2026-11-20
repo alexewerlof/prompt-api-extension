@@ -1,0 +1,26 @@
+{
+	"version": 1,
+	"url": "https://blog.example.com/notes/workshop",
+	"title": "Workshop notes | Acme Supply",
+	"lang": "en",
+	"description": "Why a paper notebook still earns its shelf space.",
+	"capturedAt": "2026-11-20T00:00:00.000Z",
+	"viewport": { "width": 1440, "height": 900 },
+	"userAgent": "fixture",
+	"visibleText": "",
+	"truncated": false,
+	"hidden": [],
+	"counts": { "elements": 0, "hidden": 0 },
+	"expect": {
+		"minCoverage": 0.8,
+		"representation": "article",
+		"mustInclude": ["Write the thing that surprised you", "Every workshop I have worked in has one"],
+		"mustExclude": ["Sharpening a plane iron", "Measuring twice"],
+		"outline": {
+			"first": "Workshop notes",
+			"contains": ["What to write down", "Where it lives", "When it runs out"],
+			"maxEntries": 5
+		},
+		"why": "The title sits in a header block beside the prose, which is the shape that lost it: a narrower extractor keeps the body and not the header, and the tab's title carries the site's name. The page also repeats its own <h1> above every section, as a sticky header does, so the outline must hold the title once rather than four times. Known gap, deliberately not asserted: the one-line standfirst under the <h1> is in that header block too, so the kept region leaves it out — the promise here is the title, not the subtitle."
+	}
+}

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Why does my retry loop make things worse? - Forum</title>
+    </head>
+
+    <body>
+        <div role="banner">
+            <a href="/">Forum</a>
+            <a href="/new">New thread</a>
+        </div>
+
+        <div class="trending">
+            <h2>Trending</h2>
+            <a href="/t/1">Postgres vacuum mysteries</a>
+            <a href="/t/2">Is Rust worth it in 2026</a>
+            <a href="/t/3">Kubernetes, but smaller</a>
+        </div>
+
+        <main>
+            <h1>Why does my retry loop make things worse?</h1>
+            <p>
+                We added three retries with a 100 ms delay to our payment calls. During the incident on
+                Tuesday, the payment provider went from slow to down, and our retries seem to have
+                finished the job. What should we have done instead?
+            </p>
+
+            <article>
+                <h2>Answer: your retries were the load</h3>
+                <p>
+                    Three retries multiplies the traffic by up to four, exactly when the other side has
+                    the least capacity to take it. The fix is a retry budget: allow retries only while
+                    they are a small share of the total, and stop retrying entirely once the failure rate
+                    passes a threshold. The point is to fail fast and shed, not to persist.
+                </p>
+                <p>
+                    Also check whether the payment call was idempotent. If it was not, your retries were
+                    creating duplicate authorisations, and the duplicates are why the provider stayed down.
+                </p>
+            </article>
+
+            <article>
+                <h2>Answer: backoff without jitter is a wave</h2>
+                <p>
+                    Everyone who failed at the same moment comes back at the same moment. Add jitter so
+                    the retries spread out. A hundred milliseconds of fixed delay is the worst possible
+                    choice, because it synchronises every client in the fleet onto the same schedule.
+                </p>
+            </article>
+
+            <article>
+                <h2>Answer: a circuit breaker, not a retry loop</h2>
+                <p>
+                    Once a dependency is failing, stop calling it for a while and let the requests fail
+                    immediately. That is cheaper for you, cheaper for them, and it gives the dependency a
+                    chance to recover instead of a constant stream of attempts to contend with.
+                </p>
+            </article>
+        </main>
+
+        <div class="cookie-banner">
+            <p>This site uses cookies. Manage or accept.</p>
+        </div>
+    </body>
+</html>

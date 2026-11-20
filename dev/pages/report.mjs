@@ -10,8 +10,7 @@
  *   node dev/pages/report.mjs amazon     # the one whose name contains "amazon"
  */
 import { captureNames, loadCapture, replay, closeReplayBrowser } from './replay.mjs'
-import { processInjection } from './pipeline.mjs'
-import { htmlToMarkdown } from '../../src/browser/extract/markdown.ts'
+import { processInjection, representationTableOf } from './pipeline.mjs'
 
 /** Tags whose text is never content, so their size is noise in a drop list. */
 const NON_CONTENT_TAGS = new Set(['style', 'script', 'noscript', 'template'])
@@ -50,6 +49,26 @@ function checkExpectations(capture, page, coverage) {
 	}
 	for (const phrase of expect.mustExclude ?? []) {
 		if (text.includes(phrase.toLowerCase())) problems.push(`should not be there: "${phrase}"`)
+	}
+
+	// The outline is what the model actually reads: a capture can cover every word of a page
+	// and still be useless if its outline is sixty navigation links. Coverage cannot see that,
+	// so it is asserted on its own.
+	const outline = page.outline.map((entry) => entry.text)
+	const rules = expect.outline ?? {}
+	for (const phrase of rules.contains ?? []) {
+		if (!outline.some((entry) => entry.toLowerCase().includes(phrase.toLowerCase()))) {
+			problems.push(`outline is missing "${phrase}"`)
+		}
+	}
+	if (typeof rules.maxEntries === 'number' && outline.length > rules.maxEntries) {
+		problems.push(`outline has ${outline.length} entries, expected at most ${rules.maxEntries}`)
+	}
+	if (typeof rules.first === 'string') {
+		const first = outline[0] ?? ''
+		if (!first.toLowerCase().includes(rules.first.toLowerCase())) {
+			problems.push(`outline starts with "${first}", expected "${rules.first}"`)
+		}
 	}
 	return problems
 }
@@ -127,12 +146,17 @@ async function main() {
 		for (const problem of result.problems) console.log(`  FAIL      ${problem}`)
 		if (showMarkdown) console.log(`  markdown\n${indent(page.markdown.slice(0, limit))}`)
 		if (showVariants) {
-			// Which representation the page would have had if the rules chose differently —
-			// the question that comes up whenever a capture looks wrong.
-			const wholePage = htmlToMarkdown(injection.html)
-			console.log(
-				`  variants\n    aria skeleton  ${count(words(injection.aria))} words\n    whole page     ${count(words(wholePage))} words\n${indent(wholePage.slice(0, limit))}`,
-			)
+			// What every candidate said, which is the question that comes up whenever a capture
+			// looks wrong: was the choice made badly, or was there nothing better to choose?
+			const rows = await representationTableOf(injection)
+			const width = Math.max(...rows.map((row) => row.name.length), 4)
+			console.log('  candidates')
+			for (const row of rows) {
+				console.log(
+					`    ${row.name.padEnd(width)} ${row.chosen ? '*' : ' '} ${count(row.words).padStart(6)} words · ${count(row.headings).padStart(3)} headings · ${count(row.links).padStart(4)} links${row.selector ? ` · ${row.selector}` : ''}`,
+				)
+			}
+			console.log(`    * = what this capture kept (${page.representation})`)
 		}
 		console.log('')
 		if (result.problems.length) failures.push(name)

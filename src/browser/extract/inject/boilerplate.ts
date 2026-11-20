@@ -13,7 +13,7 @@
  * Removed before anything is read.
  *
  * `<header>` and `<footer>` are deliberately absent: inside an article they often carry the
- * title and byline, and Readability knows how to handle them.
+ * title and byline, and dropping them would take that out of an article.
  */
 export const NON_CONTENT_TAGS: ReadonlySet<string> = new Set([
 	'script',
@@ -66,9 +66,14 @@ export const KEEPS_CLASS_TAGS: ReadonlySet<string> = new Set(['CODE', 'PRE'])
 /**
  * Page chrome that survives the tag filter because it lives in a `<div>`, by the names
  * sites give it.
+ *
+ * `editsection` is the per-heading "edit" affordance of a wiki: a bracketed link that sits
+ * inside the heading and reads as an action the model may think it is being asked to take.
+ * The name is the shape of a small control next to content, which is what the other hints
+ * are too — the content guard below is what keeps a page *about* editing.
  */
 const CHROME_HINTS =
-	/(cookie|consent|gdpr|newsletter|subscribe|signup|breadcrumb|pagination|pager|share|social|related|sponsor|advert|promo|sidebar|site-nav|skip-link|toolbar|masthead)/i
+	/(cookie|consent|gdpr|newsletter|subscribe|signup|breadcrumb|pagination|pager|share|social|related|sponsor|advert|promo|sidebar|site-nav|skip-link|toolbar|masthead|editsection)/i
 
 /** Roles that are the page's frame rather than its content. */
 const CHROME_ROLES = new Set(['navigation', 'banner', 'contentinfo', 'complementary', 'search'])

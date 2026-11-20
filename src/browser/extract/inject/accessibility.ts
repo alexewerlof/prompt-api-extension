@@ -127,7 +127,13 @@ function headingLevel(element: Element): number {
 	return level >= 1 && level <= 6 ? level : 2
 }
 
-/** Name from attributes only: never from descendant text, which is emitted separately. */
+/**
+ * The control's name, from the places a browser looks before it reads the element's own text.
+ *
+ * A wrapping `<label>` is the common shape for a checkbox and the only thing naming it — an
+ * `<input>` has no text of its own, so without this every checkbox in a settings page reads
+ * as `- checkbox` and the skeleton says nothing about what it toggles.
+ */
 function labelOf(element: Element): string {
 	const labelledBy = element.getAttribute('aria-labelledby')
 	if (labelledBy) {
@@ -143,6 +149,11 @@ function labelOf(element: Element): string {
 	}
 	const ariaLabel = flatten(element.getAttribute('aria-label') ?? '')
 	if (ariaLabel) return ariaLabel
+	const wrapper = element.closest('label')
+	if (wrapper) {
+		const name = flatten(wrapper.textContent ?? '')
+		if (name) return name
+	}
 	return flatten(element.getAttribute('title') ?? element.getAttribute('placeholder') ?? '')
 }
 

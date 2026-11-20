@@ -17,7 +17,7 @@ const markdownTab = {
 	title: 'Guide to growing basil',
 }
 
-/** Enough prose for Readability to win, so the representation is `article`. */
+/** Enough prose for the region to win, so the representation is `article`. */
 function repeat(sentence, times) {
 	return Array.from({ length: times }, () => sentence).join('')
 }

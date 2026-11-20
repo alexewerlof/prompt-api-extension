@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <title>Specification - Agent Skills</title>
+    <meta name="description" content="The format of a skill directory and its SKILL.md file." />
+</head>
+
+<!--
+        A documentation site: a header with its own menu, a documentation tree whose section
+        is folded behind a disclosure button, an "On this page" list of fragment links, and
+        the article itself. The nav is the point of this fixture — the page's own headings
+        must survive as the outline, the site's menus must arrive as `## Site navigation`, and
+        the links behind the closed disclosure must be among them.
+    -->
+
+<body>
+    <header class="site-header">
+        <a href="/home" class="logo">Agent Skills</a>
+        <nav aria-label="Site">
+            <a href="/home">Home</a>
+            <a href="/clients">Clients</a>
+            <a href="/llms.txt">Docs index</a>
+        </nav>
+        <a href="/account/login">Sign in</a>
+    </header>
+
+    <div class="layout">
+        <aside class="docs-tree">
+            <button type="button" aria-expanded="false">Skill creation</button>
+            <div class="docs-tree__panel" style="display: none">
+                <a href="/skill-creation/quickstart">Quickstart</a>
+                <a href="/skill-creation/best-practices">Best practices</a>
+                <a href="/skill-creation/optimizing-descriptions">Optimizing descriptions</a>
+                <a href="/skill-creation/evaluating-skills">Evaluating skills</a>
+                <a href="/skill-creation/using-scripts">Using scripts</a>
+            </div>
+            <button type="button" aria-expanded="false">Client implementation</button>
+            <div class="docs-tree__panel" style="display: none">
+                <a href="/client-implementation/adding-skills-support">Adding skills support</a>
+            </div>
+        </aside>
+
+        <main>
+            <nav class="on-this-page" aria-label="Contents">
+                <a href="#directory-structure">Directory structure</a>
+                <a href="#skillmd-format">SKILL.md format</a>
+                <a href="#progressive-disclosure">Progressive disclosure</a>
+            </nav>
+
+            <article>
+                <h1>Specification</h1>
+                <p>
+                    A skill is a directory with a <code>SKILL.md</code> at its root. The file
+                    carries the name, the description a client matches against, and whatever
+                    instructions the agent should follow once the skill is loaded.
+                </p>
+
+                <h2 id="directory-structure">Directory structure</h2>
+                <p>
+                    The directory may hold scripts, references and assets beside the manifest,
+                    and those files are only read when the instructions ask for them. A skill
+                    that needs nothing else is one file in one directory.
+                </p>
+
+                <h2 id="skillmd-format">SKILL.md format</h2>
+                <p>
+                    Front matter names the skill and describes when to use it; the body is the
+                    instruction text. A client reads the front matter to decide what to load,
+                    which is why the description has to say what the skill is for rather than
+                    what it contains.
+                </p>
+
+                <h2 id="progressive-disclosure">Progressive disclosure</h2>
+                <p>
+                    Loading every skill's instructions would fill the context window before the
+                    conversation starts, so a client reads the short description first and the
+                    body only when the skill is chosen.
+                </p>
+            </article>
+        </main>
+    </div>
+</body>
+
+</html>

@@ -1,0 +1,21 @@
+{
+	"version": 1,
+	"url": "https://app.example.com/projects/workspace/deployments",
+	"title": "Deployments — Workspace",
+	"lang": "en",
+	"capturedAt": "2026-11-20T00:00:00.000Z",
+	"viewport": { "width": 1440, "height": 900 },
+	"userAgent": "fixture",
+	"visibleText": "",
+	"truncated": false,
+	"hidden": [],
+	"counts": { "elements": 0, "hidden": 0 },
+	"expect": {
+		"minCoverage": 0.5,
+		"representation": "app",
+		"mustInclude": ["button \"Deploy\"", "checkbox \"Auto-deploy on merge\" [checked]"],
+		"mustExclude": ["Toast notifications require a browser upgrade"],
+		"outline": { "first": "Deployments", "maxEntries": 3 },
+		"why": "A control surface, not prose: six buttons, a search field and two checkboxes around three sentences. Cleaned markup drops forms and buttons, so the markdown is thin and the accessibility skeleton is the only representation that describes what the page *is*. This is the case that must keep choosing `app` — if a region scorer wins here, check whether it is keeping the table at the cost of the controls."
+	}
+}
