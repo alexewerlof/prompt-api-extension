@@ -7,6 +7,7 @@ import { resolveFilesRoute } from './route'
 
 beforeEach(async () => {
 	store.reset()
+	await store.resetSession()
 	setFilesystemContext({ conversationId: 'c1' })
 	await initFilesystem()
 	await ensureChatDirectory('c1')

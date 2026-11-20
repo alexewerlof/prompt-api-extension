@@ -86,6 +86,7 @@ function oneTab(): TabEntry {
 
 beforeEach(async () => {
 	store.reset()
+	await store.resetSession()
 	await clearConversations()
 	setFilesystemContext({
 		conversationId: CHAT,

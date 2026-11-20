@@ -93,7 +93,7 @@ export async function run(ctx) {
 	await type(page, 'mount')
 	await waitForCommand(page, 'mount')
 	const mounts = await page.locator('.terminal__output').last().textContent()
-	assert.match(mounts, /local-browser-ai on \/tmp type idb \(rw,shared,cleared-on-start\) — /)
+	assert.match(mounts, /local-browser-ai on \/tmp type session \(rw,shared,cleared-on-start\) — /)
 	assert.match(mounts, /local-browser-ai on \/etc type render \(ro\) — /)
 	assert.match(mounts, /\/home\/user\/\.local\/share\/local-browser-ai\/memory/)
 

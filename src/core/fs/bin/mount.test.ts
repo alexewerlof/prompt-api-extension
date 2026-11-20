@@ -43,10 +43,12 @@ describe('mount', () => {
 		expect(isWritableMountPoint('/home/user/.local/share/local-browser-ai/memory')).toBe(true)
 	})
 
-	it('says which mounts share one store and which is emptied at every start', async () => {
+	it('says which mounts share one store and which the browser forgets', async () => {
 		const lines = (await mount.run(['mount'], ctx)).text.split('\n')
+		// `session` is its own type: how long a place remembers something is the first thing
+		// this column is read for, and `/tmp` is the row where that answer is not `idb`.
 		expect(row(lines, '/tmp')).toBe(
-			'local-browser-ai on /tmp type idb (rw,shared,cleared-on-start) — Scratch, emptied on every browser start. Same directory as ./tmp.',
+			'local-browser-ai on /tmp type session (rw,shared,cleared-on-start) — Scratch. Gone when the browser restarts or the extension is reloaded.',
 		)
 		// `/proc` is a kernel filesystem by name and renders everything it lists.
 		expect(row(lines, '/proc')).toContain(' type proc (ro) ')

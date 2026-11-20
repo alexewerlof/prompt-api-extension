@@ -97,7 +97,7 @@ page:
 # The tree the model reads and writes, and the rules that decide what it may touch.
 filesystem:
     filesystem: the POSIX-shaped tree the model works in, stored in IndexedDB; code src/core/fs, src/state/fs, filesystemContext, initFilesystem; not disk, storage, workspace, sandbox
-    mount: one row of the mount table, the prefix that decides a path's mode and what renders it; code MOUNTS, findMount, Mount, provider; not volume, drive, root
+    mount: one row of the mount table, the prefix that decides a path's mode, what renders it and which store holds its rows; code MOUNTS, findMount, Mount, provider, storage, mountStorage; not volume, drive, root
     inode: one stored object with its content, owner and mode; code Inode, inodes store, ROOT_INODE; not file, record, node
     dent: one name for one inode, which is what makes a second name a link and no names a collectable row; code Dent, dents store, dentKey; not entry, directory item, record
     link: a dent that points at an existing inode; a hard link shares the content, a symlink holds a path and is followed on read; code createHardLink, createSymlink, DentType.symlink; not shortcut, alias, reference

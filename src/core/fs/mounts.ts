@@ -16,7 +16,7 @@ import { FS_GROUP, type FsIdentity } from './types'
  *   /etc        who the accounts are
  *   /home/user  the user's durable data (~)
  *   /proc       live and revocable: the attached tab
- *   /tmp        scratch for this chat
+ *   /tmp        scratch for this browser run, and nothing beyond it
  *   /var/chats  the stored chats, one directory per chat
  *
  * The table is also what the `mount` command prints, so it is the model's map of the tree
@@ -33,9 +33,27 @@ export type MountKind = 'real' | 'virtual'
 export type MountProviderId =
 	'runtime' | 'chats' | 'accounts' | 'commands' | 'pages' | 'memory' | 'skills' | 'agents' | 'system'
 
+/**
+ * Where a mount's rows are kept.
+ *
+ * `db` is the one IndexedDB, which is how long the user expects their own data to last. `session`
+ * is `chrome.storage.session`, which the browser empties on restart and empties again on an
+ * extension reload or update — the lifecycle of a scratch file, and the reason `/tmp` needs no
+ * code to clear it.
+ *
+ * This is a mount's property the same way its mode is: a capability is a place, and how long a
+ * place remembers something is part of what the place is.
+ */
+export type StorageBackend = 'db' | 'session'
+
 export interface Mount {
 	path: string
 	kind: MountKind
+	/**
+	 * Which store holds this mount's rows. Defaults to `db`; `session` is what makes `/tmp` a
+	 * scratchpad without anything having to empty it at boot.
+	 */
+	storage?: StorageBackend
 	/**
 	 * Renders read-only entries for this mount. A `real` mount may have one too: `/var/chats`
 	 * holds real chat directories and one virtual `index.md`, a file the app would otherwise
@@ -56,11 +74,17 @@ export interface Mount {
 	/**
 	 * What `mount` reports as the filesystem type, when the derived one would be wrong.
 	 *
-	 * Derived by default: a mount whose contents are rendered is `render`, one that stores them is
-	 * `idb`. `/proc` names itself instead, the way the kernel's own entries do, and `/var/chats`
-	 * stays `idb` because it renders `index.md` *beside* real chat directories.
+	 * Derived by default: a mount whose contents are rendered is `render`, one that stores them in
+	 * the database is `idb`, one that stores them for this browser run is `session`. `/proc` names
+	 * itself instead, the way the kernel's own entries do, and `/var/chats` stays `idb` because it
+	 * renders `index.md` *beside* real chat directories.
 	 */
 	fstype?: string
+}
+
+/** Which store holds a mount's rows. `db` for every row that does not say otherwise. */
+export function mountStorage(mount: Mount): StorageBackend {
+	return mount.storage ?? 'db'
 }
 
 export const HOME = '/home/user'
@@ -127,6 +151,17 @@ export const SYSTEM_PROMPT_PATH = `${SYSTEM_SHARE}/${SYSTEM_PROMPT_FILE}`
 
 export const CHAT_ROOT = '/var/chats'
 export const SCRATCH = '/tmp'
+
+/**
+ * How much scratch may hold, in bytes, across every file in it.
+ *
+ * `chrome.storage.session` is 10 MB and is shared with the page handoff and the omnibox prompt,
+ * so a scratch file cannot be allowed to spend the area a running turn depends on. Two million
+ * characters is about four times the biggest message a chat window can hold, which is more
+ * scratch than a session's work needs, and a write past it is refused with `ENOSPC` — the
+ * answer a full disk gives, which is the one a model already knows how to react to.
+ */
+export const SCRATCH_MAX_BYTES = 2_000_000
 
 export const MOUNTS: readonly Mount[] = [
 	{
@@ -272,11 +307,15 @@ export const MOUNTS: readonly Mount[] = [
 	{
 		path: SCRATCH,
 		kind: 'real',
+		// Session storage, not the database: scratch is cleared by the browser when it restarts
+		// and when the extension is reloaded or updated, so nothing here has to empty it — and
+		// reopening the panel cannot lose a file a chat just wrote.
+		storage: 'session',
 		owner: 'user',
 		group: FS_GROUP,
 		mode: MODE_DIR_SCRATCH,
 		denied: 'fail',
-		note: 'Scratch, emptied on every browser start. Same directory as ./tmp.',
+		note: 'Scratch. Gone when the browser restarts or the extension is reloaded.',
 	},
 	{
 		path: CHAT_ROOT,
@@ -383,27 +422,33 @@ export function mountRoots(): string[] {
 export const MOUNT_DEVICE = 'local-browser-ai'
 
 /**
- * The type column: `render` for contents produced on read, `idb` for the one that stores them.
+ * The type column: `render` for contents produced on read, `idb` for the one that stores them,
+ * `session` for the one the browser forgets.
  *
  * `/proc` overrides it in the table, so `mount` reports the kernel filesystem by name rather than
  * inventing a third kind; `/var/chats` stays `idb` because it renders `index.md` *beside* real
- * chat directories.
+ * chat directories. `session` is its own type rather than a flag, because how long a place
+ * remembers something is the first thing a reader wants from this column.
  */
 export function mountFstype(mount: Mount): string {
-	return mount.fstype ?? (mount.kind === 'virtual' ? 'render' : 'idb')
+	if (mount.fstype) return mount.fstype
+	if (mount.kind === 'virtual') return 'render'
+	return mountStorage(mount) === 'session' ? 'session' : 'idb'
 }
 
 /**
  * What the mount's contents are like, after `rw`/`ro`.
  *
- * Only the two facts a reader needs beyond the mode: every stored mount shares one backend, and
- * one scratch directory is emptied at every start. Both are properties of the row, not of the
- * moment, so they belong beside the table rather than in the command that prints it.
+ * Only the two facts a reader needs beyond the mode: a stored mount is reachable from every
+ * surface, and one scratch directory is emptied when the browser session ends. Both are
+ * properties of the row, not of the moment, so they belong beside the table rather than in the
+ * command that prints it.
  */
 export function mountFlags(mount: Mount): string[] {
 	const flags: string[] = []
-	if (mountFstype(mount) === 'idb') flags.push('shared')
-	if (mount.path === SCRATCH) flags.push('cleared-on-start')
+	const type = mountFstype(mount)
+	if (type === 'idb' || type === 'session') flags.push('shared')
+	if (mountStorage(mount) === 'session') flags.push('cleared-on-start')
 	return flags
 }
 

@@ -84,8 +84,12 @@ interface PanelDatabase extends DBSchema {
  *
  * It only ever moves *up*, because a browser refuses to open a database at a lower version than
  * it holds. A profile from an earlier build is recognised by a lower `oldVersion` and rebuilt.
+ *
+ * Version 9 is the first that keeps `/tmp` somewhere else: scratch rows written to `inodes` and
+ * `dents` by an earlier build are exactly what this rebuild drops, which is why moving the
+ * mount needed no pruning code.
  */
-const DB_VERSION = 8
+const DB_VERSION = 9
 
 /** The row id of the settings and memory documents: there is exactly one of each. */
 export const APP_ROW = 'app'

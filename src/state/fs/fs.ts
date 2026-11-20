@@ -22,6 +22,7 @@ import {
 	isMountAncestor,
 	MEMORY_DIR,
 	MOUNTS,
+	mountStorage,
 	PAGE_LIBRARY,
 	ROOT_MOUNT,
 	SCRATCH,
@@ -39,6 +40,7 @@ import { FS_GROUP, type Dent, type FsStat, type Inode, type ProviderEntry } from
 import { createId, now } from '../../core/util'
 import { filesystemContext, providerEntries } from './providers'
 import { notifyDatabase } from '../db/bus'
+import type { BackendId } from './backends'
 import * as store from './store'
 
 /**
@@ -309,10 +311,10 @@ async function assertWritable(mount: Mount, path: string): Promise<void> {
 	if (await providerEntry(mount, path)) throw new FsError('EACCES', path)
 }
 
-async function rewrite(inode: Inode, text: string, access: FsAccess): Promise<Inode> {
+async function rewrite(inode: Inode, text: string, access: FsAccess, backend: BackendId): Promise<Inode> {
 	const next: Inode = { ...inode, text, size: text.length, updatedAt: now(), revision: inode.revision + 1 }
-	await store.appendRevision(inode.id, text, access.identity, next.revision)
-	await store.putInode(next)
+	await store.appendRevision(inode.id, text, access.identity, next.revision, backend)
+	await store.putInode(next, backend)
 	return next
 }
 
@@ -325,6 +327,7 @@ export async function writeText(
 ): Promise<FsStat> {
 	if (text.length > MAX_FILE_CHARS) throw new FsError('ENOSPC', input)
 	const { path, mount } = await resolveTarget(input, cwd)
+	const backend = mountStorage(mount)
 	await assertWritable(mount, path)
 	await store.ensureLoaded()
 
@@ -332,7 +335,7 @@ export async function writeText(
 	if (existing) {
 		if (existing.inode.kind === 'dir') throw new FsError('EISDIR', path)
 		if (!canWrite(existing.inode, access)) throw new FsError('EACCES', path)
-		const next = await rewrite(existing.inode, text, access)
+		const next = await rewrite(existing.inode, text, access, backend)
 		notifyDatabase('fs')
 		return statOfInode(path, next, existing.dent)
 	}
@@ -355,10 +358,10 @@ export async function writeText(
 		origin: options.origin,
 		revision: 1,
 	}
-	await store.appendRevision(inode.id, text, access.identity, 1)
-	await store.putInode(inode)
+	await store.appendRevision(inode.id, text, access.identity, 1, backend)
+	await store.putInode(inode, backend)
 	const dent: Dent = { parent: parent.inode.id, name, inode: inode.id, type: 'file' }
-	await store.putDent(dent)
+	await store.putDent(dent, backend)
 	notifyDatabase('fs')
 	return statOfInode(path, inode, dent)
 }
@@ -377,6 +380,7 @@ export async function makeDirectory(
 	options: DirectoryOptions = {},
 ): Promise<FsStat> {
 	const { path, mount } = await resolveTarget(input, cwd)
+	const backend = mountStorage(mount)
 	await assertWritable(mount, path)
 	await store.ensureLoaded()
 
@@ -405,9 +409,9 @@ export async function makeDirectory(
 		size: 0,
 		revision: 0,
 	}
-	await store.putInode(inode)
+	await store.putInode(inode, backend)
 	const dent: Dent = { parent: parent.inode.id, name: basename(path), inode: inode.id, type: 'dir' }
-	await store.putDent(dent)
+	await store.putDent(dent, backend)
 	notifyDatabase('fs')
 	return statOfInode(path, inode, dent)
 }
@@ -435,7 +439,7 @@ export async function createSymlink(
 		type: 'symlink',
 		target,
 	}
-	await store.putDent(dent)
+	await store.putDent(dent, mountStorage(mount))
 	notifyDatabase('fs')
 	return statOfSymlink(path, dent)
 }
@@ -446,6 +450,11 @@ export async function createSymlink(
  * The same inode under a second dent, which is what makes a page shared by several chats one
  * file rather than several copies: an edit through either name is visible through both, and the
  * link count in `ls -l` says how many names there are.
+ *
+ * A link cannot span two stores, because a name and its content have to be remembered for the
+ * same length of time: a link from `/home/user` to a `/tmp` file would outlive what it points at,
+ * and one from `/tmp` into a chat would tie a scratch name to durable content. That is `EXDEV`,
+ * the same answer a real `link(2)` gives across two filesystems.
  */
 export async function createHardLink(
 	input: string,
@@ -459,6 +468,7 @@ export async function createHardLink(
 	if (inode.kind === 'dir') throw new FsError('EACCES', source.path)
 
 	const { path, mount } = await resolveTarget(input, cwd)
+	if (mountStorage(mount) !== mountStorage(source.mount)) throw new FsError('EXDEV', path)
 	await assertWritable(mount, path)
 	if (await pathExists(path, access, cwd)) throw new FsError('EEXIST', path)
 
@@ -467,7 +477,7 @@ export async function createHardLink(
 	if (!canWrite(parent.inode, access)) throw new FsError('EACCES', path)
 
 	const dent: Dent = { parent: parent.inode.id, name: basename(path), inode: inode.id, type: 'file' }
-	await store.putDent(dent)
+	await store.putDent(dent, mountStorage(mount))
 	notifyDatabase('fs')
 	return statOfInode(path, inode, dent)
 }
@@ -609,28 +619,12 @@ async function ensureDirectory(entry: TreeEntry): Promise<void> {
 }
 
 /**
- * Empty a directory, keeping the directory itself.
- *
- * Used for `/tmp`, whose whole contract is that nothing in it survives a start: a scratch file
- * that outlived a browser restart would be worse than one that vanished, because the model and
- * the user would both assume it was kept on purpose.
- */
-async function clearDirectory(path: string): Promise<void> {
-	await store.ensureLoaded()
-	const found = await tryLookup(path, USER_ACCESS)
-	if (!found) return
-	for (const dent of store.childrenOf(found.inode.id)) {
-		try {
-			await removePath(`${path}/${dent.name}`, USER_ACCESS, path, { recursive: true })
-		} catch {
-			// One stubborn entry must not stop the rest from being cleared.
-		}
-	}
-}
-
-/**
  * Prepare the filesystem for use. Runs on every boot and is idempotent: the root inode is
  * created once, and every directory that should exist is created if it is missing.
+ *
+ * It has **no** other side effect, deliberately. `/tmp` is a scratchpad because its mount names
+ * the session store, not because booting empties it, so a panel reopening or a second surface
+ * opening the explorer costs nothing — and a file a chat wrote a moment ago is still there.
  */
 export async function initFilesystem(): Promise<void> {
 	await store.ensureLoaded()
@@ -648,8 +642,6 @@ export async function initFilesystem(): Promise<void> {
 		})
 	}
 	for (const entry of STANDARD_TREE) await ensureDirectory(entry)
-	// The start of a browser session is this app's boot: scratch does not survive it.
-	await clearDirectory(SCRATCH)
 }
 
 /**

@@ -384,10 +384,27 @@ export function chromeShim(config = {}) {
 			},
 			session: {
 				async get(keys) {
+					// The real area answers `get()` with everything, which is how a caller
+					// enumerates a prefix of it — and the scratch mount does exactly that.
+					const entries = Object.fromEntries(
+						[...storage]
+							.filter(([key]) => key.startsWith('session:'))
+							.map(([key, value]) => [key.slice('session:'.length), value]),
+					)
+					if (keys == null) return entries
 					if (typeof keys === 'string') {
-						return storage.has(`session:${keys}`) ? { [keys]: storage.get(`session:${keys}`) } : {}
+						return keys in entries ? { [keys]: entries[keys] } : {}
 					}
-					return {}
+					if (Array.isArray(keys)) {
+						return Object.fromEntries(
+							keys.filter((key) => key in entries).map((key) => [key, entries[key]]),
+						)
+					}
+					const result = {}
+					for (const [key, fallback] of Object.entries(keys)) {
+						result[key] = key in entries ? entries[key] : fallback
+					}
+					return result
 				},
 				async set(items) {
 					for (const [key, value] of Object.entries(items)) {

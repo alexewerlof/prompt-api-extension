@@ -377,7 +377,7 @@ roots carry one meaning each — how long will this still be here:
 /home/user/.config/local-browser-ai           this extension's configuration
 /home/user/.local/share/local-browser-ai      memory/ and pages/ — this extension's data
 /proc                                         tabs/<id>.json, version, cpuinfo — rendered
-/tmp                                          scratch, emptied on every start
+/tmp                                          scratch, forgotten when the browser session ends — session
 /usr/share                                    system.md — the prompt every agent appends to, rendered
 /usr/share/.agents                            the shipped agents, one file each — rendered
 /usr/share/skills                             the shipped skills, one directory each — rendered
@@ -398,9 +398,18 @@ not be a catalogue of them. The shipped ones are rendered from the bundle at `/u
 `/usr/share/.agents` and `/usr/share/skills`, because those are files the user and the model both read. Do not "fix" the
 hiding by un-hiding dot entries; fix discovery by keeping `mount` complete.
 
-**`/tmp` is emptied on every start**, because a browser session start is this app's boot and scratch that outlived a
-restart would be worse than scratch that vanished: the model and the user would both assume it was kept on purpose.
-Nothing a user expects to persist may live there — a chat's own files, memory and the page library all survive.
+**`/tmp` is a mount in the session store, and that is the whole of what "scratch" means.** Its rows live in
+`chrome.storage.session` rather than the database — `Mount.storage` is the axis, beside the mode and the provider, and
+`src/state/fs/backends.ts` is the only file that knows a mount can name a store. So Chrome's own lifecycle is the
+promise: the contents survive a panel reopening, an explorer opening and a page reload, and are gone when the browser
+restarts or the extension is reloaded or updated. **`initFilesystem()` clears nothing** — it used to empty `/tmp` on
+every boot, which meant opening the explorer could silently delete a file the chat had just written. The mount point
+itself stays in the database (a directory is metadata), so `stat /tmp` still answers after a restart while `ls /tmp` is
+empty. Scratch keeps no revisions, and a hard link across the two stores is refused with `EXDEV`, because a name and its
+content have to be remembered for the same length of time. `SCRATCH_MAX_BYTES` caps the mount at 2 MB — the session area
+is 10 MB and shared with the page handoff and the omnibox prompt — and a write past it is `ENOSPC`, which is the refusal
+a model already knows how to act on. Nothing a user expects to persist may live there: a chat's own files, memory and
+the page library all survive.
 
 **`/proc` holds only what the browser already tells a page.** `tabs/<id>.json` (the `tabs` permission), `version` (the
 manifest and the user agent) and `cpuinfo` (`navigator.hardwareConcurrency` and the platform). Nothing here may cost a

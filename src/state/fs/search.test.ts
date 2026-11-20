@@ -13,6 +13,7 @@ const names = (matches: { path: string }[]): string[] => matches.map((match) => 
 
 beforeEach(async () => {
 	store.reset()
+	await store.resetSession()
 	setFilesystemContext({ conversationId: 'c1' })
 	await initFilesystem()
 	await ensureChatDirectory('c1')

@@ -105,6 +105,7 @@ async function code(promise: Promise<unknown>): Promise<string> {
 
 beforeEach(async () => {
 	store.reset()
+	await store.resetSession()
 	await clearChats()
 	setFilesystemContext({ conversationId: CHAT })
 	await initFilesystem()
@@ -171,14 +172,17 @@ describe('initFilesystem', () => {
 		expect(await readText('/var/chats/clean/a.md', USER_ACCESS)).toBe('x')
 	})
 
-	it('empties the scratch directory on every start, keeping the directory', async () => {
+	it('keeps scratch across a boot, and keeps the directory with it', async () => {
 		await writeText(`${SCRATCH}/notes.md`, 'scratch', USER_ACCESS)
 		await makeDirectory(`${SCRATCH}/deep/er`, USER_ACCESS, '/', { recursive: true })
 		await writeText(`${SCRATCH}/deep/er/x.md`, 'still scratch', USER_ACCESS)
 
+		// Booting a surface — the panel reopening, the explorer opened beside it — is not the
+		// end of the browser session, so it may not cost a chat the file it just wrote.
 		await initFilesystem()
 
-		expect(await listPath(SCRATCH, USER_ACCESS)).toEqual([])
+		expect(await readText(`${SCRATCH}/notes.md`, USER_ACCESS)).toBe('scratch')
+		expect(await readText(`${SCRATCH}/deep/er/x.md`, USER_ACCESS)).toBe('still scratch')
 		expect(await pathExists(SCRATCH, USER_ACCESS)).toBe(true)
 	})
 

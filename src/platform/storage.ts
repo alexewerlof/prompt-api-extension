@@ -8,14 +8,17 @@ import { getChrome } from './chrome'
  * a projection has to be able to read all of it in one place.
  *
  * What is left here are facts whose whole meaning is a browser run: a tab queued for a panel
- * that is about to open, an omnibox prompt with a two-minute life, a tab group id. Storing them
- * durably would resurrect a tab id from a browser that has closed, so `chrome.storage.session` —
- * emptied when the browser closes — is exactly right.
+ * that is about to open, an omnibox prompt with a two-minute life, a tab group id — and, since a
+ * mount table can name it, the rows of `/tmp`. Storing any of them durably would resurrect a tab
+ * id (or a scratch file) from a browser that has closed, so `chrome.storage.session` — emptied
+ * when the browser closes, reloads or updates — is exactly right.
  */
 export interface KeyValueStore {
 	get<T>(key: string, fallback: T): Promise<T>
 	set(key: string, value: unknown): Promise<void>
 	remove(key: string): Promise<void>
+	/** Every entry whose key starts with `prefix`, as `[key, value]` pairs. */
+	entries(prefix: string): Promise<Array<[string, unknown]>>
 	/** Subscribe to changes of a single key. Returns an unsubscribe function. */
 	watch(key: string, listener: (value: unknown) => void): () => void
 }
@@ -50,6 +53,15 @@ class ChromeStore implements KeyValueStore {
 		await area.remove(key)
 	}
 
+	async entries(prefix: string): Promise<Array<[string, unknown]>> {
+		const area = this.#area()
+		if (!area) return []
+		// `get()` with no keys is the area's whole contents: the session area is a handful of
+		// small keys, so filtering them here costs less than paging `getKeys()` and reading each.
+		const all = await area.get()
+		return Object.entries(all).filter(([key]) => key.startsWith(prefix))
+	}
+
 	watch(key: string, listener: (value: unknown) => void): () => void {
 		const chromeApi = getChrome()
 		if (!chromeApi?.storage?.onChanged) return () => {}
@@ -64,55 +76,55 @@ class ChromeStore implements KeyValueStore {
 	}
 }
 
-class WebStore implements KeyValueStore {
-	#prefix = 'local-browser-ai:'
+/**
+ * The fallback, for a page with no `chrome.storage.session`.
+ *
+ * Deliberately a `Map` and not `localStorage`: the whole contract of the session area is that it
+ * does not outlive the browser run, so a fallback that wrote to disk would make a scratch file
+ * look durable in the web build while it vanished in the extension. One instance for the module,
+ * because two callers of `createSessionStore` must see the same area.
+ */
+class MemoryStore implements KeyValueStore {
+	#values = new Map<string, unknown>()
+	#listeners = new Map<string, Set<(value: unknown) => void>>()
 
 	async get<T>(key: string, fallback: T): Promise<T> {
-		try {
-			const raw = localStorage.getItem(this.#prefix + key)
-			return raw === null ? fallback : (JSON.parse(raw) as T)
-		} catch {
-			return fallback
-		}
+		return this.#values.has(key) ? (this.#values.get(key) as T) : fallback
 	}
 
 	async set(key: string, value: unknown): Promise<void> {
-		try {
-			localStorage.setItem(this.#prefix + key, JSON.stringify(value))
-		} catch {
-			// Quota or private mode; the in-memory store keeps working.
-		}
+		this.#values.set(key, value)
+		for (const listener of this.#listeners.get(key) ?? []) listener(value)
 	}
 
 	async remove(key: string): Promise<void> {
-		try {
-			localStorage.removeItem(this.#prefix + key)
-		} catch {
-			// ignore
-		}
+		this.#values.delete(key)
+		for (const listener of this.#listeners.get(key) ?? []) listener(undefined)
+	}
+
+	async entries(prefix: string): Promise<Array<[string, unknown]>> {
+		return [...this.#values].filter(([key]) => key.startsWith(prefix))
 	}
 
 	watch(key: string, listener: (value: unknown) => void): () => void {
-		const handler = (event: StorageEvent) => {
-			if (event.key !== this.#prefix + key) return
-			try {
-				listener(event.newValue === null ? undefined : JSON.parse(event.newValue))
-			} catch {
-				listener(undefined)
-			}
-		}
-		window.addEventListener('storage', handler)
-		return () => window.removeEventListener('storage', handler)
+		const listeners = this.#listeners.get(key) ?? new Set<(value: unknown) => void>()
+		listeners.add(listener)
+		this.#listeners.set(key, listeners)
+		return () => listeners.delete(listener)
 	}
 }
 
+const fallback = new MemoryStore()
+
 /**
  * Session storage: gone when the browser closes, which is exactly how long a browser-owned
- * id (a tab group id, say) means anything. A browser without the area falls back to the
- * web store, where the value simply outlives its usefulness and is re-checked on use.
+ * id (a tab group id, say) means anything — and how long `/tmp` is allowed to remember a file.
+ *
+ * Chrome also empties the area on an extension reload or update, which is the second half of the
+ * promise: a build that changes the shape of what it stores there cannot read a stranger's row.
  */
 export function createSessionStore(): KeyValueStore {
-	return getChrome()?.storage?.session ? new ChromeStore('session') : new WebStore()
+	return getChrome()?.storage?.session ? new ChromeStore('session') : fallback
 }
 
 /**

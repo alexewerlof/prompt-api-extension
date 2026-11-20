@@ -7,7 +7,17 @@
  */
 
 export type FsErrorCode =
-	'ENOENT' | 'EACCES' | 'EISDIR' | 'ENOTDIR' | 'EEXIST' | 'ENOTEMPTY' | 'ELOOP' | 'EINVAL' | 'ENOSPC'
+	| 'ENOENT'
+	| 'EACCES'
+	| 'EISDIR'
+	| 'ENOTDIR'
+	| 'EEXIST'
+	| 'ENOTEMPTY'
+	| 'ELOOP'
+	| 'EINVAL'
+	| 'ENOSPC'
+	| 'EXDEV'
+	| 'EIO'
 
 const MESSAGES: Record<FsErrorCode, string> = {
 	ENOENT: 'No such file or directory',
@@ -19,6 +29,12 @@ const MESSAGES: Record<FsErrorCode, string> = {
 	ELOOP: 'Too many levels of symbolic links',
 	EINVAL: 'Invalid argument',
 	ENOSPC: 'No space left on device',
+	// `/tmp` and the rest of the tree are two stores, so a hard link cannot span them — the same
+	// answer a real `link(2)` gives across two filesystems.
+	EXDEV: 'Invalid cross-device link',
+	// A storage area that refused a write it had room for: not the model's fault, and not
+	// something a retry with a smaller payload would fix, so it is its own code.
+	EIO: 'Input/output error',
 }
 
 export class FsError extends Error {
