@@ -142,6 +142,12 @@ Local rules:
   collapsed on open. The menu only switches availability; auto-approve is Settings → Tools. All group maths comes from
   `src/core/tool-selection.ts`, which Settings imports too.
 - UI strings are quoted verbatim in the ontology. Change the string and the entry together.
-- `HistoryPanel` renders the **chats drawer**; the UI word is "Chats", never "History panel".
+- `HistoryPanel` renders the **chats drawer**; the UI word is "Chats", never "History panel". A row's second line is
+  `1h ago · 8 messages · 4 files · 212 KB`, and every word of it after the time comes from `core/chat-facts.ts`: the
+  file count (attachments only, so a chat with none says nothing about files) and the bytes a delete would free (its
+  log, its summary and its pages — never `transcript.md`, which is a fold of the log). The line has one job — deciding
+  which chat to delete — so the tooltip spells the bag out (`3 pages, 1 paste · 212 KB stored`) rather than repeating
+  the row. Its header names the drawer and closes it, and holds no New chat button: starting a chat is the panel
+  header's own button, which is one click away and would otherwise exist twice with the same label.
 
 See `../AGENTS.md` for architecture and `../../ontology.yml` for names.

@@ -1,3 +1,5 @@
+import type { ChatFootprint } from '../core/chat-facts'
+import { isPaste } from '../core/paste'
 import type { PageSnapshot, QueuedPrompt } from '../core/types'
 import { clearChats, deleteChat, listConversations, loadConversation, type ConversationMeta } from './db/chats'
 import { panelDatabase } from './db/open'
@@ -131,6 +133,48 @@ export async function deleteQueue(conversationId: string): Promise<void> {
 	} catch {
 		// ignore
 	}
+}
+
+/* --------------------------------------------------------------- footprints */
+
+/** A drawer row: the chat's own facts, and what deleting it would free. */
+export interface ChatFootprintRow extends ConversationMeta {
+	footprint: ChatFootprint
+}
+
+/**
+ * Every chat in the drawer with the bytes it occupies.
+ *
+ * Like `deleteConversation`, this is an operation that has to span chats and pages: the figure
+ * is what a delete frees, so it is exactly the header's log and summary plus every attachment
+ * record. `transcript.md` contributes nothing — it is rendered from the log this already counts
+ * — which is why no term here is the length of a rendered document.
+ *
+ * It reads every page record once and groups them, rather than asking for one chat's index at a
+ * time: the drawer lists every chat, and N indexed reads would deserialize the same rows N times.
+ */
+export async function listChatFootprints(): Promise<ChatFootprintRow[]> {
+	const chats = await listConversations()
+	const owned = new Map<string, { pages: number; pastes: number; chars: number }>()
+	for (const page of await allPages()) {
+		const entry = owned.get(page.conversationId) ?? { pages: 0, pastes: 0, chars: 0 }
+		if (isPaste(page)) entry.pastes += 1
+		else entry.pages += 1
+		entry.chars += page.totalChars
+		owned.set(page.conversationId, entry)
+	}
+	return chats.map((chat) => {
+		const attachments = owned.get(chat.id) ?? { pages: 0, pastes: 0, chars: 0 }
+		return {
+			...chat,
+			footprint: {
+				messages: chat.messageCount,
+				pages: attachments.pages,
+				pastes: attachments.pastes,
+				chars: chat.bytes + chat.summaryChars + attachments.chars,
+			},
+		}
+	})
 }
 
 /* ------------------------------------------------------------ chat deletion */

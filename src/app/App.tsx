@@ -214,7 +214,6 @@ export function App() {
 				onClose={() => setHistoryOpen(false)}
 				onOpen={(id) => void openConversation(id)}
 				onDelete={(id) => void removeConversation(id)}
-				onNew={() => void newChat()}
 			/>
 		</div>
 	)

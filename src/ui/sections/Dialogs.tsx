@@ -1,4 +1,4 @@
-import { FileText, MessageCircleMore, Plus, Search, Trash2 } from 'lucide-react'
+import { FileText, MessageCircleMore, Search, Trash2, X } from 'lucide-react'
 import { PageAccessBox } from '../../app/components/PageAccessBox'
 import { Col, Group, Row, Section } from '../showcase'
 
@@ -35,9 +35,9 @@ export function Dialogs() {
 								<button
 									type="button"
 									className="button button--ghost button--icon button--sm"
-									aria-label="New chat"
+									aria-label="Close"
 								>
-									<Plus size={14} />
+									<X size={14} />
 								</button>
 							</div>
 							<div className="drawer__list">
@@ -48,7 +48,9 @@ export function Dialogs() {
 										</span>
 										<span className="history__body">
 											<span className="history__title">Example Pricing</span>
-											<span className="history__meta">3 messages · just now</span>
+											<span className="history__meta" title="3 messages · 1 page · 4 KB stored">
+												just now · 3 messages · 1 file · 4 KB
+											</span>
 										</span>
 									</button>
 								</div>
@@ -59,7 +61,9 @@ export function Dialogs() {
 										</span>
 										<span className="history__body">
 											<span className="history__title">Standing desk notes</span>
-											<span className="history__meta">8 messages · 2 days ago</span>
+											<span className="history__meta">
+												2 days ago · 8 messages · 3 files · 12 KB
+											</span>
 										</span>
 									</button>
 									<button
@@ -80,7 +84,7 @@ export function Dialogs() {
 											<span className="history__title">
 												A chat whose title is long enough to ellipsise
 											</span>
-											<span className="history__meta">21 messages · last week</span>
+											<span className="history__meta">11/3/2026 · 21 messages · 96 KB</span>
 										</span>
 									</button>
 								</div>

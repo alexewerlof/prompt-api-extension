@@ -17,8 +17,15 @@ import {
 	restoreLastConversation,
 	resumeQueue,
 } from './chat'
-import { clearConversations, deleteConversation, listConversations, loadPages, savePage } from './database'
-import { writeChatLog } from './db/chats'
+import {
+	clearConversations,
+	deleteConversation,
+	listChatFootprints,
+	listConversations,
+	loadPages,
+	savePage,
+} from './database'
+import { loadChatHeader, writeChatLog } from './db/chats'
 import { clearOpenChatId, readOpenChatId, writeOpenChatId } from './panel-state'
 import { bindPages, pagesStore } from './pages'
 import { bindQueue, enqueuePrompt, queueStore, removeQueuedPrompt } from './queue'
@@ -190,6 +197,53 @@ describe('pages', () => {
 		await deleteConversation(conversation.id)
 
 		expect(await loadPages(conversation.id)).toEqual([])
+	})
+})
+
+describe('listChatFootprints', () => {
+	beforeEach(async () => {
+		await flushPersistence()
+		await clearConversations()
+		commit(createConversation(null, createId('chat')))
+		bindPages([])
+	})
+
+	it('adds the summary and every attachment to the log, and counts no rendered file', async () => {
+		const stored = savedChat('With pages', [message('hello', 1_000)])
+		// A summary is a string on the header, so it is freed by the same delete and counted here.
+		stored.summary = { text: 'x'.repeat(100), throughMessageId: 'm1', createdAt: 1_000, tokenEstimate: 40 }
+		await writeChatLog(stored)
+		await savePage(page(stored.id, 'p1', 'https://example.com/a', 1_000))
+		await savePage({ ...page(stored.id, 'p2', 'https://example.com/b', 2_000), kind: 'paste' })
+		const header = await loadChatHeader(stored.id)
+
+		const [row] = await listChatFootprints()
+
+		// The two pages carry 20 characters each, the summary 100, and nothing stands in for
+		// `transcript.md`, which is a fold of the log the header already sized.
+		expect(row?.footprint).toEqual({
+			messages: 1,
+			pages: 1,
+			pastes: 1,
+			chars: (header?.bytes ?? 0) + 100 + 40,
+		})
+	})
+
+	it('counts only the log when the chat holds nothing else', async () => {
+		const stored = savedChat('Plain', [message('hi', 1_000)])
+		await writeChatLog(stored)
+		const header = await loadChatHeader(stored.id)
+
+		const [row] = await listChatFootprints()
+
+		expect(row?.footprint).toEqual({ messages: 1, pages: 0, pastes: 0, chars: header?.bytes })
+	})
+
+	it('leaves an empty chat out, exactly as the drawer does', async () => {
+		await writeChatLog(savedChat('Has messages', [message('hi', 1_000)]))
+		commit(createConversation(null, createId('chat')))
+
+		expect((await listChatFootprints()).map((row) => row.title)).toEqual(['Has messages'])
 	})
 })
 

@@ -26,6 +26,14 @@ export interface ConversationMeta {
 	lastMessageAt: number
 	messageCount: number
 	modelLabel: string
+	/**
+	 * Characters of this chat's log — the header counts them as it writes, so this is exactly
+	 * the length of `history.jsonl` and costs nothing to state. The attachments are not in it;
+	 * `listChatFootprints` adds them, because a row that says how much a delete frees needs both.
+	 */
+	bytes: number
+	/** Characters of the compacted summary, which is a string on the header (`summary.md`). */
+	summaryChars: number
 }
 
 /** Used when IndexedDB is unavailable (jsdom, private mode): the log lives for the page. */
@@ -204,6 +212,8 @@ export async function listConversations(): Promise<ConversationMeta[]> {
 			lastMessageAt: header.lastMessageAt || header.updatedAt,
 			messageCount: header.messageCount,
 			modelLabel: header.model ? `${header.model.providerId}:${header.model.modelId}` : '',
+			bytes: header.bytes,
+			summaryChars: header.summary?.text.length ?? 0,
 		}))
 }
 

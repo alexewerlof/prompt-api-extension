@@ -431,6 +431,15 @@ record's `totalChars`, and a file that could only be sized by producing it repor
 own files, so the column says "not counted" rather than a wrong number. `readText` is the only caller that awaits
 `read`.
 
+**A chat's footprint counts what a delete frees, and nothing else.** The drawer's row states
+`1h ago · 8 messages · 4 files · 212 KB`, and that last figure is `header.bytes` plus the compacted summary plus every
+attachment's `totalChars` — the records a `deleteConversation` actually removes. `transcript.md` is a fold of the log
+this already counts, so it contributes nothing: a size that is a function of another size is not a size, which is the
+same reason `ls -l` prints `0` for it. The two are one rule seen from two sides, and it is why the drawer needs no
+column of its own in the database: a header and an indexed page record answer it. The files it counts are the
+attachments only, since `history.jsonl` and `transcript.md` belong to the chat itself — a chat that holds no page shows
+no file figure at all, and `core/chat-facts.ts` is the one place the wording and the plural live.
+
 **A capture is a record, and its file is a view of that record.** The `pages` record keeps the frozen block the prompt
 carries and is never re-rendered. Its markdown is a document too —
 `~/.local/share/local-browser-ai/pages/<host>/<path>-<stamp>.md`, and `/var/chats/<id>/pages/<host>/<path>-<stamp>.md` —

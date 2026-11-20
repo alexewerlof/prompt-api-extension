@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { MessageSquarePlus, MessagesSquare, Trash2, X } from 'lucide-react'
-import { listConversations, type ConversationMeta } from '../../state/database'
+import { MessagesSquare, Trash2, X } from 'lucide-react'
+import { describeChatFacts, describeChatFactsTitle } from '../../core/chat-facts'
 import { relativeTime } from '../../core/util'
+import { listChatFootprints, type ChatFootprintRow } from '../../state/database'
 
 export function HistoryPanel({
 	open,
@@ -9,22 +10,20 @@ export function HistoryPanel({
 	onClose,
 	onOpen,
 	onDelete,
-	onNew,
 }: {
 	open: boolean
 	currentId: string
 	onClose: () => void
 	onOpen: (id: string) => void
 	onDelete: (id: string) => void
-	onNew: () => void
 }) {
-	const [items, setItems] = useState<ConversationMeta[]>([])
+	const [items, setItems] = useState<ChatFootprintRow[]>([])
 	const [loading, setLoading] = useState(false)
 
 	useEffect(() => {
 		if (!open) return
 		setLoading(true)
-		void listConversations()
+		void listChatFootprints()
 			.then(setItems)
 			.finally(() => setLoading(false))
 	}, [open])
@@ -48,17 +47,8 @@ export function HistoryPanel({
 					<MessagesSquare size={14} className="drawer__icon" />
 					<span className="label">Chats</span>
 					<span className="spacer" />
-					<button
-						type="button"
-						className="button button--ghost button--icon button--sm"
-						onClick={() => {
-							onNew()
-							onClose()
-						}}
-						title="New chat"
-					>
-						<MessageSquarePlus size={14} />
-					</button>
+					{/* Starting a chat is the header's New chat button, one click away and outside the
+					    drawer; a second one here would only be a duplicate of it. */}
 					<button
 						type="button"
 						className="button button--ghost button--icon button--sm"
@@ -87,8 +77,10 @@ export function HistoryPanel({
 								</span>
 								<span className="history__body">
 									<span className="history__title">{item.title}</span>
-									<span className="history__meta">
-										{relativeTime(item.lastMessageAt)} · {item.messageCount} messages
+									{/* When the chat was last used, and what deleting it would free: the count
+									    of messages, the files it holds, and their stored size. */}
+									<span className="history__meta" title={describeChatFactsTitle(item.footprint)}>
+										{relativeTime(item.lastMessageAt)} · {describeChatFacts(item.footprint)}
 									</span>
 								</span>
 							</button>
