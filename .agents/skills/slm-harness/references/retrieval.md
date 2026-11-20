@@ -61,6 +61,24 @@ match — also works, because a model that has the outline in front of it will o
 heading instead of the id. Building that tolerance into the lookup is cheaper than teaching
 the model a convention it will still get wrong one time in twenty.
 
+## Attention is not uniform
+
+A long prompt is not read evenly: recall is strongest at the beginning and the end and
+weakest in the middle. Position in the assembled prompt is therefore a design decision, not
+bookkeeping.
+
+- **Fixed parts go first, in a fixed order.** The system prompt, the environment line, the
+  memory block, the summary and the archived page blocks are read; a part inserted between
+  two existing ones moves everything after it and buries whatever now sits in the middle.
+  That is why the part list is closed and a new contributor is appended last.
+- **A rule the model must not forget is repeated next to the data it applies to.** The
+  footer on a page block naming the command that reads it survives a long tool loop; the
+  same sentence stated once at the top of the prompt does not.
+- **Compaction fixes size, not staleness.** Quality decays from the model paraphrasing its
+  own earlier answers well before the window fills, and a summary inherits that drift
+  because it is the model's own text. A summary keeps the chat alive; it does not make it
+  accurate again. When the answer matters, the model re-reads the source.
+
 ## Section granularity
 
 Splitting is a judgment call with a visible cost.
@@ -101,3 +119,9 @@ a block feels expensive: the block is capped at 900 tokens, the outline is clipp
 entries, and each heading is clipped to 72 characters. Compaction cannot shrink a block, so
 these caps are the only thing standing between a heading-heavy page and a permanently
 over-budget chat. Turning a cap down is a legitimate fix; adding a summarizer is not.
+
+The estimate behind those numbers is a pre-flight figure, not a measurement: one token per
+CJK character and four characters per token elsewhere holds to within about a fifth across
+tokenizer families, and markdown tables and code are worse than either. That error bar is why
+provider-reported usage is the truth once a request completes, and why a budget tuned against
+the estimate right at its limit will occasionally overflow.

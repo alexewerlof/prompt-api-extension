@@ -7,10 +7,11 @@ description: >
   Use this skill whenever a task touches prompt or context assembly, compaction, page
   capture or reading, retrieval, tool results, MCP payloads, model calls, provider
   adapters, or the streaming UI — and whenever someone asks why the panel is slow, why the
-  model ignored a page it was given, why a turn used so many tokens, or whether to add a
-  vector index, an embeddings model, or a summarizing call. Load it before adding a tool,
-  before adding a settings field that changes the prompt, before changing anything a
-  previous turn already sent, and before designing UI that shows model progress.
+  model ignored a page it was given, why a tool call arrived as prose, why a turn used so
+  many tokens, or whether to add a vector index, an embeddings model, or a summarizing call.
+  Load it before adding a tool, before adding a settings field that changes the prompt,
+  before changing anything a previous turn already sent, and before designing UI that shows
+  model progress.
 ---
 
 # Building for small local models
@@ -45,6 +46,45 @@ answer, and a 3,000-token page dumped inline costs minutes on every turn it stay
 Measure on the target machine rather than trusting these numbers — the shape of the problem
 is what matters, and it is the shape that all four rules protect.
 
+## The model on the box
+
+Four properties of a local deployment decide more than any of the costs above, and none of
+them is visible in the code:
+
+- **The advertised window is not the usable one.** An id that claims 131k is usually native
+  32k plus RoPE scaling, and the server only agrees if it was started with a matching
+  context size. Past that point the model does not refuse the prompt, it attends to it
+  wrongly — and wrong attention looks like repetition, template leakage or an answer about
+  the wrong section, not like an error. So the catalog figure is a guess, the user's
+  override is the fact, and a bug report that omits the server's `--ctx-size` is not yet a
+  diagnosis.
+- **Thinking is generation, not free capacity.** At 10-20 tokens/s a two-thousand-token
+  reasoning trace is two minutes before the first word of the answer. A reasoning-capable
+  model is a cost flag as much as a feature flag, `maxOutputTokens` is what ends a thinking
+  loop that will not answer, and a stored trace is transcript content: displayed, never
+  replayed into a later request.
+- **Quantization decides tool calling before the model does.** Q8 to Q4_K_M keeps prose and
+  loses, in this order, JSON validity, tool-name fidelity and format compliance; below 4-bit
+  it adds repetition and raw template tokens in the output. "This model cannot call the
+  shell" is usually a quantization report, which is why the quant and the context size
+  belong in a bug report.
+- **The chat template decides whether tools exist at all.** A GGUF whose template has no
+  tool block, or a server started with the wrong template, emits a tool call as prose or
+  ignores the tools quietly; parallel calls are rare and forcing a tool is widely
+  unsupported. An older Gemma-style template also has no system role, and the contract this
+  harness leans on — a page is a file, read it with `toc` — lives in the system prompt, so a
+  template that folds it into the first user turn removes it invisibly. When a model
+  ignores a page block, check the template before rewriting the prompt.
+
+And one limit that is not about the server: **it counts nothing.** Arithmetic, dates, totals
+and "how many sections" are guesses dressed as answers. That rule is already in the code —
+`date`, `wc`, the ISO week, the token estimate — and it generalises: a number in an answer
+was computed by the harness or it is not trustworthy.
+
+None of these belong in the catalog as prose. Which ids reason and what window they claim is
+a `src/providers/catalog.ts` row with a user override, because a fact that ships inside a
+skill ages into a wrong prompt budget.
+
 ## The four invariants
 
 ### 1. The prompt only grows at the end
@@ -60,9 +100,10 @@ Concretely, in this repo:
   and adding a second page does not touch the first.
 - Tool calls and their results are replayed verbatim. Calls that never finished are dropped,
   so no provider sees a dangling request — but a finished call is never rewritten.
-- Assembled context has a fixed shape: system, environment, memory, the MCP note, the
-  summary, the archived page blocks, then history and the new turn. A new contributor does
-  not get inserted between existing ones, because that would move every token after it.
+- Assembled context has a fixed shape: system, environment, the open-tab line, memory, the
+  MCP note, the summary, the archived page blocks, then history and the new turn. A new
+  contributor does not get inserted between existing ones, because that would move every
+  token after it.
 - Compaction is the one sanctioned rewrite. It happens at a turn boundary, before the
   request that would overflow, and it replaces a prefix wholesale rather than nudging it.
   Accept the single cache miss; carrying the tokens on every later turn is the worse trade.

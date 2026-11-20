@@ -4,6 +4,24 @@ A frontier model reads a tool description like a specification and treats the sc
 contract. A small model reads it like a hint, and fills gaps with the most likely token. So
 tool design here is less about correctness and more about removing the opportunity to guess.
 
+## What the server decides before you write a tool
+
+Three facts about a local deployment move tool reliability further than any wording in a
+schema, and none of them is in this repository:
+
+- **Quantization sets the ceiling.** Q8 to Q4_K_M keeps prose and loses, in this order, valid
+  JSON, tool-name fidelity and format compliance; below 4-bit it adds repetition and raw
+  template tokens in the output. A model that cannot fill a schema at Q4 is not evidence
+  that the schema is bad — ask for the quant before redesigning the tool.
+- **The chat template decides whether tools exist.** Without a tool block in the template, or
+  with the wrong one selected in the server, a call arrives as prose or the tools are
+  ignored silently. Parallel calls are rare and forcing a tool is widely unsupported, so a
+  single call per step is the shape to design for rather than a limitation to route around.
+- **The name chooses the tool; the description fills it in.** A model picks from the names
+  and reads a description only to decide which argument to pass. That is the whole case for
+  one tool with one command-like grammar: `ls`, `cat` and `grep` are already in the weights,
+  and no description makes a bespoke multi-mode reader as familiar.
+
 ## Schema budget
 
 Every tool costs its name, description, and JSON schema on every request, whether the model
@@ -87,7 +105,9 @@ The design goal is that a bad call costs one step, not the turn.
   string and let the model narrate.
 - **Repeated identical call:** replaying history is the reminder; the transcript already
   shows the result. Bound the steps per run so a loop ends with a partial answer rather than
-  running forever.
+  running forever. Told that a call failed, a small model tends to repeat it verbatim, so a
+  recovery has to change the input — the outline, the valid handles, the parameter it got
+  wrong — rather than restate the verdict on the last attempt.
 - **Approval denied:** the card reads "denied" and the model is told plainly, so it can offer
   an alternative instead of retrying the same action.
 
