@@ -129,6 +129,65 @@ describe('highlightCode', () => {
 		expect(quote?.htmlStyle).toEqual({ fontStyle: 'italic' })
 	})
 
+	it('colours a markdown frontmatter block as the key/value document it is', () => {
+		const code = [
+			'---',
+			'name: Deep research',
+			'tools: search_web, read_page',
+			'max-steps: 8',
+			'---',
+			'',
+			'Body.',
+		].join('\n')
+		expect(tokenWith('markdown', code, 'name:')?.color).toBe(ATTRIBUTE)
+		expect(tokenWith('markdown', code, 'Deep')?.color).toBe(STRING)
+		expect(tokenWith('markdown', code, 'max-steps:')?.color).toBe(ATTRIBUTE)
+		expect(tokenWith('markdown', code, '8')?.color).toBe(NUMBER)
+		// Both fences are the block's delimiters, not a horizontal rule and not an underline.
+		for (const fence of tokensFor('markdown', code).filter((line) =>
+			line.some((token) => token.content === '---'),
+		)) {
+			expect(fence.map((token) => token.color)).toEqual([COMMENT])
+			expect(fence[0]?.htmlStyle).toBeUndefined()
+		}
+	})
+
+	it('does not read the fence that closes the frontmatter as a setext heading', () => {
+		const code = '---\ndescription: one line\nmax-steps: 8\n---\n\n# Head'
+		// The markdown grammar would paint `max-steps: 8` and the fence under it as one bold
+		// heading, because a line over a line of dashes is how a setext heading is written.
+		const bold = tokensFor('markdown', code)
+			.flat()
+			.filter((token) => token.htmlStyle?.fontWeight === 'bold')
+		expect(bold.map((token) => token.content)).toEqual(['# Head'])
+	})
+
+	it('leaves an underscore in a frontmatter value alone', () => {
+		const code = '---\ntools: search_web, read_page\n---\n'
+		expect(tokenWith('markdown', code, 'read_page,')?.htmlStyle).toBeUndefined()
+	})
+
+	it('keeps the body under the frontmatter as markdown, one row per line', () => {
+		const code = '---\nname: x\n---\n\n## Section\n\n- a `b`'
+		const tokens = tokensFor('markdown', code)
+		expect(tokens).toHaveLength(7)
+		expect(tokenWith('markdown', code, '## Section')?.color).toBe(KEYWORD)
+		expect(tokenWith('markdown', code, '`b`')?.color).toBe(STRING)
+		// Every byte is still there: the block is split to be painted, never to be rewritten.
+		expect(tokens.map((line) => line.map((token) => token.content).join('')).join('\n')).toBe(code)
+	})
+
+	it('splits frontmatter only in markdown, where it is frontmatter', () => {
+		// `parseFrontmatter` accepts this text, so a split that ran for every grammar would
+		// paint both fences as YAML's `meta` scope; Python has no such scope.
+		const code = '---\nkey: value\n---'
+		expect(
+			tokensFor('python', code)
+				.flat()
+				.some((token) => token.color === COMMENT),
+		).toBe(false)
+	})
+
 	it('keeps a scope across the lines of a multi-line comment', () => {
 		const tokens = tokensFor('javascript', '/* one\ntwo */\nconst a = 1')
 		expect(tokens).toHaveLength(3)

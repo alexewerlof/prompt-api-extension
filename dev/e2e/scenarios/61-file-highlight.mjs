@@ -71,6 +71,34 @@ export async function run(ctx) {
 	assert.equal(await explorer.locator('.content__document').count(), 0, 'the document is gone again')
 	assert.match(await contents.locator('pre').textContent(), /^# Chats/, 'and the source is back')
 
+	// ---- a document's frontmatter is metadata, not a heading --------------------------------
+	// A `---` fence over a `key: value` line is also how a setext heading is written, so the
+	// markdown grammar used to paint the last key and the fence under it as one bold heading.
+	await explorer.goto(`${explorer.url().replace(/#.*$/, '')}#/usr/share/.agents/ask.agent.md`)
+	await explorer.waitForSelector('.files__pane--contents pre', { timeout: 15000 })
+	assert.match(await contents.locator('pre').textContent(), /^---\nname: Ask\n/, 'the block is printed')
+
+	const spans = await explorer.evaluate(() =>
+		[...document.querySelectorAll('.files__pane--contents pre span')].map((span) => ({
+			text: span.textContent ?? '',
+			style: span.getAttribute('style') ?? '',
+		})),
+	)
+	const fences = spans.filter((span) => span.text === '---')
+	assert.equal(fences.length, 2, 'each fence is a span of its own')
+	for (const fence of fences) {
+		assert.match(fence.style, /--code-comment/, 'a fence is the block delimiter')
+		assert.doesNotMatch(fence.style, /font-weight/, 'and is not a heading')
+	}
+	assert.ok(
+		spans.some((span) => /^(name|description):$/.test(span.text) && span.style.includes('--code-attribute')),
+		'a frontmatter key is coloured as a key',
+	)
+	assert.ok(
+		spans.every((span) => !(span.style.includes('font-weight') && span.text.includes('---'))),
+		'no fence is swallowed by a bold heading',
+	)
+
 	// ---- nothing decides but the extension ------------------------------------------------
 	await explorer.goto(`${explorer.url().replace(/#.*$/, '')}#/etc/passwd`)
 	await explorer.waitForSelector('.files__pane--contents pre', { timeout: 15000 })

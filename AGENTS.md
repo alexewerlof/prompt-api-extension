@@ -1038,6 +1038,11 @@ adds only the tags a model writes and the extensions the explorer meets that the
 `python3`, `shell`, `console`, `mathml`, `htm`, `jsonl`, `ndjson`); lowlight resolves the rest itself. The same module
 is what colours the file explorer's contents pane, by the grammar a file's extension names (`languageForPath`) and with
 the same palette — `jsonl` is JSON, one object per line — so a chat's `history.jsonl` reads like the panel's own JSON.
+**A markdown document's leading frontmatter is painted by the YAML grammar.** `---` over a `key: value` line is also how
+a setext heading is written, so the markdown grammar read the fence that closes the block as an underline and painted
+that key and the fence as one bold heading; `highlightCode` therefore splits the block off with `parseFrontmatter` — the
+same rule `toc`, an agent file and a skill are read by — and colours it as the `key: value` document it is, while the
+body under it stays markdown. Only a markdown tag is split, and both halves keep their own bytes.
 
 The plugin is Streamdown's `CodeHighlighterPlugin`, not a rehype pass: Streamdown hands the raw fence text to
 `highlight()` and renders the returned `tokens[][]` itself, so `rehype-highlight` or a `<pre><code>` transform would be

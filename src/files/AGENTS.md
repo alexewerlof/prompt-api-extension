@@ -74,9 +74,13 @@ Local rules:
   `src/app/components/code-highlight.ts` maps `history.jsonl` to the JSON grammar — JSONL is one object per line and the
   grammar's modes are not line-anchored, so it highlights per line — `transcript.md` and a captured page
   (`pages/example.com/pricing-…md`) to markdown, and `/etc/passwd` or any name with no extension to nothing, which is
-  printed exactly as before. Never sniff content: the pane shows what the file is. The palette is the transcript's own
-  `--code-*`, so one answer reads the same in both places; the cost is one span per token, which is why
-  `MAX_HIGHLIGHT_CHARS` caps painting at 100k while `MAX_PREVIEW_CHARS` still clips printing at 200k.
+  printed exactly as before. Never sniff content: the pane shows what the file is. **The one thing split off is a
+  markdown document's frontmatter**, because `---` over a `key: value` line is also how a setext heading is written and
+  the markdown grammar painted the closing fence as one bold heading over the last key; `highlightCode` colours that
+  block with the YAML grammar instead, deciding what the block is with `parseFrontmatter` — the reader `toc`, an agent
+  file and a skill already use — so no byte is rewritten, only painted. The palette is the transcript's own `--code-*`,
+  so one answer reads the same in both places; the cost is one span per token, which is why `MAX_HIGHLIGHT_CHARS` caps
+  painting at 100k while `MAX_PREVIEW_CHARS` still clips printing at 200k.
 - **A markdown file also offers the document it describes.** `Rendered`/`Raw` is a `.segmented` in the pane head, shown
   only for an extension the explorer can render (`MARKDOWN_EXTENSIONS`, its own small vocabulary), and **Raw is the
   default** because the pane is the file first. The rendered body is `MarkdownBody` — the panel's `Markdown` over the

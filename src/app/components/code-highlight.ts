@@ -10,6 +10,7 @@ import yaml from 'highlight.js/lib/languages/yaml'
 import type { Element, RootContent } from 'hast'
 import { createLowlight } from 'lowlight'
 import type { CodeHighlighterPlugin, HighlightResult, HighlightToken } from 'streamdown'
+import { parseFrontmatter } from '../../core/fs/frontmatter'
 import { basename, extensionOf } from '../../core/fs/path'
 
 /**
@@ -70,6 +71,24 @@ const EXTRA_ALIASES: Readonly<Record<string, string>> = {
 	jsonl: 'json',
 	ndjson: 'json',
 }
+
+/**
+ * Every tag that names the markdown grammar — its name and the aliases it declares.
+ *
+ * Only a markdown document has frontmatter, so only a markdown document is split at it. The
+ * list is the grammar's own (`highlight.js/lib/languages/markdown.js`), which lowlight resolves
+ * but does not expose; a tag missing here would colour the block as prose again.
+ */
+const MARKDOWN_TAGS: ReadonlySet<string> = new Set(['markdown', 'md', 'mkdown', 'mkd'])
+
+/**
+ * The grammar a document's frontmatter is read with.
+ *
+ * A `---` fenced block of `key: value` lines is YAML's shape, and the YAML grammar already
+ * ships for `yml` files: its `attr`, `string`, `number` and `meta` scopes are exactly the parts
+ * of a frontmatter block a reader wants told apart, so this adds no scope and no grammar.
+ */
+const FRONTMATTER_LANGUAGE = 'yaml'
 
 /**
  * One CSS variable per token kind, defined in `tokens.css` for light and dark.
@@ -236,14 +255,50 @@ function plainText(code: string): HighlightResult {
 	return { tokens: code.split('\n').map((line) => (line ? [{ content: line }] : [])) }
 }
 
-/** Highlight `code` as `language`; an unsupported language returns uncoloured rows. */
+/** Highlight `code` as a grammar already resolved to a tag, one row per line. */
+function highlightLines(resolved: string, code: string): HighlightToken[][] {
+	const lines: HighlightToken[][] = [[]]
+	toTokens(lowlight.highlight(resolved, code).children, undefined, lines)
+	return lines
+}
+
+/**
+ * A markdown document's leading frontmatter, split off the body it describes.
+ *
+ * What counts as frontmatter is `parseFrontmatter`'s answer, the same one `toc`, an agent file
+ * and a skill are read by, so the block a reader sees coloured is the block the model is told
+ * about. Both halves keep their own text: the file is printed byte for byte, only painted.
+ */
+function splitFrontmatter(code: string): { block: string; body: string } | undefined {
+	const { bodyLine } = parseFrontmatter(code)
+	if (bodyLine === 0) return undefined
+	const lines = code.split('\n')
+	return { block: lines.slice(0, bodyLine).join('\n'), body: lines.slice(bodyLine).join('\n') }
+}
+
+/**
+ * Highlight `code` as `language`; an unsupported language returns uncoloured rows.
+ *
+ * A markdown document's frontmatter is read by the YAML grammar instead of by the markdown one,
+ * which cannot tell a fence from prose: it takes the `---` that closes the block as a setext
+ * heading's underline, so the last `key: value` line and the fence under it became one bold
+ * heading, the opening fence became a horizontal rule and an `_` inside a value became emphasis.
+ * The block is metadata — `name:`, `description:`, `tools:` — so it is painted as the
+ * `key: value` document it is, and the body under it stays markdown.
+ */
 export function highlightCode(code: string, language: string): HighlightResult {
 	const resolved = languageTag(language)
 	if (!resolved) return plainText(code)
 
-	const lines: HighlightToken[][] = [[]]
-	toTokens(lowlight.highlight(resolved, code).children, undefined, lines)
-	return { tokens: lines }
+	const frontmatter = MARKDOWN_TAGS.has(resolved) ? splitFrontmatter(code) : undefined
+	if (!frontmatter) return { tokens: highlightLines(resolved, code) }
+
+	return {
+		tokens: [
+			...highlightLines(FRONTMATTER_LANGUAGE, frontmatter.block),
+			...highlightLines(resolved, frontmatter.body),
+		],
+	}
 }
 
 /**
