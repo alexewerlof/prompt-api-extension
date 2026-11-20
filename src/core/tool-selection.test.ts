@@ -6,15 +6,14 @@ import {
 	isMcpToolEnabled,
 	mcpServerAutoApproveSelection,
 	mcpServerSelection,
-	selectionState,
 	setBuiltInAutoApprove,
 	setBuiltInEnabled,
 	setMcpServerAutoApprove,
 	setMcpServerEnabled,
 	setMcpToolAutoApprove,
 	setMcpToolEnabled,
-	setToolInList,
 } from './tool-selection'
+import { selectionState, setIdInList } from './selection'
 import { ACTION_TOOL_IDS, BUILT_IN_TOOL_IDS, READ_ONLY_TOOL_IDS } from './settings'
 import type { McpServerSettings } from './types'
 
@@ -163,10 +162,10 @@ describe('MCP auto-approve', () => {
 	})
 })
 
-describe('setToolInList', () => {
+describe('setIdInList', () => {
 	it('adds an id once and removes only that id', () => {
-		expect(setToolInList(['a'], 'b', true)).toEqual(['a', 'b'])
-		expect(setToolInList(['a', 'b'], 'b', true)).toEqual(['a', 'b'])
-		expect(setToolInList(['a', 'b'], 'a', false)).toEqual(['b'])
+		expect(setIdInList(['a'], 'b', true)).toEqual(['a', 'b'])
+		expect(setIdInList(['a', 'b'], 'b', true)).toEqual(['a', 'b'])
+		expect(setIdInList(['a', 'b'], 'a', false)).toEqual(['b'])
 	})
 })

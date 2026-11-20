@@ -5,8 +5,8 @@ import {
 	builtInSelection,
 	setBuiltInAutoApprove,
 	setBuiltInEnabled,
-	setToolInList,
 } from '../core/tool-selection'
+import { setIdInList } from '../core/selection'
 import { updateSettings } from '../state/settings'
 import { Checkbox } from '../app/components/Checkbox'
 import { SettingsCard } from './SettingsCard'
@@ -65,10 +65,10 @@ export function BuiltInToolsCard({ settings }: { settings: AppSettings }) {
 							enabled={isEnabled}
 							autoApprove={approved.includes(definition.id)}
 							onEnabledChange={(checked) =>
-								update({ enabled: setToolInList(enabled, definition.id, checked) })
+								update({ enabled: setIdInList(enabled, definition.id, checked) })
 							}
 							onAutoApproveChange={(checked) =>
-								update({ autoApprove: setToolInList(approved, definition.id, checked) })
+								update({ autoApprove: setIdInList(approved, definition.id, checked) })
 							}
 						/>
 					)

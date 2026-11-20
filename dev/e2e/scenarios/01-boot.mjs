@@ -19,11 +19,17 @@ export async function run(ctx) {
 	assert.equal(await page.locator('.empty__title').isVisible(), true)
 	assert.match(await page.locator('.empty__subtitle').textContent(), /Right-click any page/i)
 
-	// The model in use is named in the row under the prompt, beside the context figures, and the
-	// bar keeps the word `Model` as the way into the picker.
+	// The model in use is named in the row under the prompt, beside the context figures, and that
+	// name is the only way into the picker: the bar names menus, the row names what they are set to.
 	assert.match(await page.locator('.composer__model').textContent(), /fake-model/)
-	assert.equal(await page.locator('.model-menu__trigger .menu-item__label').textContent(), 'Model')
-	assert.equal(await page.locator('.model-menu__trigger .menu-item__value').count(), 0)
+	assert.equal(await page.locator('.model-menu__trigger').count(), 0)
+
+	// The bar names the menus; the row under the prompt names what they are set to. There is no
+	// Agent or Model item on the bar: both are names in that row, and a chat answers with the
+	// default agent — `Ask` — until another is picked.
+	assert.equal(await page.locator('.composer__agent .menu-item__value').textContent(), 'Ask')
+	assert.equal(await page.locator('.agent-menu__trigger').count(), 0)
+	assert.equal(await page.locator('.skills-menu__trigger .menu-item__label').textContent(), 'Skills')
 
 	// The composer's menu bar is there before anything is added: Pages says how many pages the
 	// chat holds, and its menu is where the add lives.

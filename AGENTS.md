@@ -14,6 +14,7 @@ conversations, the context budget, compaction, prompt templates and built-in too
 | Style kit   | `src/styles/kit/`  | The one definition of every shared component: shells, rows, controls, fields, menus, notices, tables.                                 |
 | Gallery     | `src/ui/`          | `ui.html`: every kit component and all four shells on one unlinked page, for a visual loop without a build-and-reload cycle.          |
 | Domain      | `src/core/`        | Types, settings schema, token budget, page blocks, context assembly, BM25, memory, compaction, omnibox prompt, filesystem vocabulary. |
+| Built-ins   | `src/builtin/`     | The system prompt, agents and skills that ship with the extension, as markdown files globbed into the bundle at build time.           |
 | Filesystem  | `src/core/fs/`     | Inodes, dents, paths, modes, POSIX errors, `ls -l` listing, frontmatter, the mount table. Pure.                                       |
 | Providers   | `src/providers/`   | The AI SDK adapter, model catalog (context windows, reasoning), discovery, error mapping.                                             |
 | MCP         | `src/state/mcp.ts` | Streamable HTTP client, tool discovery cache, approval-wrapped MCP tools.                                                             |
@@ -29,7 +30,14 @@ AI SDK out of it).
 
 ## Skills
 
-`.agents/skills/` holds the domain knowledge to load before acting, one skill per axis of the problem:
+Two different things are called a skill in this repository, and the word never means both at once:
+
+- `.agents/skills/` is **development knowledge for a coding agent** — the vendored and hash-locked packages below.
+  Nothing in `src/` reads them, and they never ship.
+- A **product skill** is a directory with a `SKILL.md` that the _model_ may follow, under `~/skills` or shipped in
+  `src/builtin/skills/`. See "Agents and skills" below.
+
+The development ones, one per axis of the problem:
 
 - `slm-harness` — the model's limits: context window, tokens per second, prefix caching, brittle tool calls.
 - `privacy-security` — what may leave the browser and to whom: credentials and transport, host grants, untrusted page
@@ -363,11 +371,16 @@ roots carry one meaning each — how long will this still be here:
 ```text
 /bin                                          the shell's commands, one executable each — rendered
 /etc                                          passwd, group — who the mode column names, rendered
-/home/user                                    ~  Documents, plus the XDG dot-directories
-/home/user/.config/local-browser-ai           the user's configuration
-/home/user/.local/share/local-browser-ai      memory/, skills/, pages/ — this extension's data
+/home/user                                    ~  Documents, skills, plus the dot-directories
+/home/user/.agents                            your agents, one markdown file each
+/home/user/skills                             your skills, one directory per skill
+/home/user/.config/local-browser-ai           this extension's configuration
+/home/user/.local/share/local-browser-ai      memory/ and pages/ — this extension's data
 /proc                                         tabs/<id>.json, version, cpuinfo — rendered
 /tmp                                          scratch, emptied on every start
+/usr/share                                    system.md — the prompt every agent appends to, rendered
+/usr/share/.agents                            the shipped agents, one file each — rendered
+/usr/share/skills                             the shipped skills, one directory each — rendered
 /var/chats/<id>                               one chat: history.jsonl, transcript.md, summary.md, pages/, pastes/
 ```
 
@@ -376,11 +389,14 @@ The same table is what the **`mount` command** prints, and that is the only way 
 while `mount` is already named in the tool description. A row carries a `note`, which is the one-line answer to "what is
 this directory for", and `mountFstype`/`mountFlags` supply the type and the options the command prints.
 
-**The user's data follows XDG.** Configuration lives under `~/.config/local-browser-ai`, app data under
-`~/.local/share/local-browser-ai`, because that is where Linux puts them and the point of the tree is that an SLM does
-not have to be taught it. Both are dot-directories, so `ls ~` does not show them — which is what POSIX does and why
-`mount` states every full path. Do not "fix" the hiding by un-hiding dot entries; fix discovery by keeping `mount`
-complete.
+**The user's own documents live at short paths; the app's data follows XDG.** An agent and a skill are things the user
+writes, so they sit directly under home — `~/.agents/<id>.agent.md` and `~/skills/<id>/SKILL.md` — and one of the two is
+visible to `ls ~`. The extension's own data lives under `~/.config/local-browser-ai` and
+`~/.local/share/local-browser-ai`, because that is where Linux puts them, and both are dot-directories. `~/.agents` is a
+dot-directory for the same kind of reason: an agent is configuration that changes what the model _is_, so `ls ~` should
+not be a catalogue of them. The shipped ones are rendered from the bundle at `/usr/share/system.md`,
+`/usr/share/.agents` and `/usr/share/skills`, because those are files the user and the model both read. Do not "fix" the
+hiding by un-hiding dot entries; fix discovery by keeping `mount` complete.
 
 **`/tmp` is emptied on every start**, because a browser session start is this app's boot and scratch that outlived a
 restart would be worse than scratch that vanished: the model and the user would both assume it was kept on purpose.
@@ -778,6 +794,82 @@ block), then `submitPrompt`. With no model configured nothing can run, so the pr
 being lost to a failed turn. A prompt accepted in the omnibox wins over a page still queued from the context menu — it
 asks for a new chat, and adding the page first would capture it only to throw it away.
 
+## The system prompt, agents and skills
+
+All three are markdown files in this repository, and all three are content the user can read and tune without touching
+logic. They are different things, and the code says so.
+
+**The system prompt is the shared part, and it is a file.** `src/builtin/system.md`, rendered read-only at
+`/usr/share/system.md` and paid once at the top of every request. It is not a setting: it states what the code expects
+the model to do — a page is a file, read it with `toc` — so a stored copy could only be a stale second answer to what
+the model is told. Settings → Context links to it (`FileLink`, the same atom an agent row uses) and neither renders nor
+edits it; `SETTINGS_VERSION` 15 removed `settings.systemPrompt` entirely. `buildContext` takes the text as an option
+rather than reading it from something, because `src/core` must not import the bundle; `src/state/chat.ts` passes
+`builtInSystemPrompt`.
+
+**An agent narrows the harness, and one always answers.** It is one paragraph appended to the shared prompt plus,
+optionally, the built-in tools it may use, and it is chosen per chat from the name in the composer's meta row — beside
+the model, because the two answer the same question. The tool list is the part that changes behaviour on a small model:
+"be a careful researcher" does nothing to a 4B model, while removing `search_web` and keeping `shell` changes the loop
+it can build. So the effective set is `effectiveBuiltInTools(settings, agent)` — the user's enabled set **intersected**
+with the agent's — and an agent can only ever subtract. A file that names no `tools` narrows nothing, which is how the
+default agent accepts a tool a later build adds without a new release of its own file; an empty list is a different,
+deliberate answer. An agent cannot turn on a tool the user turned off and it cannot touch approval policy, because both
+are the user's decisions and an imported file is not trusted input. `agentSteps` clamps a per-agent step cap to
+`settings.context.maxToolSteps`, so an agent may ask for fewer steps and never more. An agent appends; it never replaces
+a line of the shared prompt, which is a contract with the code — an agent that could delete "a page is a file, read it
+with `toc`" would break every page question.
+
+**There is no "no agent" state.** `Ask` is a built-in file like the other two (`src/builtin/agents/ask.agent.md`,
+`DEFAULT_AGENT_ID`), the answer paragraph the shared prompt deliberately leaves out, and the row a chat starts on. A
+chat stores the id it answers with; a chat that never chose — or one whose agent file is gone — resolves to the default
+(`resolveAgent`, `resolveAgentId`), and `startTurn` stores that id so `null` never means two things. The picker draws
+every agent in one group with a `built-in`/`yours` badge and a `default` badge on that row, because it is an agent that
+happens to be the default rather than a category above the list.
+
+Built-in agents are `src/builtin/agents/*.agent.md`, globbed with `?raw` at build time by `src/builtin/index.ts` — the
+only module that knows the files exist — so the shipped text is byte-for-byte the file in the repo and a change is a
+markdown edit. A custom agent is one file under `~/.agents` (`AGENTS_DIR`), read by the panel as the user. Both are
+**rendered into the tree at a real path** — `/usr/share/.agents/<id>.agent.md` and `~/.agents/<id>.agent.md` — because
+Settings links to the file instead of printing the prompt: the document the model is given and the document the user
+reads are one thing, and a card that rendered the frontmatter into fields would be a second copy to keep true. `.agents`
+is a dot-directory because an agent is configuration; `skills` is not, because it is content.
+
+**A skill is a file the model reads.** A directory with a `SKILL.md` — the agentskills frontmatter (`name`,
+`description`) and a body of headings — under `~/skills` (`SKILLS_DIR`) or `/usr/share/skills` for the built-in ones,
+which is rendered read-only from the bundle because the catalogue names a path the shell has to be able to open. What
+reaches the prompt is the **catalogue only**: one line per enabled skill with its id, its clipped description and the
+path, sorted by id so the text depends on the set and not on the listing order. The body is read with `toc` and
+`toc -s`, exactly as a page is, so there is no skill tool and no skill body in the prompt. `allowed-tools` is
+deliberately ignored: a document may not grant a capability. Settings lists skills and links to `SKILL.md` for the same
+reason it links to an agent: it renders no document it does not have to. The one write it owns is creating a skill — it
+writes the file and opens it in the explorer.
+
+**`openFiles(path)` is the link.** `src/platform/chrome.ts` moves the single explorer tab to a fragment (`filesHash`),
+so a settings row opens the file where the tree lives rather than a preview on the card. Reuse it for anything a
+settings page has to point at; never add a second renderer.
+
+Both choices are **pending until the prompt is sent**. The menus write `pendingAgentStore`/`pendingSkillsStore`, and
+`submitPrompt` freezes them with the turn; a `chat.agent`/`chat.skills` line is written only when the value differs, so
+going back to the previous agent before sending costs no line and no cache. They change the system prompt, so committing
+on click would throw away the provider's cached prefix for a decision the user then reverted. The two parts sit at fixed
+positions — the agent right after `system`, the skills block after `memory` and before `mcp` — because a part inserted
+earlier would move every token after it.
+
+**A skill's size is a budget, and it is measured.** `skillBudgetReport` is one function with three surfaces: the unit
+test over the built-in files (a padded `SKILL.md` fails CI, naming the file), a warning on the Settings card for a
+user's own skill, and a line in `npm run bench`. The limits are constants, like `PASTE_TO_FILE_CHARS`, and they come
+from the 16k window the extension must work in: `SKILL_DESCRIPTION_MAX_CHARS` 120 (paid on every request),
+`SKILL_SECTION_MAX_CHARS` 3,200 (one `toc -s` read, comfortably inside the 3,830-char clip, so a section costs one
+call), `SKILL_BODY_MAX_CHARS` 8,000 (past that, detail belongs in `references/`), `SKILLS_INLINE_MAX` 12 rows and
+`SKILLS_BLOCK_MAX_TOKENS` 700. The whole shipped set costs about 185 tokens.
+
+**An agent or skills change that removes the shell takes page adds and pastes with it.** `hasPageTools` is read against
+the intersection, and `agentHidingPageTools` decides whether an agent may be blamed for a missing shell — only when the
+user's own set still offers it — because "pick another agent" is wrong advice for a setting that is already on.
+`attachmentRefusal` and `skillsUnavailableReason` say it, and since every chat resolves to an agent the presence of one
+is not evidence by itself.
+
 ## Memory
 
 Flat, global notes that survive across chats. `src/core/memory.ts` is the pure domain (schemas, normalization,
@@ -869,7 +961,7 @@ paint one.
 
 Three things used to exist two or three times and are now one: the message strip (`.banner` in the panel, `.notice` in
 Settings, `.files__error`, `.markdown-view__notice` → `.notice` with `--strip`/`--inline`/`--good`/`--bad`/`--warn`),
-the column of rows (`.settings__nav-item`, `.tree__row`, `.tool-tree__row` → `.nav-row` + `--rail`/`--tree`), and the
+the column of rows (`.settings__nav-item`, `.tree__row`, `.set-tree__row` → `.nav-row` + `--rail`/`--tree`), and the
 table (`.listing`, `.models-table` → `.table` + `--sticky`/`--fixed`). Also folded into the kit: `.segmented` (was
 `.markdown-view__switch`), `.hover-action` (was `.history__delete` and `.models-table__remove`), `.empty-text`, `.boot`,
 `.breadcrumb`, `.separator`, and the `[aria-invalid]` input border that `settings.css` used to carry. `settings.css` no
@@ -986,6 +1078,18 @@ both. The wording and the fallback count live in `core/steps.ts`.
   ids. A second protocol (a Responses API, say) is a new kind there, not a branch in `chat.ts`.
 - **The AI SDK does not know context windows.** Window sizes come from `src/providers/catalog.ts` plus per-provider
   overrides; provider-reported usage is the source of truth once a request completes.
+- **An agent subtracts, and a skill is a document.** `effectiveBuiltInTools` intersects the user's set with the agent's
+  — a file that names no tools narrows nothing — and nothing else reads the agent's list, so no agent can grant a tool,
+  an approval or a step cap the user did not. A skill's frontmatter may describe it and never empower it:
+  `allowed-tools` is ignored, and the catalogue is the only thing that reaches the prompt, so a skill that wanted to
+  widen the harness would have to become an agent.
+- **The system prompt is a file the build ships, and nothing replaces it.** `src/builtin/system.md` is globbed with
+  `?raw` like the agents, rendered at `/usr/share/system.md` and passed to `buildContext` as an option. No setting holds
+  it, no agent may remove a line of it, and no `legacy…` list reconciles it: it is the contract the code acts on.
+- **Built-in agents, skills and the system prompt are repo files, not constants.** `src/builtin/` is globbed with `?raw`
+  at build time, so the shipped text is the file the user can edit in the IDE. Never inline one into a `.ts` file: the
+  point is that a wording change is a markdown change with no code in between, and `.prettierignore` keeps that wording
+  as written.
 - **Tab access is `activeTab`, and only for adding a page** — except from the panel, which no click there can grant, so
   it asks for the site itself one origin at a time, after the consent box. A context-menu click grants `activeTab` — and
   so do the toolbar button and accepting an omnibox suggestion — so extraction works for that tab. **The manifest
@@ -1188,11 +1292,10 @@ it is the only `archiver` caller and `scripts/` is not typechecked.
   the defaults, because this build has no migration path. `normalizeSettings` re-adds the built-in prompt templates and
   clears a default model whose provider is gone. Tool settings carry `enabled`/`autoApprove` for built-ins and `mcp` for
   remote servers; a malformed MCP entry is dropped on its own instead of resetting the document.
-- **The shipped system prompt follows the build.** A prompt is not only wording — the code acts on what it tells the
-  model to do — so `legacySystemPrompts` lists the texts earlier builds shipped and `normalizeSettings` replaces a
-  stored copy that still equals one of them. A prompt the user edited is kept, exactly as `templateDrifted` keeps an
-  edited template. The list is append-only: an entry describes a version that shipped, so editing one makes every such
-  profile look edited. This is not a migration and does not touch `SETTINGS_VERSION`.
+- **The system prompt is not a setting.** It lives in `src/builtin/system.md` and follows the build, and
+  `SETTINGS_VERSION` 15 removed `settings.systemPrompt` (with `defaultSystemPrompt` and `legacySystemPrompts`, which
+  existed only to reconcile a stored copy). There is no stored copy left to reconcile, and a user who wants different
+  instructions writes an agent — it appends, and the shared contract stands.
 - Adding a tool means two edits in `src/core/settings.ts` — the id list (`READ_ONLY_TOOL_IDS` / `ACTION_TOOL_IDS`) — and
   an entry in `TOOL_DEFINITIONS` (`src/browser/tools.ts`) plus its label and icon in `src/app/tool-display.ts`. A
   default-off tool needs nothing else; a default-on one is also listed in `defaultSettings()`. `normalizeSettings` drops

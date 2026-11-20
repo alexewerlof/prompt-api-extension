@@ -79,16 +79,12 @@ function modelLabel(current: ModelRef | null): string {
 	return current ? current.modelId || 'Choose model' : 'Choose model'
 }
 
-/** The bar item's block class, which is also its id in `openMenuStore`. */
-const MODEL_MENU_ID = 'model-menu__trigger'
-
-/** The meta row's trigger, kept apart so the two items each own their `aria-expanded`. */
+/** The meta row's trigger, which is the picker's only one: it is also its id in `openMenuStore`. */
 const MODEL_NAME_ID = 'composer__model'
 
 /**
- * The picker itself: a search box and one group per provider. Both triggers render this and
- * `Popover` mounts it only while its menu is open, so the search starts empty on every open
- * and the list is defined once rather than twice.
+ * The picker itself: a search box and one group per provider. `Popover` mounts it only while
+ * its menu is open, so the search starts empty on every open.
  */
 function ModelMenu({
 	settings,
@@ -271,55 +267,9 @@ function ModelMenu({
 }
 
 /**
- * The bar's Model item: the word `Model`, which opens the picker. It used to carry the model's
- * name as its value; the name now sits in the meta row beside the context meter, so the bar is
- * a row of words and the name is stated once, with the numbers.
- */
-export function ModelPicker({
-	settings,
-	current,
-	onSelect,
-	onDefaultChange,
-}: {
-	settings: AppSettings
-	current: ModelRef | null
-	onSelect: (ref: ModelRef) => void
-	onDefaultChange: (ref: ModelRef) => void
-}) {
-	const menu = useBarMenu(MODEL_MENU_ID)
-
-	return (
-		<Popover
-			open={menu.open}
-			onClose={menu.close}
-			align="start"
-			width={300}
-			flush
-			trigger={
-				<MenuButton
-					block={MODEL_MENU_ID}
-					label="Model"
-					title="Change model"
-					expanded={menu.open}
-					onClick={menu.toggle}
-					onHover={menu.hover}
-				/>
-			}
-		>
-			<ModelMenu
-				settings={settings}
-				current={current}
-				onSelect={onSelect}
-				onDefaultChange={onDefaultChange}
-				onClose={menu.close}
-			/>
-		</Popover>
-	)
-}
-
-/**
- * The model in use, first in the composer's meta row: clicking the name opens the same picker
- * as the bar's word, so the name is where the model is changed as well as where it is read.
+ * The model in use, first in the composer's meta row: clicking the name opens the picker, which
+ * is the only way in — the bar names menus and the row names what they are set to, so a second
+ * `Model` item would say the same thing twice and spend a word of the bar doing it.
  *
  * A long id ellipsises through the kit's `.menu-item__value` and carries the full id as its
  * tooltip — the pair the picker's own rows already use, so a truncated name is never a

@@ -19,12 +19,34 @@ Local rules:
   blocks from one shape; `paste.ts` owns the size rule, the title and the one refusal both attachment kinds share.
 - `markdown/sections.ts` is the splitter that turns a document into outline and chunks. It lives here rather than beside
   the extractor because this layer must not import `browser`, and `core` uses it too: a pasted text gets the same
-  outline a captured page does, so `toc` and the block cannot disagree about where a section starts.
+  outline a captured page does, so `toc` and the block cannot disagree about where a section starts. It also exports
+  `sectionExtents`, the one answer to "where does a heading's section end", which `toc` and the skill budget both read:
+  a size check with its own arithmetic would disagree with the reader about the number the limit is about.
+- `agents.ts` is an agent as a _narrowing_: `AgentDefinition`, `parseAgentFile` (the `key: value` frontmatter, not
+  YAML), `effectiveBuiltInTools` (the user's set **intersected** with the agent's — an agent can only subtract, because
+  the user's own settings are the grant) and `agentSteps` (a cap an agent may lower, never raise). `tools` is optional:
+  a file that names no tools narrows nothing, which is how the default agent takes a tool a later build adds. Every gate
+  that asks "can this turn read a file?" reads the intersection, or the answer it gives is about a tool the request does
+  not carry. There is no "no agent" state — `resolveAgent`/`resolveAgentId` fall back to `DEFAULT_AGENT_ID` (`ask`), a
+  built-in file like any other. `path` is the agent's file in the tree — `/usr/share/.agents/<id>.agent.md` or
+  `~/.agents/<id>.agent.md` — because Settings links to it instead of rendering the instructions.
+- `skills.ts` is the catalogue and its budget, and it never reads a file: `parseSkillFile`, `describeSkillsBlock` (the
+  `## Skills` text), `selectSkills`, `skillsUnavailableReason` and `skillBudgetReport`. A skill is a directory with a
+  `SKILL.md`, read with the shell — the block carries one line per enabled skill and the path, never a body. The three
+  limits (`SKILL_DESCRIPTION_MAX_CHARS`, `SKILL_SECTION_MAX_CHARS`, `SKILL_BODY_MAX_CHARS`) are constants, like
+  `PASTE_TO_FILE_CHARS`, and one reporter serves the unit test, the Settings card and `npm run bench`.
+- `selection.ts` holds the two primitives every pickable set shares — `selectionState` (the tri-state) and `setIdInList`
+  (one row's click). `tool-selection.ts` builds the tool rules on top of them and `skills.ts` consumers use them
+  directly, so a skill is never forced to import a module about tools.
 - `ContextPart.id` is a closed union shared with the meter; a page block is counted by the `page` part, not by
   `history`. `tools` is the tool definitions the request carries — counted from the same shapes `buildTools` uses
   (`toolDefinitionTokens` in `src/browser/tools.ts`), because a schema sent on every request is part of the budget and
   the pre-flight compaction check reads that figure. MCP tool schemas are deliberately not counted: they do not exist
-  until a server has answered, which is after the check.
+  until a server has answered, which is after the check. `system` is the shared prompt, taken as an option
+  (`buildContext({ systemPrompt })`) because it ships as `src/builtin/system.md` and this layer may not import the
+  bundle; `agent` and `skills` are the two parts this layer adds for the features of those names, at fixed positions —
+  the agent right after `system`, the skills block after `memory` and before `mcp` — because a new part inserted earlier
+  would move every token after it.
 - Settings are validated by zod and versioned by `SETTINGS_VERSION`; a document at any other version is replaced by the
   defaults, because there is no migration path. `normalizeSettings` is what repairs a partially invalid _current_
   document (one bad MCP server must not reset providers), so a new field needs a schema default rather than a version

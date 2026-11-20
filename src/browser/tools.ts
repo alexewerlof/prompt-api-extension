@@ -1,6 +1,8 @@
 import { tool, type ToolSet } from 'ai'
 import { z } from 'zod'
-import type { MemoryItem, PageSnapshot, PageSource } from '../core/types'
+import type { AppSettings, MemoryItem, PageSnapshot, PageSource } from '../core/types'
+import { effectiveBuiltInTools, type AgentDefinition } from '../core/agents'
+import { enabledBuiltInTools } from '../core/settings'
 import { openUrl, getTabSelection, searchWeb } from './client'
 import type { SearchDisposition } from './protocol'
 import { clipToolText, MAX_TOOL_CHARS } from '../core/tool-text'
@@ -123,6 +125,21 @@ export const PAGE_TOOL_IDS = ['shell']
 
 export function hasPageTools(enabledIds: string[]): boolean {
 	return enabledIds.some((id) => PAGE_TOOL_IDS.includes(id))
+}
+
+/**
+ * The agent whose own tool list is why the page tools are missing, or null when the user's
+ * settings are.
+ *
+ * `attachmentRefusal` and `skillsUnavailableReason` answer a missing shell by naming the agent and
+ * saying to pick another one, which is true advice only while the user's own set still offers the
+ * shell. Every chat now resolves to an agent — the default one narrows nothing — so an agent being
+ * present is not evidence: the difference between the two sets is.
+ */
+export function agentHidingPageTools(settings: AppSettings, agent?: AgentDefinition | null): string | null {
+	if (!agent || !agent.tools) return null
+	if (!hasPageTools(enabledBuiltInTools(settings))) return null
+	return hasPageTools(effectiveBuiltInTools(settings, agent)) ? null : agent.name
 }
 
 function requirePages(context: ToolContext): PageSnapshot[] {

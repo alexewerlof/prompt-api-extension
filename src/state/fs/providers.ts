@@ -1,4 +1,16 @@
-import { chatSegment, BIN_DIR, CHAT_ROOT, MEMORY_DIR, PAGE_DIR, PAGE_LIBRARY, PASTE_DIR } from '../../core/fs/mounts'
+import {
+	chatSegment,
+	BIN_DIR,
+	BUILTIN_AGENTS_DIR,
+	BUILTIN_SKILLS_DIR,
+	CHAT_ROOT,
+	MEMORY_DIR,
+	PAGE_DIR,
+	PAGE_LIBRARY,
+	PASTE_DIR,
+	SYSTEM_PROMPT_FILE,
+	SYSTEM_SHARE,
+} from '../../core/fs/mounts'
 import { renderGroup, renderPasswd } from '../../core/fs/accounts'
 import { executableFiles } from '../../core/fs/bin/executables'
 import { renderFrontmatter } from '../../core/fs/frontmatter'
@@ -10,6 +22,7 @@ import type { ChatHeader } from '../../core/log/events'
 import { foldChat } from '../../core/log/fold'
 import { renderChatJsonl } from '../../core/log/jsonl'
 import { liveMemories, normalizeMemoryDocument } from '../../core/memory'
+import { builtInAgentFiles, builtInSkillFiles, builtInSystemPrompt } from '../../builtin'
 import { allPages } from '../database'
 import { listChatHeaders, readChatRows } from '../db/chats'
 import { readMemoryDocument } from '../db/kv'
@@ -111,6 +124,12 @@ export async function providerEntries(provider: MountProviderId, dir: string): P
 			return pagesEntries(dir)
 		case 'memory':
 			return memoryEntries(dir)
+		case 'skills':
+			return skillsEntries(dir)
+		case 'agents':
+			return agentsEntries(dir)
+		case 'system':
+			return systemEntries(dir)
 	}
 }
 
@@ -445,4 +464,76 @@ async function memoryEntries(dir: string): Promise<ProviderEntry[]> {
 		mode: 0o440,
 		at: item.updatedAt,
 	}))
+}
+
+/* -------------------------------------------------------------------- system */
+
+/**
+ * The shared system prompt, as one file at `/usr/share`.
+ *
+ * It is the text every request starts with, so the user can read exactly what the model is told
+ * before any agent says a word — Settings → Context links here instead of printing it on a card,
+ * for the same reason the agent rows do. Dated by the build, like an agent: it ships with the
+ * extension and no user action changes it.
+ */
+function systemEntries(dir: string): ProviderEntry[] {
+	if (dir !== SYSTEM_SHARE) return []
+	const at = context.installedAt ?? 0
+	return [
+		{
+			name: SYSTEM_PROMPT_FILE,
+			kind: 'file',
+			text: builtInSystemPrompt,
+			mode: 0o444,
+			at,
+			size: builtInSystemPrompt.length,
+		},
+	]
+}
+
+/* -------------------------------------------------------------------- agents */
+
+/**
+ * The agents that ship with the extension, as one markdown file each.
+ *
+ * Rendered from the bundle at `/usr/share/.agents`, which is where a user looks for them and
+ * what Settings links to: an agent's instructions are content, so the page that lists an agent
+ * opens its file rather than printing the paragraph a second time. Dated by the build, like
+ * `/bin` — an agent ships with the extension and no user action changes one.
+ */
+function agentsEntries(dir: string): ProviderEntry[] {
+	if (dir !== BUILTIN_AGENTS_DIR) return []
+	const at = context.installedAt ?? 0
+	return builtInAgentFiles.map((file) => ({
+		name: file.name,
+		kind: 'file',
+		text: file.text,
+		mode: 0o444,
+		at,
+		size: file.text.length,
+	}))
+}
+
+/* -------------------------------------------------------------------- skills */
+
+/**
+ * The skills that ship with the extension, as the files the catalogue names.
+ *
+ * A built-in skill has to be *readable by the model* — the block prints a path and the shell
+ * opens it — so it cannot live in the user's data directory. `/usr/share/skills` is where a
+ * Linux package puts exactly this, and it is rendered from the bundle rather than
+ * stored: nothing is written, so the tree and the panel cannot disagree about what a skill says.
+ *
+ * Dated by the build, like `/bin`: a skill ships with the extension, and no user action changes
+ * one. A reference beside the `SKILL.md` lists at the same depth it does in a user's directory,
+ * so `ls -l` reads the same in both.
+ */
+function skillsEntries(dir: string): ProviderEntry[] {
+	if (dir !== BUILTIN_SKILLS_DIR && !dir.startsWith(`${BUILTIN_SKILLS_DIR}/`)) return []
+	const at = context.installedAt ?? 0
+	const files = builtInSkillFiles.map((file) => ({
+		segments: [file.skillId, ...file.name.split('/')],
+		file: { text: file.text, mode: 0o444, at, size: file.text.length },
+	}))
+	return treeEntries(files, dir.slice(BUILTIN_SKILLS_DIR.length).split('/').filter(Boolean))
 }

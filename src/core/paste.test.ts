@@ -69,6 +69,17 @@ describe('attachmentRefusal', () => {
 			'stays in the prompt',
 		)
 	})
+
+	it('names the agent when an agent’s own tool list is why the shell is missing', () => {
+		// "Enable the shell" would be wrong advice here: it is already on, and this agent cannot use it.
+		const message = attachmentRefusal(
+			{ model, providerFound: true, shell: false, agent: 'Secure page scraper' },
+			'page',
+		)
+		expect(message).toContain('Secure page scraper')
+		expect(message).toContain('Pick another agent')
+		expect(message).not.toContain('Settings → Tools')
+	})
 })
 
 describe('pasteTooLarge', () => {

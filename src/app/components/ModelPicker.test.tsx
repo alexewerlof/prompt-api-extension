@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render } from '@testing-library/react'
 import type { AppSettings, ModelRef, ProviderSettings } from '../../core/types'
 import { insecureEndpoint } from '../../core/endpoint'
 import { defaultSettings } from '../../core/settings'
-import { ModelName, ModelPicker } from './ModelPicker'
+import { ModelName } from './ModelPicker'
 
 afterEach(cleanup)
 
@@ -29,9 +29,9 @@ function openPicker(
 	const onSelect = vi.fn()
 	const onDefaultChange = vi.fn()
 	const view = render(
-		<ModelPicker settings={settings} current={current} onSelect={onSelect} onDefaultChange={onDefaultChange} />,
+		<ModelName settings={settings} current={current} onSelect={onSelect} onDefaultChange={onDefaultChange} />,
 	)
-	fireEvent.click(view.container.querySelector('.model-menu__trigger') as HTMLElement)
+	fireEvent.click(view.container.querySelector('.composer__model') as HTMLElement)
 	return { ...view, onSelect, onDefaultChange }
 }
 
@@ -40,7 +40,7 @@ function rows(container: HTMLElement): HTMLElement[] {
 	return [...container.querySelectorAll<HTMLElement>('.popover__model')]
 }
 
-describe('ModelPicker', () => {
+describe('ModelName', () => {
 	it('shows the figures the server reported, without an estimate mark', () => {
 		const { container } = openPicker([
 			provider({
@@ -243,7 +243,7 @@ describe('the model name in the meta row', () => {
 		expect(container.querySelector('.composer__model .menu-item__value')?.textContent).toBe('Choose model')
 	})
 
-	it('opens the same panel as the bar, and picks a model', () => {
+	it('opens the panel, and picks a model', () => {
 		const ref = { providerId: 'local', modelId: 'gemma-4-12B-it' }
 		const { container, onSelect } = showName(null)
 
@@ -252,15 +252,5 @@ describe('the model name in the meta row', () => {
 		fireEvent.click(container.querySelector('.popover__item--model') as HTMLElement)
 		expect(onSelect).toHaveBeenCalledWith(ref)
 		expect(container.querySelector('.popover')).toBeNull()
-	})
-})
-
-describe('the bar item', () => {
-	it('is the word Model, and does not repeat the name beside it', () => {
-		const { container } = openPicker([provider()], { providerId: 'local', modelId: 'gemma-4-12B-it' })
-
-		const trigger = container.querySelector('.model-menu__trigger') as HTMLElement
-		expect(trigger.querySelector('.menu-item__label')?.textContent).toBe('Model')
-		expect(trigger.querySelector('.menu-item__value')).toBeNull()
 	})
 })

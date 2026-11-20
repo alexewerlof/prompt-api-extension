@@ -106,6 +106,9 @@ export function foldChat(header: ChatHeader, events: readonly ChatEvent[]): Conv
 	let model = header.model
 	let createdAt = header.createdAt
 	let summary = header.summary
+	/** Absent means the user never chose, which the panel reads as "the built-in skills". */
+	let agent: string | null | undefined
+	let skills: string[] | undefined
 
 	const messages: ChatMessage[] = []
 	const byId = new Map<string, ChatMessage>()
@@ -124,6 +127,12 @@ export function foldChat(header: ChatHeader, events: readonly ChatEvent[]): Conv
 				break
 			case 'chat.model':
 				model = event.model
+				break
+			case 'chat.agent':
+				agent = event.agent
+				break
+			case 'chat.skills':
+				skills = [...event.skills]
 				break
 			case 'chat.summarized':
 				summary = event.summary
@@ -240,5 +249,16 @@ export function foldChat(header: ChatHeader, events: readonly ChatEvent[]): Conv
 		if (message.status === 'streaming') message.status = 'aborted'
 	}
 
-	return { id: header.id, title, createdAt, updatedAt: header.updatedAt, model, messages, summary, contextTokens: 0 }
+	return {
+		id: header.id,
+		title,
+		createdAt,
+		updatedAt: header.updatedAt,
+		model,
+		messages,
+		summary,
+		...(agent !== undefined ? { agent } : {}),
+		...(skills !== undefined ? { skills } : {}),
+		contextTokens: 0,
+	}
 }

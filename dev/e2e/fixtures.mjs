@@ -8,7 +8,7 @@ export const AUTO_APPROVED_TOOLS = ALL_TOOLS.filter((id) => id !== 'remember')
 export function localSettings(endpoint, overrides = {}) {
 	const model = overrides.model ?? 'fake-model'
 	return {
-		version: 14,
+		version: 15,
 		providers: [
 			{
 				id: 'local',
@@ -31,7 +31,6 @@ export function localSettings(endpoint, overrides = {}) {
 		memory: { enabled: true, injectShare: 0.15, autoLimit: 3 },
 		rendering: { math: true },
 		ui: { theme: 'light', submitKey: 'enter', fontSize: 'medium' },
-		systemPrompt: 'You are a test assistant. Answer from the added pages.',
 		...overrides,
 	}
 }

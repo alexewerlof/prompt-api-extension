@@ -113,6 +113,20 @@ export function Controls() {
 				</Row>
 			</Group>
 
+			{/* A button that reads as a link inside a sentence: the "this path" in a hint that
+			    offers to open where the thing lives. */}
+			<Group title="Link button" classes=".link-button">
+				<Row>
+					<span className="faint">
+						One file per agent in{' '}
+						<button type="button" className="link-button">
+							/home/user/.agents
+						</button>
+						, and it appears here.
+					</span>
+				</Row>
+			</Group>
+
 			<Group title="Segmented control" classes=".segmented · .segmented__item[aria-pressed]">
 				<Row>
 					<span className="segmented" role="group" aria-label="View">
@@ -201,10 +215,10 @@ export function Controls() {
 
 			<Group title="Textarea" classes=".textarea (.field--stacked)">
 				<TextAreaField
-					label="System prompt"
+					label="Instructions"
 					value={area}
 					onChange={setArea}
-					hint="Sent first on every request, and the first thing the model reads."
+					hint="A multi-line field: the text wraps and the box scrolls past its own height."
 				/>
 			</Group>
 

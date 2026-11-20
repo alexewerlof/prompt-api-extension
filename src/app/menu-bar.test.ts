@@ -28,8 +28,8 @@ describe('menu bar', () => {
 
 		// The click on another item opens that item's menu.
 		toggleMenu('tools-menu__trigger')
-		toggleMenu('model-menu__trigger')
-		expect(openMenuStore.get()).toBe('model-menu__trigger')
+		toggleMenu('skills-menu__trigger')
+		expect(openMenuStore.get()).toBe('skills-menu__trigger')
 	})
 
 	it('leaves the bar inert on hover while no menu is open', () => {
@@ -47,11 +47,11 @@ describe('menu bar', () => {
 	})
 
 	it('closes only its own menu', () => {
-		openMenu('model-menu__trigger')
+		openMenu('skills-menu__trigger')
 		closeMenu('tools-menu__trigger')
-		expect(openMenuStore.get()).toBe('model-menu__trigger')
+		expect(openMenuStore.get()).toBe('skills-menu__trigger')
 
-		closeMenu('model-menu__trigger')
+		closeMenu('skills-menu__trigger')
 		expect(openMenuStore.get()).toBe(null)
 	})
 

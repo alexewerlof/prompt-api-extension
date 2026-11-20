@@ -55,6 +55,24 @@ export interface ChatModelEvent {
 }
 
 /**
+ * The agent a chat answers with, or null for the base prompt and every enabled tool.
+ *
+ * A chat-level fact rather than a per-turn one, like `chat.model`: it is what the composer shows
+ * and what the next turn will use. The prompt it produced is on `request.sent`, so a chat that
+ * switched agents mid-way is still auditable run by run.
+ */
+export interface ChatAgentEvent {
+	type: 'chat.agent'
+	agent: string | null
+}
+
+/** The skills a chat may use, by id. An empty list means none, which is a choice too. */
+export interface ChatSkillsEvent {
+	type: 'chat.skills'
+	skills: string[]
+}
+
+/**
  * One user turn: the prompt as the user sent it, the pages that joined it, and the tab that
  * was beside the panel at the moment they pressed Submit.
  */
@@ -97,6 +115,10 @@ export interface RequestSentEvent {
 	/** The token breakdown the context meter showed, so the two can never disagree. */
 	parts: Array<Pick<ContextPart, 'id' | 'label' | 'tokens'>>
 	tools: string[]
+	/** The agent whose instructions this request carried, when one was selected. */
+	agent?: string
+	/** The skills its `## Skills` block listed. Absent when the block was not sent. */
+	skills?: string[]
 	maxOutputTokens?: number
 	thinking?: ThinkingSelection
 }
@@ -204,6 +226,8 @@ export type ChatEventBody =
 	| ChatCreatedEvent
 	| ChatRetitledEvent
 	| ChatModelEvent
+	| ChatAgentEvent
+	| ChatSkillsEvent
 	| TurnStartedEvent
 	| MessageStartedEvent
 	| RequestSentEvent

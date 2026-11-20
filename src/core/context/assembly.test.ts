@@ -1,11 +1,31 @@
 import { describe, expect, it } from 'vitest'
-import { buildContext, messagesAfterSummary, messageText, pagesForPrompt, toModelMessages } from './assembly'
+import {
+	buildContext as assemble,
+	messagesAfterSummary,
+	messageText,
+	pagesForPrompt,
+	toModelMessages,
+	type AssembledContext,
+	type BuildContextOptions,
+} from './assembly'
 import { describeOpenTabHint } from './prompt-tab'
 import { createBudget } from './tokens'
 import type { AppSettings, ChatMessage, Conversation, MemoryItem, PageSnapshot, PromptTab } from '../types'
 import { defaultSettings } from '../settings'
+import { builtInSystemPrompt } from '../../builtin'
 
 const budget = createBudget(20_000, 0.2, 0.75)
+
+/**
+ * Every case here sends the real system prompt.
+ *
+ * `assembly.ts` takes it as an option rather than reading a setting, because the prompt is a file
+ * in the bundle and this layer must stay free of it; stating it once here keeps the cases about
+ * the part each one is named after, and lets the agent cases assert against the real text
+ * ("You are Local Browser AI") instead of a fixture.
+ */
+const buildContext = (options: Omit<BuildContextOptions, 'systemPrompt'>): AssembledContext =>
+	assemble({ ...options, systemPrompt: builtInSystemPrompt })
 
 function page(overrides: Partial<PageSnapshot> = {}): PageSnapshot {
 	return {
@@ -616,8 +636,8 @@ describe('buildContext memory', () => {
 		expect(ids.indexOf('memory')).toBeGreaterThan(ids.indexOf('environment'))
 		expect(context.system).toContain('## Memory')
 		expect(context.system).toContain('Prefers tabs and no semicolons.')
-		// The user's system prompt still leads, so memory is additive.
-		expect(context.system.startsWith(defaultSettings().systemPrompt)).toBe(true)
+		// The shared system prompt still leads, so memory is additive.
+		expect(context.system.startsWith(builtInSystemPrompt)).toBe(true)
 
 		const part = context.parts.find((entry) => entry.id === 'memory')
 		expect(part?.label).toBe('Memory')
@@ -639,5 +659,126 @@ describe('buildContext memory', () => {
 		})
 		expect(context.system).not.toContain('Prefers tabs and no semicolons.')
 		expect(context.parts.some((part) => part.id === 'memory')).toBe(false)
+	})
+})
+describe('an agent', () => {
+	const agent = {
+		id: 'deep-research',
+		name: 'Deep research',
+		description: 'Searches the web.',
+		instructions: 'Work from sources, never from memory.',
+		tools: ['search_web', 'shell'],
+	}
+
+	it('appends its instructions right after the base prompt', () => {
+		const context = buildContext({
+			conversation: conversation(),
+			settings: defaultSettings(),
+			budget,
+			pages: [],
+			query: '',
+			toolsEnabled: true,
+			agent,
+		})
+		const ids = context.parts.map((part) => part.id)
+		expect(ids.indexOf('agent')).toBe(ids.indexOf('system') + 1)
+		expect(context.system).toContain('Work from sources, never from memory.')
+		// Appended, never replaced: the base prompt's page rules are still there.
+		expect(context.system).toContain('You are Local Browser AI')
+		expect(context.system.indexOf('You are Local Browser AI')).toBeLessThan(
+			context.system.indexOf('Work from sources'),
+		)
+		expect(context.parts.find((part) => part.id === 'agent')?.label).toBe('Deep research')
+	})
+
+	it('is absent when no agent is resolved, leaving the prompt byte-identical', () => {
+		const withoutAgent = buildContext({
+			conversation: conversation(),
+			settings: defaultSettings(),
+			budget,
+			pages: [],
+			query: '',
+			toolsEnabled: true,
+		})
+		const withNull = buildContext({
+			conversation: conversation(),
+			settings: defaultSettings(),
+			budget,
+			pages: [],
+			query: '',
+			toolsEnabled: true,
+			agent: null,
+		})
+		expect(withNull.system).toBe(withoutAgent.system)
+		expect(withNull.parts.some((part) => part.id === 'agent')).toBe(false)
+	})
+})
+
+describe('skills', () => {
+	const skill = {
+		id: 'long-document',
+		name: 'long-document',
+		description: 'Read a long page one section at a time.',
+		path: '/usr/share/skills/long-document/SKILL.md',
+		dir: '/usr/share/skills/long-document',
+		builtIn: true,
+		resourceCount: 0,
+	}
+
+	it('sends the catalogue only, with the path to read the body', () => {
+		const context = buildContext({
+			conversation: conversation(),
+			settings: defaultSettings(),
+			budget,
+			pages: [],
+			query: '',
+			toolsEnabled: true,
+			skills: [skill],
+		})
+		expect(context.system).toContain('## Skills')
+		expect(context.system).toContain('/usr/share/skills/long-document/SKILL.md')
+		expect(context.parts.find((part) => part.id === 'skills')?.label).toBe('1 skill')
+	})
+
+	it('sits after memory and before the MCP note, so the prefix has one order', () => {
+		const base: AppSettings = defaultSettings()
+		const alwaysOn: MemoryItem = {
+			id: 'memory_1',
+			title: 'Editor',
+			text: 'Prefers tabs and no semicolons.',
+			mode: 'always',
+			scope: 'global',
+			createdAt: 1,
+			updatedAt: 1,
+		}
+		const context = buildContext({
+			conversation: conversation(),
+			settings: base,
+			budget,
+			pages: [],
+			query: 'format',
+			toolsEnabled: true,
+			memories: [alwaysOn],
+			memoryToolsEnabled: false,
+			skills: [skill],
+			mcpServers: ['Mock tools'],
+		})
+		const ids = context.parts.map((part) => part.id)
+		expect(ids.indexOf('skills')).toBeGreaterThan(ids.indexOf('memory'))
+		expect(ids.indexOf('skills')).toBeLessThan(ids.indexOf('mcp'))
+	})
+
+	it('adds nothing at all when no skill is enabled', () => {
+		const context = buildContext({
+			conversation: conversation(),
+			settings: defaultSettings(),
+			budget,
+			pages: [],
+			query: '',
+			toolsEnabled: true,
+			skills: [],
+		})
+		expect(context.system).not.toContain('## Skills')
+		expect(context.parts.some((part) => part.id === 'skills')).toBe(false)
 	})
 })

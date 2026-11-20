@@ -110,7 +110,7 @@ describe('runShellCommand', () => {
 
 	it('lists the mounts at the root', async () => {
 		const output = (await runShellCommand('ls /')).output.split('\n')
-		expect(output.slice(1)).toEqual(['bin', 'etc', 'home', 'proc', 'tmp', 'var'])
+		expect(output.slice(1)).toEqual(['bin', 'etc', 'home', 'proc', 'tmp', 'usr', 'var'])
 	})
 
 	it('shows the mode and owner column that says what the model may do', async () => {
@@ -221,7 +221,7 @@ describe('runShellCommand', () => {
 	it('narrows a real listing through a pipe', async () => {
 		// The whole point of the change, against the stored tree rather than an in-memory port.
 		const result = await runShellCommand('ls / | tail -n 2')
-		expect(result.output).toBe(`${CWD}$ ls / | tail -n 2\ntmp\nvar\n`)
+		expect(result.output).toBe(`${CWD}$ ls / | tail -n 2\nusr\nvar\n`)
 		expect(result.pipelines).toHaveLength(1)
 	})
 })

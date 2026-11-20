@@ -256,6 +256,20 @@ export interface Conversation {
 	model: ModelRef | null
 	messages: ChatMessage[]
 	summary: ConversationSummary | null
+	/**
+	 * The agent this chat answers with, by id, or null for the base prompt and every enabled
+	 * tool. Absent means the user has never chosen one.
+	 *
+	 * It lives on the conversation rather than on each turn for the same reason `model` does:
+	 * it is what the composer shows and what the next turn will use. The prompt it produced is
+	 * on `request.sent`, so a chat that switched mid-way is still auditable.
+	 */
+	agent?: string | null
+	/**
+	 * The skills this chat may use, by id. Absent means "never chosen", which the panel reads
+	 * as the built-in skills; an empty list is a deliberate "none".
+	 */
+	skills?: string[]
 	/** Last known token usage of the assembled context (not persisted for long). */
 	contextTokens: number
 }
@@ -273,6 +287,14 @@ export interface QueuedPrompt {
 	promptTemplateId?: string
 	/** The tab on screen when the user pressed Submit, not the one there when it drains. */
 	tab?: PromptTab
+	/**
+	 * The agent and skills the composer held when the user pressed Submit.
+	 *
+	 * Frozen here for the same reason the tab is: a prompt may wait minutes in the queue, and
+	 * the agent decides the prompt and the tools the turn is sent with.
+	 */
+	agent?: string | null
+	skills?: string[]
 	createdAt: number
 }
 
@@ -464,7 +486,7 @@ export interface RenderingSettings {
 }
 
 export interface AppSettings {
-	version: 14
+	version: 15
 	providers: ProviderSettings[]
 	defaultModel: ModelRef | null
 	context: ContextSettings
@@ -473,7 +495,6 @@ export interface AppSettings {
 	memory: MemorySettings
 	rendering: RenderingSettings
 	ui: UiSettings
-	systemPrompt: string
 }
 
 /* --------------------------------------------------------------- capabilities */

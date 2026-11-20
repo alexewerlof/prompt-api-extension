@@ -10,6 +10,8 @@ import { freezePage, renderPageBlock } from '../../src/core/context/page-block'
 import { estimateTokens } from '../../src/core/context/tokens'
 import { extractPageInPageContext } from '../../src/browser/extract/inject/index'
 import { processExtraction } from '../../src/browser/extract/pipeline'
+import { builtInSkillText, builtInSkills } from '../../src/builtin'
+import { describeSkillsBlock, skillBudgetReport, SKILLS_BLOCK_MAX_TOKENS } from '../../src/core/skills'
 
 interface Fixture {
 	name: string
@@ -178,5 +180,39 @@ describe('page representation benchmark', () => {
 			})),
 			['fixture', 'representation', 'tokens', 'marker'],
 		)
+	})
+})
+
+/**
+ * What the skills cost.
+ *
+ * A skill is paid twice: its catalogue line on every request, and one `toc -s` read when the
+ * model follows it. Both are bounded in `core/skills.ts`, and this is the table that says what
+ * the shipped set actually costs — run it before adding a built-in skill or padding one.
+ */
+describe('skills benchmark', () => {
+	it('prints the catalogue and one read per built-in skill', () => {
+		const block = describeSkillsBlock(builtInSkills)
+		const rows = builtInSkills.map((skill) => {
+			const text = builtInSkillText(skill.id) ?? ''
+			const report = skillBudgetReport({ description: skill.description, text })
+			return {
+				skill: skill.id,
+				'catalogue line': estimateTokens(`- ${skill.id} — ${skill.description} → ${skill.path}`),
+				'description ch': report.descriptionChars,
+				'largest section ch': report.largestSectionChars,
+				'body ch': report.bodyChars,
+				verdict: report.level,
+			}
+		})
+		console.table(rows)
+		console.table([
+			{
+				'block tokens': block.tokens,
+				'block budget': SKILLS_BLOCK_MAX_TOKENS,
+				skills: block.included.length,
+				omitted: block.omitted,
+			},
+		])
 	})
 })

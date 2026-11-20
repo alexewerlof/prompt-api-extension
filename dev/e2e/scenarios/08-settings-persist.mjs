@@ -37,7 +37,7 @@ export async function run(ctx) {
 
 	await page.locator('.settings__nav-item:has-text("Context")').click()
 	await page.waitForSelector('.settings__content >> text=Compaction')
-	// The tool-step cap stays in General and the system prompt moved here, above compaction.
+	// The tool-step cap stays in General and the system prompt card lives here, above compaction.
 	// Match the card title, not the section intro, which also mentions the system prompt.
 	assert.equal(await page.locator('.settings__content >> text=Maximum tool steps per answer').count(), 0)
 	assert.equal(await page.locator('.group__title', { hasText: 'System prompt' }).count(), 1)

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
 	BookMarked,
+	Bot,
 	CpuAi,
 	FolderTree,
 	MemoryStick,
@@ -9,6 +10,7 @@ import {
 	Puzzle,
 	Settings,
 	Shield,
+	Sparkles,
 	SquareArrowOutUpRight,
 	Wrench,
 	type LucideIcon,
@@ -32,7 +34,9 @@ import { settingsStatusStore, settingsStore } from '../state/settings'
 import { useStore } from '../app/useStore'
 import { ProvidersSection } from './ProvidersSection'
 import { PromptTemplatesSection } from './PromptTemplatesSection'
+import { AgentsSection } from './AgentsSection'
 import { ToolsSection } from './ToolsSection'
+import { SkillsSection } from './SkillsSection'
 import { MemorySection } from './MemorySection'
 import { ContextSection } from './ContextSection'
 import { GeneralSection } from './GeneralSection'
@@ -44,7 +48,9 @@ const SECTION_ICONS: Record<SettingsSectionId, LucideIcon> = {
 	appearance: Palette,
 	providers: CpuAi,
 	templates: BookMarked,
+	agents: Bot,
 	tools: Wrench,
+	skills: Sparkles,
 	memory: MemoryStick,
 	context: Notebook,
 }
@@ -202,7 +208,9 @@ export function SettingsApp() {
 					{section === 'appearance' && <AppearanceSection settings={settings} />}
 					{section === 'providers' && <ProvidersSection settings={settings} />}
 					{section === 'templates' && <PromptTemplatesSection settings={settings} />}
+					{section === 'agents' && <AgentsSection />}
 					{section === 'tools' && <ToolsSection settings={settings} />}
+					{section === 'skills' && <SkillsSection />}
 					{section === 'memory' && <MemorySection settings={settings} />}
 					{section === 'context' && <ContextSection settings={settings} />}
 				</div>

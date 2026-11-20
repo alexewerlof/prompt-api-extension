@@ -90,7 +90,7 @@ async function reallyRun(ctx, server) {
 	assert.equal(await focused(), false, 'a resize must not be taken by the prompt')
 
 	// A menu is not prompt chrome either, so neither its item nor its surface moves focus.
-	await page.locator('.model-menu__trigger').click()
+	await page.locator('.skills-menu__trigger').click()
 	await page.waitForSelector('.popover')
 	assert.equal(await focused(), false, 'opening a menu must not focus the prompt')
 	await page.keyboard.press('Escape')

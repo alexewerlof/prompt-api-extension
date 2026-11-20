@@ -60,7 +60,7 @@ export async function run(ctx) {
 		const content =
 			typeof toolMessage.content === 'string' ? toolMessage.content : JSON.stringify(toolMessage.content)
 		assert.match(content, /\$ ls \/ \| tail -n 3/)
-		assert.match(content, /proc/)
+		assert.match(content, /usr/)
 		assert.match(content, /var/)
 		assert.doesNotMatch(content, /\betc\b/)
 		// The result is the shell's text, not an object: no JSON wrapper, and the command is

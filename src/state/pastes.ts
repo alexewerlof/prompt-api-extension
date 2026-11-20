@@ -3,11 +3,13 @@ import { pasteFileName } from '../core/fs/library'
 import { PASTE_DIR } from '../core/fs/mounts'
 import { splitIntoSections } from '../core/markdown/sections'
 import { attachmentRefusal, pasteTitle, pasteTooLarge, shouldFilePaste } from '../core/paste'
-import { enabledBuiltInTools, normalizeSettings } from '../core/settings'
+import { normalizeSettings } from '../core/settings'
+import { effectiveBuiltInTools } from '../core/agents'
 import type { CapturedPage, PageSnapshot } from '../core/types'
 import { createId, now } from '../core/util'
-import { hasPageTools } from '../browser/tools'
+import { hasPageTools, agentHidingPageTools } from '../browser/tools'
 import { appendPage, conversationStore } from './chat'
+import { composerAgent } from './agents'
 import { pasteErrorStore } from './composer'
 import { MAX_FILE_CHARS } from './fs/fs'
 import { nextPageHandle } from './pages'
@@ -56,11 +58,16 @@ export function pasteFileRefusal(text: string): string | null {
 	const settings = normalizeSettings(settingsStore.get())
 	const conversation = conversationStore.get()
 	const reference = conversation.model ?? settings.defaultModel
+	const agent = composerAgent(conversation)
+	// The agent is only to blame when its own list removed the shell; the default one removes
+	// nothing, so "pick another agent" would be wrong advice for a setting that is already on.
+	const hiddenBy = agentHidingPageTools(settings, agent)
 	const refusal = attachmentRefusal(
 		{
 			model: reference,
 			providerFound: reference ? settings.providers.some((entry) => entry.id === reference.providerId) : false,
-			shell: hasPageTools(enabledBuiltInTools(settings)),
+			shell: hasPageTools(effectiveBuiltInTools(settings, agent)),
+			...(hiddenBy ? { agent: hiddenBy } : {}),
 		},
 		'paste',
 	)

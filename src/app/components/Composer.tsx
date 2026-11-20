@@ -14,12 +14,19 @@ import {
 	dismissPasteError,
 	draftStore,
 	pasteErrorStore,
+	pendingAgentStore,
+	pendingSkillsStore,
 	promptTemplateStore,
 	setDraft,
 } from '../../state/composer'
 import { filePastedText, pasteFileRefusal } from '../../state/pastes'
 import { queueStore, removeQueuedPrompt } from '../../state/queue'
 import { updateSettings } from '../../state/settings'
+import { agentsStore } from '../../state/agents'
+import { defaultEnabledSkills, skillsStore } from '../../state/skills'
+import { effectiveBuiltInTools, resolveAgent } from '../../core/agents'
+import { skillsUnavailableReason } from '../../core/skills'
+import { agentHidingPageTools, hasPageTools } from '../../browser/tools'
 import { estimateTokens } from '../../core/context/tokens'
 import { shouldFilePaste } from '../../core/paste'
 import { thinkingForModel } from '../../core/settings'
@@ -29,8 +36,9 @@ import { clampSize, resizeLimits, sizeForChrome } from '../resize'
 import { usePaneResize } from '../use-pane-resize'
 import { ContextMeter } from './ContextMeter'
 import { PagesMenu } from './PagesMenu'
-import { PromptTemplateMenu, ToolsMenu } from './ComposerMenus'
-import { ModelName, ModelPicker } from './ModelPicker'
+import { PromptTemplateMenu, SkillsMenu, ToolsMenu } from './ComposerMenus'
+import { AgentName } from './AgentPicker'
+import { ModelName } from './ModelPicker'
 import { ThinkingMenu } from './ThinkingMenu'
 import { useStore } from '../useStore'
 import type { TabInfo } from '../../browser/protocol'
@@ -87,6 +95,21 @@ export function Composer({
 	const activeTemplate = useStore(promptTemplateStore)
 	const queue = useStore(queueStore)
 	const pasteError = useStore(pasteErrorStore)
+	const agents = useStore(agentsStore)
+	const skills = useStore(skillsStore)
+	const pendingAgent = useStore(pendingAgentStore)
+	const pendingSkills = useStore(pendingSkillsStore)
+
+	/**
+	 * The agent and skills the next prompt would carry.
+	 *
+	 * A pending choice wins, because the user made it in this menu; otherwise the chat's own
+	 * value stands, and a chat that never chose answers with the default agent — the picker's
+	 * name is never empty. Neither is committed here — `submitPrompt` freezes them with the turn —
+	 * so flipping back and forth costs nothing and leaves the cached prefix alone.
+	 */
+	const agent = resolveAgent(agents, pendingAgent !== undefined ? pendingAgent : conversation.agent)
+	const enabledSkills = pendingSkills ?? conversation.skills ?? defaultEnabledSkills()
 	const textareaRef = useRef<HTMLTextAreaElement>(null)
 	const composerRef = useRef<HTMLDivElement>(null)
 	const [slashOpen, setSlashOpen] = useState(false)
@@ -429,14 +452,24 @@ export function Composer({
 
 					<ToolsMenu
 						settings={settings}
+						agent={agent}
 						onChange={(tools) => updateSettings((current) => ({ ...current, tools }))}
 					/>
 
-					<ModelPicker
-						settings={settings}
-						current={modelRef}
-						onSelect={onModelChange}
-						onDefaultChange={setDefaultModel}
+					{/* The count is the point: every enabled skill costs a line on every request, so
+					    the figure sits on the bar where the prompt is typed rather than in the meter.
+					    A skill is a file, so a turn with no shell sends none of them and the menu
+					    says why instead of offering a catalogue nothing could read. */}
+					<SkillsMenu
+						skills={skills}
+						enabled={enabledSkills}
+						onChange={(ids) => pendingSkillsStore.set(ids)}
+						disabledReason={
+							skillsUnavailableReason({
+								shell: hasPageTools(effectiveBuiltInTools(settings, agent)),
+								agent: agentHidingPageTools(settings, agent),
+							}) ?? undefined
+						}
 					/>
 
 					{info && provider && modelRef && (
@@ -491,10 +524,19 @@ export function Composer({
 				</div>
 			</div>
 
-			{/* The row under the prompt: the model in use, what the context costs, then the actions.
-			    The send button left the prompt band so the accent ring can wrap the prompt alone —
-			    a ring around a button says the button is where typing goes. */}
+			{/* The row under the prompt: who answers — the agent, then the model — then what the
+			    context costs, then the actions. The send button left the prompt band so the accent
+			    ring can wrap the prompt alone: a ring around a button says the button is where
+			    typing goes. Both names open their picker, and both are here because the menu bar
+			    names menus while this row names what they are set to. */}
 			<div className="composer__meta">
+				<AgentName agents={agents} current={agent} onSelect={(id) => pendingAgentStore.set(id)} />
+				{/* Two names side by side would read as one phrase without this: who answers, and with
+				    what. It is a separator, not a control, so it is hidden from the reader that cannot
+				    use it. */}
+				<span className="composer__meta-sep faint" aria-hidden="true">
+					·
+				</span>
 				<ModelName
 					settings={settings}
 					current={modelRef}

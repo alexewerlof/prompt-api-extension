@@ -18,6 +18,7 @@ import {
 	mountRoots,
 	ROOT_MOUNT,
 	SCRATCH,
+	SYSTEM_PROMPT_PATH,
 } from './mounts'
 
 describe('findMount', () => {
@@ -54,6 +55,14 @@ describe('findMount', () => {
 	it('gives the shell commands a /bin of their own, one level deep', () => {
 		expect(findMount(BIN_DIR)?.path).toBe(BIN_DIR)
 		expect(findMount(`${BIN_DIR}/grep`)?.path).toBe(BIN_DIR)
+	})
+
+	it('gives the shared system prompt a file of its own under /usr/share', () => {
+		// One path for the tree, the Settings link and the renderer: the prompt is a document the
+		// user can open, not a field on a settings card.
+		expect(SYSTEM_PROMPT_PATH).toBe('/usr/share/system.md')
+		expect(findMount(SYSTEM_PROMPT_PATH)?.path).toBe('/usr/share')
+		expect(isWritableMountPoint('/usr/share')).toBe(false)
 	})
 })
 

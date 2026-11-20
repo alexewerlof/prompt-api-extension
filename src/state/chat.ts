@@ -16,7 +16,6 @@ import type {
 import { Store } from '../core/store'
 import { createId, now } from '../core/util'
 import {
-	enabledBuiltInTools,
 	getProvider,
 	hasEnabledTools,
 	isOfferedModel,
@@ -24,11 +23,16 @@ import {
 	resolveDefaultModel,
 	thinkingForModel,
 } from '../core/settings'
+import { agentSteps, effectiveBuiltInTools, resolveAgent, resolveAgentId } from '../core/agents'
+import { selectSkills } from '../core/skills'
+import { builtInSystemPrompt } from '../builtin'
+import { agentsStore } from './agents'
+import { defaultEnabledSkills, skillsStore } from './skills'
 import { buildContext, messageText, type ContextPart } from '../core/context/assembly'
 import { buildSummaryPrompt, planCompaction, usageRatio } from '../core/context/compaction'
 import { createBudget, estimateTokens, type TokenBudget } from '../core/context/tokens'
 import type { ChatEventBody } from '../core/log/events'
-import { buildTools, toolDefinitionTokens, type ToolContext } from '../browser/tools'
+import { buildTools, hasPageTools, toolDefinitionTokens, type ToolContext } from '../browser/tools'
 import { getModelInfo, modelContextWindow, normalizeThinking, type ModelInfo } from '../providers/catalog'
 import { AppError, toAppError } from '../providers/errors'
 import { buildProviderOptions, createLanguageModel } from '../providers/registry'
@@ -63,6 +67,13 @@ import {
 	restorePromptFront,
 	takeNextQueuedPrompt,
 } from './queue'
+import { pendingAgentStore, pendingSkillsStore } from './composer'
+
+/** Drop a pending agent or skills choice, so the chat on screen is what the composer shows. */
+function clearPendingSelection(): void {
+	pendingAgentStore.set(undefined)
+	pendingSkillsStore.set(undefined)
+}
 
 /* --------------------------------------------------------------------- state */
 
@@ -249,6 +260,16 @@ function publishContext(
 	const contextWindow = resolved ? windowFor(resolved) : 8192
 	const lastUser = [...conversation.messages].reverse().find((message) => message.role === 'user')
 	const query = lastUser ? messageText(lastUser) : ''
+	// The agent decides which tools this chat may offer, so the meter, the request and the
+	// page-add gate all read the same intersection rather than the user's whole set. Every chat
+	// resolves to one — the default is the built-in `Ask` — so the prompt always names who answers.
+	const agent = resolveAgent(agentsStore.get(), conversation.agent)
+	const tools = effectiveBuiltInTools(settings, agent)
+	// A skill is a file, so a turn without the shell cannot use one: the block would name paths
+	// nothing could open, which is a handle with no reader.
+	const skills = hasPageTools(tools)
+		? selectSkills(skillsStore.get(), conversation.skills ?? defaultEnabledSkills())
+		: []
 	// Must match the submit path: a model with tools enabled but none of them available
 	// cannot act on a page outline either.
 	const toolsEnabled = toolsEnabledOverride ?? hasEnabledTools(settings)
@@ -261,14 +282,18 @@ function publishContext(
 		conversation,
 		settings,
 		budget,
+		// The shared part of the prompt: a file in the bundle, not a setting (`context/system.md`).
+		systemPrompt: builtInSystemPrompt,
 		pages: pagesStore.get(),
 		query,
 		toolsEnabled,
 		// The same ids the request will offer, so the meter counts the schemas that actually travel.
-		toolsTokens: toolsEnabled ? toolDefinitionTokens(enabledBuiltInTools(settings)) : 0,
+		toolsTokens: toolsEnabled ? toolDefinitionTokens(tools) : 0,
 		mcpServers: enabledMcpServers(settings.tools.mcp).map((server) => server.label),
 		memories: memoryStore.get().items,
 		memoryToolsEnabled: settings.memory.enabled && settings.tools.enabled.includes('recall'),
+		agent,
+		skills,
 	})
 
 	contextStore.set({
@@ -337,6 +362,9 @@ export async function newChat(): Promise<void> {
 	const previous = conversationStore.get()
 	const conversation = createConversation(previous.model ?? settings.defaultModel, id)
 	commit(conversation)
+	// A new chat starts from the base prompt and the built-in skills, not from what the last
+	// one had been switched to.
+	clearPendingSelection()
 	// Pages belong to the chat that added them, so a new chat starts empty.
 	bindPages([])
 	// The outgoing chat keeps its own persisted queue; the new one starts empty.
@@ -369,6 +397,9 @@ export async function openConversation(id: string): Promise<void> {
 		// left off; otherwise the default plus one notice saying why.
 		const adopted = adoptLastModel(stored)
 		commit(adopted.conversation)
+		// The chat's own agent and skills are what the composer should show, not the ones the
+		// panel happened to be holding.
+		clearPendingSelection()
 		bindPages(await loadPages(id))
 		await loadQueueFor(id)
 		// A pause belongs to the run the user stopped, not to a chat they open later.
@@ -466,6 +497,7 @@ export async function restoreLastConversation(): Promise<void> {
 	// Continue with the model that answered this chat, exactly as opening it from history does.
 	const adopted = adoptLastModel(stored)
 	commit(adopted.conversation)
+	clearPendingSelection()
 	// A chat's pages live beside it, not on it: without them the chips disappear and any
 	// page that never reached a turn would be orphaned in the database.
 	bindPages(await loadPages(id))
@@ -705,7 +737,14 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 				void groupConversationTab(tabId, runConversationId)
 			},
 		}
-		const builtInTools = buildTools(runTools, enabledBuiltInTools(settings), settings.tools.autoApprove)
+		const agent = resolveAgent(agentsStore.get(), working.agent)
+		const narrowedTools = effectiveBuiltInTools(settings, agent)
+		// Same rule as `publishContext`: no shell, no skills — the block would name files the
+		// request cannot open.
+		const skills = hasPageTools(narrowedTools)
+			? selectSkills(skillsStore.get(), working.skills ?? defaultEnabledSkills())
+			: []
+		const builtInTools = buildTools(runTools, narrowedTools, settings.tools.autoApprove)
 
 		// MCP servers connect per turn: a server edited in Settings must never keep
 		// serving yesterday's tools. Failures become warnings, never exceptions.
@@ -719,7 +758,7 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 			context = publishContext(working, settings, selection, false)
 		}
 
-		const maxToolSteps = settings.context.maxToolSteps
+		const maxToolSteps = agentSteps(agent, settings.context.maxToolSteps)
 		// What the model is about to be asked. The assembled system prompt exists nowhere else,
 		// and a later settings or memory change must not rewrite what an earlier turn received.
 		log([
@@ -730,6 +769,8 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 				system: context.system,
 				parts: context.parts.map((part) => ({ id: part.id, label: part.label, tokens: part.tokens })),
 				tools: Object.keys(tools),
+				...(agent ? { agent: agent.id } : {}),
+				...(skills.length > 0 ? { skills: skills.map((skill) => skill.id) } : {}),
 				...(selection.provider.maxOutputTokensOverride
 					? { maxOutputTokens: selection.provider.maxOutputTokensOverride }
 					: {}),
@@ -1156,9 +1197,42 @@ async function claimPendingPages(messageId: string): Promise<PageSnapshot[]> {
 	return claimed
 }
 
+/**
+ * What the composer held when the user pressed Submit, frozen with the prompt.
+ *
+ * The agent and the skills are read here rather than live for the same reason the tab is: a
+ * prompt may wait minutes in the queue, and both decide the prompt and the tools the turn is
+ * sent with. `undefined` means "leave the chat as it is", which is what a restored chat and a
+ * regenerate want.
+ */
+export interface TurnSelection {
+	promptTemplateId?: string
+	tab?: PromptTab
+	agent?: string | null
+	skills?: string[]
+}
+
 /** Append a user turn plus its empty assistant answer and run it. Assumes idle. */
-async function startTurn(content: string, promptTemplateId?: string, tab?: PromptTab): Promise<void> {
+async function startTurn(content: string, selection: TurnSelection = {}): Promise<void> {
 	const conversation = conversationStore.get()
+	const { promptTemplateId, tab } = selection
+	// A chat that has never chosen answers with the default agent, and that id is what gets
+	// stored: one representation of one answer, so `null` never has to mean two things.
+	const agent = resolveAgentId(
+		agentsStore.get(),
+		selection.agent !== undefined ? selection.agent : conversation.agent,
+	)
+	const skills = selection.skills ?? conversation.skills ?? defaultEnabledSkills()
+
+	// A change of agent or of skills is a new fact about the chat, so it is a log line rather
+	// than an edit — exactly as `chat.model` is. Nothing is written when the choice matches what
+	// the chat already had, which is what makes "changed my mind before sending" cost nothing.
+	const selectionEvents: ChatEventBody[] = []
+	if ((conversation.agent ?? null) !== agent) selectionEvents.push({ type: 'chat.agent', agent })
+	if (!sameSkills(conversation.skills ?? defaultEnabledSkills(), skills)) {
+		selectionEvents.push({ type: 'chat.skills', skills })
+	}
+
 	const userMessageId = createId('msg')
 	// Pages added since the last turn join this one. The block is written into the prompt
 	// here, once, and never rewritten — that is what keeps the earlier turns cacheable.
@@ -1185,13 +1259,16 @@ async function startTurn(content: string, promptTemplateId?: string, tab?: Promp
 	const updated: Conversation = {
 		...conversation,
 		title: conversation.messages.length === 0 ? content.replace(/\s+/g, ' ').slice(0, 64) : conversation.title,
+		agent,
+		skills,
 		messages: [...conversation.messages, userMessage, assistantMessage],
 		updatedAt: now(),
 	}
 	commit(updated)
-	// The two opening facts are written before the first request: a panel closed mid-answer
-	// must still have the prompt that the answer belonged to.
+	// The selection facts are written before the request: a panel closed mid-answer must still
+	// have the agent and the skills the answer belonged to.
 	persistChatEvents(updated, [
+		...selectionEvents,
 		{
 			type: 'turn.started',
 			messageId: userMessage.id,
@@ -1206,6 +1283,11 @@ async function startTurn(content: string, promptTemplateId?: string, tab?: Promp
 	await runTurn(assistantMessage.id)
 }
 
+/** Same ids in the same order: the selection is a set, and its order is the catalogue's. */
+function sameSkills(a: readonly string[], b: readonly string[]): boolean {
+	return a.length === b.length && a.every((id, index) => id === b[index])
+}
+
 /**
  * Send a prompt, or queue it when the agent is busy. The queue is drained by the run
  * loop once it goes idle, so the panel can accept the next message while a local model
@@ -1217,18 +1299,27 @@ export async function submitPrompt(text: string, promptTemplateId?: string): Pro
 	// Read the tab before the branch below. A queued prompt runs minutes later, so the note has
 	// to describe what the user was looking at when they pressed Submit, not what replaced it.
 	const tab = await promptTab()
+	// The agent and skills are frozen the same way: a queued prompt must run with the ones the
+	// composer showed when it was sent, and a choice the user reverted costs no log line.
+	const agent = pendingAgentStore.get()
+	const skills = pendingSkillsStore.get()
 	// Typing and sending is an explicit intent to keep the loop moving.
 	queuePausedStore.set(false)
 
 	if (draining || runStore.get().status !== 'idle') {
-		await enqueuePrompt(conversationStore.get().id, content, { promptTemplateId, tab })
+		await enqueuePrompt(conversationStore.get().id, content, {
+			promptTemplateId,
+			tab,
+			...(agent !== undefined ? { agent } : {}),
+			...(skills !== undefined ? { skills } : {}),
+		})
 		// The run may have gone idle while the queue write was in flight, and its own
 		// drain has already passed. Ask for another pass; a live drain ignores this.
 		void drainQueue()
 		return
 	}
 
-	await startTurn(content, promptTemplateId, tab)
+	await startTurn(content, { promptTemplateId, tab, agent, skills })
 }
 
 /**
@@ -1258,7 +1349,12 @@ async function drainQueue(): Promise<void> {
 				await restorePromptFront(conversationId, next)
 				break
 			}
-			await startTurn(next.text, next.promptTemplateId, next.tab)
+			await startTurn(next.text, {
+				promptTemplateId: next.promptTemplateId,
+				tab: next.tab,
+				...(next.agent !== undefined ? { agent: next.agent } : {}),
+				...(next.skills !== undefined ? { skills: next.skills } : {}),
+			})
 		}
 	} finally {
 		draining = false

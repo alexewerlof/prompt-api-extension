@@ -1,4 +1,5 @@
 import { parseHeadings, type MarkdownHeading } from '../../markdown/headings'
+import { sectionExtents, type SectionExtent } from '../../markdown/sections'
 import { describeFsError } from '../errors'
 import { parseFrontmatter } from '../frontmatter'
 import { parseArgs } from '../shell/args'
@@ -17,14 +18,8 @@ const CONTINUATION_RESERVE = 170
 /** Headings a miss prints back, so a wrong heading costs one step instead of a second call. */
 const MAX_HINT_HEADINGS = 20
 
-/** One heading and the lines it owns: the heading line itself through the line before the next. */
-interface Section {
-	heading: MarkdownHeading
-	/** 0-based index into the file's lines. */
-	start: number
-	/** 0-based index of the last line of the section, inclusive. */
-	end: number
-}
+/** The section shape is the one `sectionExtents` produces, so the two cannot drift. */
+type Section = SectionExtent
 
 /**
  * `toc` — a markdown file's structure, and one section of it.
@@ -133,16 +128,12 @@ interface TocDocument {
 function documentOf(text: string): TocDocument {
 	// Headings are parsed on the body, never on the raw file: `truncated: false` followed by the
 	// closing `---` is a setext heading to CommonMark, so every capture would report a section
-	// nobody wrote. `bodyLine` puts the numbers back on the file.
+	// nobody wrote. `bodyLine` puts the numbers back on the file, and the extent arithmetic is
+	// shared with the skill budget check so the two cannot disagree about where a section ends.
 	const parsed = parseFrontmatter(text)
 	const headings = parseHeadings(parsed.body)
 	const lines = splitLines(text)
-
-	const sections = headings.map((heading, index) => {
-		const start = heading.line + parsed.bodyLine
-		const next = headings[index + 1]
-		return { heading, start, end: (next ? next.line + parsed.bodyLine : lines.length) - 1 }
-	})
+	const sections = sectionExtents(headings, lines.length, parsed.bodyLine)
 
 	return { lines, frontmatter: parsed.data, sections }
 }

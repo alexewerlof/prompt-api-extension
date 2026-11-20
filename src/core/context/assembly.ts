@@ -1,5 +1,7 @@
 import type { AssistantModelMessage, JSONValue, ModelMessage, ToolResultPart } from 'ai'
 import type { AppSettings, ChatMessage, Conversation, MemoryItem, PageRefPart, PageSnapshot } from '../types'
+import type { AgentDefinition } from '../agents'
+import { describeSkillsBlock, type SkillMeta } from '../skills'
 import { describeEnvironment } from './environment'
 import { microCompact } from './compaction'
 import { describeMemoryInjection, memoryInjectionLimit, selectMemoryInjection } from '../memory'
@@ -9,7 +11,18 @@ import { describeOpenTabHint, renderPromptTab } from './prompt-tab'
 import { estimateMessagesTokens, estimateTokens, type TokenBudget } from './tokens'
 
 export interface ContextPart {
-	id: 'system' | 'environment' | 'tab' | 'memory' | 'page' | 'summary' | 'history' | 'mcp' | 'tools'
+	id:
+		| 'system'
+		| 'agent'
+		| 'environment'
+		| 'tab'
+		| 'memory'
+		| 'skills'
+		| 'page'
+		| 'summary'
+		| 'history'
+		| 'mcp'
+		| 'tools'
 	label: string
 	tokens: number
 	/** Extra explanation shown in the context panel. */
@@ -27,6 +40,14 @@ export interface BuildContextOptions {
 	conversation: Conversation
 	settings: AppSettings
 	budget: TokenBudget
+	/**
+	 * The shared part of the request: the shipped prompt every agent appends to.
+	 *
+	 * Passed in rather than read from `settings`, because it is not a setting — it is the contract
+	 * in `src/builtin/system.md`, rendered at `/usr/share/system.md`. This layer stays free of the
+	 * bundle, so the domain is testable without one.
+	 */
+	systemPrompt: string
 	/** Pages of this conversation; a message's page references resolve against them. */
 	pages: PageSnapshot[]
 	/** Text of the latest user turn, used to pick `auto` memories. */
@@ -44,6 +65,10 @@ export interface BuildContextOptions {
 	memories?: MemoryItem[]
 	/** True when the model actually receives `recall` this turn, which changes the memory footer. */
 	memoryToolsEnabled?: boolean
+	/** The agent whose instructions to append, or nothing when no agent could be resolved. */
+	agent?: AgentDefinition | null
+	/** The skills this turn may use; their catalogue becomes the `## Skills` block. */
+	skills?: readonly SkillMeta[]
 }
 
 const MCP_NOTE_HEADER = '## MCP tools'
@@ -229,9 +254,24 @@ export function buildContext(options: BuildContextOptions): AssembledContext {
 	const systemParts: string[] = []
 	const parts: ContextPart[] = []
 
-	const systemTokens = estimateTokens(settings.systemPrompt)
-	systemParts.push(settings.systemPrompt)
+	const systemTokens = estimateTokens(options.systemPrompt)
+	systemParts.push(options.systemPrompt)
 	parts.push({ id: 'system', label: 'System prompt', tokens: systemTokens })
+
+	// An agent **appends**; it never replaces the shared prompt. That prompt states what the code
+	// expects the model to do with the tools it was given (a page is a file, read it with `toc`),
+	// and an agent that could delete those rules would break every page question. What an agent
+	// changes is the tool set — see `effectiveBuiltInTools` — and what it adds is one paragraph.
+	// Every chat answers with an agent (`resolveAgent`), so this part is present in practice.
+	if (options.agent) {
+		systemParts.push(options.agent.instructions)
+		parts.push({
+			id: 'agent',
+			label: options.agent.name,
+			tokens: estimateTokens(options.agent.instructions),
+			detail: 'The selected agent’s instructions, and the tools it allows.',
+		})
+	}
 
 	// Tool definitions travel with every request beside the system prompt, so they are counted
 	// right after it. MCP tools are not included: their schemas only exist once a server has
@@ -290,6 +330,21 @@ export function buildContext(options: BuildContextOptions): AssembledContext {
 				detail: describeMemoryInjection(injection),
 			})
 		}
+	}
+
+	// Skills come after memory and before the MCP note: they are reference material the model
+	// may consult, like a memory, and they cost only their catalogue — a body is read with the
+	// shell, exactly as a page is. Nothing is sent when no skill is enabled, and the block
+	// depends on the *set*, never on the moment, so it cannot move the cached prefix by itself.
+	const skillsBlock = options.skills ? describeSkillsBlock(options.skills) : null
+	if (skillsBlock && skillsBlock.text) {
+		systemParts.push(skillsBlock.text)
+		parts.push({
+			id: 'skills',
+			label: skillsBlock.included.length === 1 ? '1 skill' : `${skillsBlock.included.length} skills`,
+			tokens: skillsBlock.tokens,
+			detail: 'The catalogue only: the model reads a skill’s body with the shell, a section at a time.',
+		})
 	}
 
 	if (options.toolsEnabled && options.mcpServers && options.mcpServers.length > 0) {

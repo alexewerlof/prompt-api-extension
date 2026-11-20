@@ -47,7 +47,7 @@ function renderTree(settings: AppSettings) {
 
 /** The built-in node is the first group head; MCP servers follow it. */
 function groupHead(container: HTMLElement, index = 0): HTMLElement | null {
-	return container.querySelectorAll<HTMLElement>('.tool-tree__head')[index] ?? null
+	return container.querySelectorAll<HTMLElement>('.set-tree__head')[index] ?? null
 }
 
 describe('ToolTree', () => {
@@ -59,11 +59,11 @@ describe('ToolTree', () => {
 		expect(checkbox?.checked).toBe(true)
 		expect(checkbox?.indeterminate).toBe(false)
 
-		const toggle = head?.querySelector<HTMLButtonElement>('.tool-tree__toggle')
+		const toggle = head?.querySelector<HTMLButtonElement>('.set-tree__toggle')
 		expect(toggle?.textContent).toContain('Built-in')
 		expect(toggle?.getAttribute('aria-expanded')).toBe('false')
 		expect(toggle?.getAttribute('aria-controls')).toBeNull()
-		expect(container.querySelectorAll('.tool-tree__row')).toHaveLength(0)
+		expect(container.querySelectorAll('.set-tree__row')).toHaveLength(0)
 	})
 
 	it('shows a partial built-in set and expands into one row per tool', () => {
@@ -73,12 +73,12 @@ describe('ToolTree', () => {
 		expect(checkbox?.checked).toBe(false)
 		expect(checkbox?.indeterminate).toBe(true)
 
-		const toggle = groupHead(container)?.querySelector<HTMLButtonElement>('.tool-tree__toggle')
+		const toggle = groupHead(container)?.querySelector<HTMLButtonElement>('.set-tree__toggle')
 		if (toggle) fireEvent.click(toggle)
 
 		expect(toggle?.getAttribute('aria-expanded')).toBe('true')
 		expect(toggle?.getAttribute('aria-controls')).toBe('built-in-tools')
-		const rows = container.querySelectorAll('.tool-tree__row')
+		const rows = container.querySelectorAll('.set-tree__row')
 		expect(rows).toHaveLength(6)
 		// Name above description, and no icon: the row is text only.
 		expect(rows[0]?.querySelector('.popover__item-main')?.textContent).toBe('Open and read a URL')
@@ -92,9 +92,9 @@ describe('ToolTree', () => {
 		fireEvent.click(groupHead(container)?.querySelector<HTMLInputElement>('.checkbox') as HTMLInputElement)
 		expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: [] }))
 
-		const toggle = groupHead(container)?.querySelector<HTMLButtonElement>('.tool-tree__toggle')
+		const toggle = groupHead(container)?.querySelector<HTMLButtonElement>('.set-tree__toggle')
 		if (toggle) fireEvent.click(toggle)
-		const readPage = container.querySelectorAll<HTMLInputElement>('.tool-tree__row .checkbox')[0]
+		const readPage = container.querySelectorAll<HTMLInputElement>('.set-tree__row .checkbox')[0]
 		if (readPage) fireEvent.click(readPage)
 
 		const written = onChange.mock.calls.at(-1)?.[0] as AppSettings['tools']
@@ -120,11 +120,11 @@ describe('ToolTree', () => {
 		expect(head?.textContent).toContain('2 of 2 tools enabled')
 		expect(head?.querySelector<HTMLInputElement>('.checkbox')?.checked).toBe(true)
 
-		const toggle = head?.querySelector<HTMLButtonElement>('.tool-tree__toggle')
+		const toggle = head?.querySelector<HTMLButtonElement>('.set-tree__toggle')
 		if (toggle) fireEvent.click(toggle)
-		expect(container.querySelectorAll('.tool-tree__row')).toHaveLength(2)
+		expect(container.querySelectorAll('.set-tree__row')).toHaveLength(2)
 
-		const echo = container.querySelectorAll<HTMLInputElement>('.tool-tree__row .checkbox')[0]
+		const echo = container.querySelectorAll<HTMLInputElement>('.set-tree__row .checkbox')[0]
 		if (echo) fireEvent.click(echo)
 		const written = onChange.mock.calls.at(-1)?.[0] as AppSettings['tools']
 		expect(written.mcp[0]?.disabledTools).toEqual(['echo'])
@@ -144,9 +144,9 @@ describe('ToolTree', () => {
 		expect(checkbox?.checked).toBe(true)
 		expect(checkbox?.indeterminate).toBe(false)
 
-		const toggle = head?.querySelector<HTMLButtonElement>('.tool-tree__toggle')
+		const toggle = head?.querySelector<HTMLButtonElement>('.set-tree__toggle')
 		if (toggle) fireEvent.click(toggle)
-		expect(container.querySelector('.tool-tree__hint')?.textContent).toBe('Unreachable')
+		expect(container.querySelector('.set-tree__hint')?.textContent).toBe('Unreachable')
 	})
 
 	it('dashes a server whose tools are partly off', () => {
@@ -181,9 +181,9 @@ describe('ToolTree', () => {
 		expect(checkbox?.checked).toBe(false)
 		expect(checkbox?.indeterminate).toBe(false)
 
-		const toggle = groupHead(container, 1)?.querySelector<HTMLButtonElement>('.tool-tree__toggle')
+		const toggle = groupHead(container, 1)?.querySelector<HTMLButtonElement>('.set-tree__toggle')
 		if (toggle) fireEvent.click(toggle)
-		expect(container.querySelector<HTMLInputElement>('.tool-tree__row .checkbox')?.disabled).toBe(true)
+		expect(container.querySelector<HTMLInputElement>('.set-tree__row .checkbox')?.disabled).toBe(true)
 
 		if (checkbox) fireEvent.click(checkbox)
 		const written = onChange.mock.calls.at(-1)?.[0] as AppSettings['tools']

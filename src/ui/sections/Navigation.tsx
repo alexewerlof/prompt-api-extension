@@ -159,6 +159,23 @@ export function Navigation() {
 					</Popover>
 
 					<Popover
+						open={open === 'templates'}
+						onClose={close}
+						flush
+						width={280}
+						trigger={
+							<MenuButton
+								block="templates-menu__trigger"
+								label="Templates"
+								expanded={open === 'templates'}
+								onClick={() => toggle('templates')}
+							/>
+						}
+					>
+						<p className="popover__empty">No templates match.</p>
+					</Popover>
+
+					<Popover
 						open={open === 'tools'}
 						onClose={close}
 						flush
@@ -185,42 +202,42 @@ export function Navigation() {
 							</button>
 						</div>
 						<div className="popover__list">
-							<ul className="tool-tree">
+							<ul className="set-tree">
 								<li>
-									<div className="tool-tree__head">
+									<div className="set-tree__head">
 										<input
 											type="checkbox"
 											className="checkbox"
 											aria-label="Enable built-in tools"
 											defaultChecked
 										/>
-										<button type="button" className="tool-tree__toggle">
+										<button type="button" className="set-tree__toggle">
 											<ChevronDown size={13} />
-											<span className="tool-tree__label">Built-in</span>
+											<span className="set-tree__label">Built-in</span>
 										</button>
-										<span className="tool-tree__meta">6</span>
+										<span className="set-tree__meta">6</span>
 									</div>
-									<ul className="tool-tree__tools">
-										<li className="tool-tree__row">
+									<ul className="set-tree__items">
+										<li className="set-tree__row">
 											<input
 												type="checkbox"
 												className="checkbox"
 												aria-label="Enable read_page"
 												defaultChecked
 											/>
-											<span className="tool-tree__text">
+											<span className="set-tree__text">
 												<span className="popover__item-main">read_page</span>
 												<span className="popover__item-sub">Read a page in this chat</span>
 											</span>
 										</li>
-										<li className="tool-tree__row">
+										<li className="set-tree__row">
 											<input
 												type="checkbox"
 												className="checkbox"
 												aria-label="Enable remember"
 												defaultChecked
 											/>
-											<span className="tool-tree__text">
+											<span className="set-tree__text">
 												<span className="popover__item-main">remember</span>
 												<span className="popover__item-sub">Save a memory</span>
 											</span>
@@ -228,101 +245,118 @@ export function Navigation() {
 									</ul>
 								</li>
 								<li>
-									<div className="tool-tree__head">
+									<div className="set-tree__head">
 										<input type="checkbox" className="checkbox" aria-label="Enable Deepseek" />
-										<button type="button" className="tool-tree__toggle">
+										<button type="button" className="set-tree__toggle">
 											<ChevronRight size={13} />
-											<span className="tool-tree__label">Deepseek</span>
+											<span className="set-tree__label">Deepseek</span>
 										</button>
-										<span className="tool-tree__meta">off</span>
+										<span className="set-tree__meta">off</span>
 									</div>
 								</li>
 							</ul>
-							<p className="tool-tree__hint">
+							<p className="set-tree__hint">
 								A server that is switched off keeps its tools out of the prompt.
 							</p>
 						</div>
 					</Popover>
 
 					<Popover
-						open={open === 'model'}
+						open={open === 'skills'}
 						onClose={close}
 						flush
 						width={320}
 						trigger={
 							<MenuButton
-								block="model-menu__trigger"
-								label="Model"
-								title="Change model"
-								expanded={open === 'model'}
-								onClick={() => toggle('model')}
+								block="skills-menu__trigger"
+								label="Skills"
+								count={2}
+								expanded={open === 'skills'}
+								onClick={() => toggle('skills')}
 							/>
 						}
 					>
 						<div className="popover__header">
-							<input
-								className="input input--compact"
-								placeholder="Search models"
-								aria-label="Search models"
-							/>
+							<span className="popover__group-label">Skills</span>
 							<button
 								type="button"
 								className="button button--ghost button--icon button--sm"
-								aria-label="Provider settings"
+								aria-label="Manage skills"
 							>
 								<Settings size={14} />
 							</button>
 						</div>
 						<div className="popover__list">
-							<div className="popover__group">
-								<div className="popover__group-label">Local</div>
-								<div className="popover__model popover__model--selected">
-									<button type="button" className="popover__item popover__item--model">
-										<span className="popover__item-row">
-											<span className="popover__item-main">fake-model</span>
-										</span>
-										<span className="popover__item-facts">
-											<span className="popover__item-token">32k ctx</span>
-											<span className="popover__item-token">·</span>
-											<span className="popover__item-token">8k out</span>
-											<span className="popover__item-modalities">
-												<span className="popover__item-modality">
-													<FileText size={12} />
+							<ul className="set-tree">
+								<li className="set-tree__group">
+									<div className="set-tree__head">
+										<input
+											type="checkbox"
+											className="checkbox"
+											aria-label="Enable every built-in skill"
+											defaultChecked
+										/>
+										<button type="button" className="set-tree__toggle">
+											<ChevronDown size={13} />
+											<span className="set-tree__label">Built-in</span>
+										</button>
+										<span className="set-tree__meta">3</span>
+									</div>
+									<ul className="set-tree__items">
+										<li>
+											<label className="set-tree__row">
+												<input
+													type="checkbox"
+													className="checkbox"
+													aria-label="Enable long-document"
+													defaultChecked
+												/>
+												<span className="set-tree__text">
+													<span className="popover__item-main">long-document</span>
+													<span className="popover__item-sub">
+														Read a long page one section at a time, and cite the heading.
+													</span>
 												</span>
-											</span>
-											<span className="popover__item-reasoning">
-												<Brain size={12} />
-											</span>
-										</span>
-									</button>
-									<span className="popover__item-star popover__item-star--on" title="Default model">
-										<Star size={13} fill="currentColor" />
-									</span>
-								</div>
-							</div>
+											</label>
+										</li>
+										<li>
+											<label className="set-tree__row">
+												<input
+													type="checkbox"
+													className="checkbox"
+													aria-label="Enable search-results"
+													defaultChecked
+												/>
+												<span className="set-tree__text">
+													<span className="popover__item-main">search-results</span>
+													<span className="popover__item-sub">
+														Answer from the pages behind a results page, not the snippets.
+													</span>
+												</span>
+											</label>
+										</li>
+									</ul>
+								</li>
+								<li className="set-tree__group">
+									<div className="set-tree__head">
+										<input
+											type="checkbox"
+											className="checkbox"
+											aria-label="Enable every skill of yours"
+										/>
+										<button type="button" className="set-tree__toggle">
+											<ChevronRight size={13} />
+											<span className="set-tree__label">Yours</span>
+										</button>
+										<span className="set-tree__meta">1</span>
+									</div>
+								</li>
+							</ul>
+							<p className="set-tree__hint">
+								Each skill adds one line to every request. The model reads a skill&apos;s body with the
+								shell when it needs it.
+							</p>
 						</div>
-						<div className="popover__footer popover__footer--end">
-							<button type="button" className="button button--sm">
-								Model providers
-							</button>
-						</div>
-					</Popover>
-
-					<Popover
-						open={open === 'templates'}
-						onClose={close}
-						flush
-						width={280}
-						trigger={
-							<MenuButton
-								block="templates-menu__trigger"
-								label="Templates"
-								expanded={open === 'templates'}
-								onClick={() => toggle('templates')}
-							/>
-						}
-					>
-						<p className="popover__empty">No templates match.</p>
 					</Popover>
 
 					<MenuButton
@@ -367,6 +401,34 @@ export function Navigation() {
 							</div>
 							<div className="popover__group">
 								<p className="popover__empty">Nothing to show here.</p>
+							</div>
+							{/* A model row is a kit row, not a bar item: the panel's model menu hangs from
+							    the name in the meta row, so the gallery keeps the row itself here. */}
+							<div className="popover__group">
+								<div className="popover__group-label">Model row</div>
+								<div className="popover__model popover__model--selected">
+									<button type="button" className="popover__item popover__item--model">
+										<span className="popover__item-row">
+											<span className="popover__item-main">fake-model</span>
+										</span>
+										<span className="popover__item-facts">
+											<span className="popover__item-token">32k ctx</span>
+											<span className="popover__item-token">·</span>
+											<span className="popover__item-token">8k out</span>
+											<span className="popover__item-modalities">
+												<span className="popover__item-modality">
+													<FileText size={12} />
+												</span>
+											</span>
+											<span className="popover__item-reasoning">
+												<Brain size={12} />
+											</span>
+										</span>
+									</button>
+									<span className="popover__item-star popover__item-star--on" title="Default model">
+										<Star size={13} fill="currentColor" />
+									</span>
+								</div>
 							</div>
 						</div>
 						<div className="popover__footer">

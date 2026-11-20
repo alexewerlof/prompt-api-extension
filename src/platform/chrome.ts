@@ -3,6 +3,7 @@
  * browser-based e2e harness (a plain web page with a `chrome` shim).
  */
 
+import { filesHash } from '../core/files-route'
 import { settingsSectionHash, type SettingsSectionId } from '../core/settings-routes'
 
 type ChromeLike = typeof chrome
@@ -83,21 +84,29 @@ export async function openSettings(section?: SettingsSectionId): Promise<void> {
  *
  * Same rule as Settings: the page URL is the identity, so a second click focuses the tab rather
  * than opening a copy of a page that shows the same tree.
+ *
+ * With a `path` the tab is moved to that entry as well — `#/home/user/skills/x/SKILL.md` — which
+ * is how Settings links to a file without rendering it. The hash is read from the tab's own URL,
+ * so an explorer already showing the file is only focused, never reloaded.
  */
-export async function openFiles(): Promise<void> {
+export async function openFiles(path?: string): Promise<void> {
 	const chromeApi = getChrome()
-	const url = extensionUrl('files.html')
+	const base = extensionUrl('files.html')
+	const url = path === undefined ? base : `${base}${filesHash(path)}`
 	if (!chromeApi?.tabs) {
 		window.open(url, '_blank', 'noopener,noreferrer')
 		return
 	}
 	try {
-		const existing = (await chromeApi.tabs.query({})).find((tab) => tab.url?.startsWith(url))
+		const existing = (await chromeApi.tabs.query({})).find((tab) => tab.url?.startsWith(base))
 		if (existing?.id !== undefined) {
 			if (existing.windowId !== undefined) {
 				await chromeApi.windows?.update(existing.windowId, { focused: true })
 			}
-			await chromeApi.tabs.update(existing.id, { active: true })
+			const currentHash = existing.url ? new URL(existing.url).hash : ''
+			// Without a path the tab keeps the entry it is showing; a different one navigates.
+			const navigate = path !== undefined && currentHash !== filesHash(path)
+			await chromeApi.tabs.update(existing.id, navigate ? { active: true, url } : { active: true })
 			return
 		}
 	} catch (error) {

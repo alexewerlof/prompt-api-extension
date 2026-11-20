@@ -14,19 +14,41 @@ Local rules:
   peculiar to this page (a provider, its model table, an MCP server's form, the memory list). The rail rows
   (`.nav-row--rail`), cards, fields, notices, tables and switches are `src/styles/kit/` and all appear in `ui.html`
   (`#controls`, `#containers`, `#data`); `src/styles/kit.test.ts` fails if this file repaints one.
+- **A card's description goes in its header, not inside it.** `SettingsCard` already takes `hint`, which renders
+  `.group__hint` under the title, outside the card — that is where "shipped with the extension" and "one file per agent"
+  belong. A bare element as a card child draws no padding of its own: `.card` only pads what it knows (`.field`, `.row`,
+  `.rows` children, `.section__intro`, `.empty-text`, `.mcp-editor`), so a `<p>` there sits flush against the edge with
+  a hairline above it. The other two slots are `.card__note` for an explanation that is not a control, and
+  `.section__intro` for a paragraph inside a card. **A description never goes in a bare `<p>` inside a card**, and the
+  fix is always to use the slot, never to add padding here.
+- A row's own line is `.row-item__desc` (`<span>`, `--text-md`, muted), its title `.row-item__title`, and the row itself
+  `.row-item` — inside `.rows`, which draws the hairlines. `.hint` is for the label-to-control hint of a `.field`, and
+  there is no `.row-item__sub`: a class the kit does not define renders as body text and looks almost right, which is
+  why it is easy to ship.
 - Providers is one kind of endpoint: a local OpenAI-compatible server. "Add provider" opens the editor directly (there
   is no preset chooser), the editor's Base URL asks for the host grant on save, and every configured provider can be
   removed. A store with no provider is normal — the panel then shows "No model is configured yet" and points here.
-- Rail order is fixed: General, Appearance, Model Providers, Templates, Tools, Memory, Context. General is the landing
-  section. A new section is a new rail item and a new ontology entry for each card title it adds. The order lives in
-  `SETTINGS_SECTIONS` (`src/core/settings-routes.ts`); the rail renders it and `SECTION_ICONS` maps each id to its icon.
-  There is deliberately **no Models section**: the model list, its facts and its reasoning select all live in the
-  provider editor. An unknown fragment (a hand-typed URL, a stale bookmark) lands on General — the router matches the
-  seven ids and nothing else.
+- Rail order is fixed: General, Appearance, Model Providers, Templates, Agents, Tools, Skills, Memory, Context. General
+  is the landing section. A new section is a new rail item and a new ontology entry for each card title it adds. The
+  order lives in `SETTINGS_SECTIONS` (`src/core/settings-routes.ts`); the rail renders it and `SECTION_ICONS` maps each
+  id to its icon. There is deliberately **no Models section**: the model list, its facts and its reasoning select all
+  live in the provider editor. An unknown fragment (a hand-typed URL, a stale bookmark) lands on General — the router
+  matches the nine ids and nothing else.
+- **Agents and Skills list files; they never render them.** An agent's instructions and a skill's body are documents in
+  the tree (`/usr/share/.agents`, `~/.agents`, `/usr/share/skills`, `~/skills`), and the model is given the file, so a
+  card that printed the prompt or turned the frontmatter into fields would be a second copy to keep true. Each row
+  carries a `FileLink` — `openFiles(path)`, which moves the one explorer tab to that entry — and the document is read
+  there. The one thing kept on the page is the **budget**: `skillBudgetReport`'s findings render as
+  `.notice--inline --warn` on the row, because a skill that is too big is invisible in a document and paid for on every
+  request; it is the same function the unit test runs over the built-ins. `SkillsSection` owns exactly one write —
+  creating a skill, which writes the file and opens it — because the explorer does not write yet. Deleting a skill is a
+  row action, not a rendering.
 - Ownership follows the domain, not the page a card happened to start on. General keeps the tool-step cap, Data and
   About; Appearance owns everything about how the app looks and renders (theme, submit key, font size, Math, Code
-  highlighting); Context owns the system prompt and compaction, because both are what the assembled prompt is made of.
-  The system prompt card sits above Compaction, since it is the first thing the budget is spent on.
+  highlighting); Context owns the assembled prompt's parts and the compaction that keeps them inside the window. The
+  system prompt card sits above Compaction, since it is the first thing the budget is spent on — but it **links** to
+  `/usr/share/system.md` (`FileLink`) instead of editing it: the prompt is a shipped file and a contract with the code
+  that acts on it, so the card names the file and the section renders no copy of it.
 - A rail row is flush with the window edge: `.settings__nav` has no inline-start padding and the rows carry the inset
   themselves (`padding-inline-start: var(--space-7)`, `border-radius: 0 var(--radius-pill) var(--radius-pill) 0`). That
   is what makes a hovered or selected row's fill reach the edge, the way Chrome's own rails behave. Never re-add the

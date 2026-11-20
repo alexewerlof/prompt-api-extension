@@ -107,7 +107,7 @@ export const contextSnapshot: ContextSnapshot = {
 	ratio: 0.19,
 	budget: null,
 	parts: [
-		{ id: 'system', label: 'System prompt', tokens: 640, detail: 'The system prompt from Settings' },
+		{ id: 'system', label: 'System prompt', tokens: 640, detail: 'The prompt every request starts with' },
 		{ id: 'tools', label: 'Tool definitions', tokens: 780, detail: 'The tools offered this turn' },
 		{ id: 'environment', label: 'Language', tokens: 48, detail: 'The page language note' },
 		{ id: 'tab', label: 'Open tab', tokens: 96, detail: 'The tab beside the panel' },

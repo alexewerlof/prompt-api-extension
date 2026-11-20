@@ -31,11 +31,11 @@ export async function run(ctx) {
 		// The trigger names the menu, and the count is in a pill beside it.
 		assert.equal(await trigger.locator('.menu-item__label').textContent(), 'Pages')
 		assert.equal(await trigger.locator('.menu-item__count').textContent(), '1')
-		// It is the first item of the bar, because it is where a chat's own material lives.
-		assert.equal(
-			await page.locator('.composer__menubar .menu-item').first().locator('.menu-item__label').textContent(),
-			'Pages',
-		)
+		// It is the first item of the bar: the bar names menus, and the pages are the first menu
+		// because they are the chat's own material. The agent and the model are not items — they
+		// are names in the row under the prompt.
+		const labels = await page.locator('.composer__menubar .menu-item__label').allTextContents()
+		assert.deepEqual(labels.slice(0, 4), ['Pages', 'Templates', 'Tools', 'Skills'])
 
 		// The band is gone: nothing between the resize line and the prompt wraps the rows.
 		assert.equal(await page.locator('.composer .page-list').count(), 0)
@@ -62,7 +62,7 @@ export async function run(ctx) {
 		assert.equal(await page.locator('.pages-menu__list').count(), 0, 'the pages menu gave way')
 		// And with nothing open the bar stays inert: sweeping across it leaves no panel behind.
 		await page.keyboard.press('Escape')
-		await page.locator('.model-menu__trigger').hover()
+		await page.locator('.skills-menu__trigger').hover()
 		assert.equal(await page.locator('.popover').count(), 0, 'a hover alone opens nothing')
 
 		// Back to the menu this scenario is about.

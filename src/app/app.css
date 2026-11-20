@@ -752,20 +752,35 @@
 	min-width: 0;
 }
 
-/* The model's name is an anchor in the same row and must give way instead: it is sized by what
-   it says, it takes no free space, and it may shrink to nothing — so a long id is the one thing
-   that truncates and the figures keep their floor. (`min-width: 0` comes from the rule above,
-   which is what lets it shrink below the name it holds.) */
+/* The agent's and the model's names are anchors in the same row and both give way, but not
+   equally: the agent is a short word beside a long technical id, so it keeps its width instead
+   of being cut to make room for one — and it may never take more than half the row, because a
+   name that long has a tail the tooltip carries better than the row does. The model's name takes
+   every truncation that is left. (`min-width: 0` comes from the rule above, which is what lets
+   the model's name shrink below the id it holds.) */
+.composer__meta > .popover-anchor:has(.composer__agent) {
+	flex: 0 0 auto;
+	max-width: 50%;
+}
+
 .composer__meta > .popover-anchor:has(.composer__model) {
 	flex: 0 1 auto;
 }
 
-/* The name starts on the prompt's own x — the row's padding is the only inset it has — and
-   reads at the meter's size, so the model and the cost of its window are one quiet line. Its
-   colour is the kit's `.menu-item`, and the kit's `.menu-item__value` is what ellipsises it. */
-.composer__model {
+/* The names start on the prompt's own x — the row's padding is the only inset they have — and
+   read at the meter's size, so who answers and what it costs are one quiet line. Their colour
+   is the kit's `.menu-item`, and the kit's `.menu-item__value` is what ellipsises them. */
+.composer__model,
+.composer__agent {
 	max-width: 100%;
 	padding-inline: 0;
+	font-size: var(--text-xs);
+}
+
+/* The dot between the two names: it is what stops "Deep research gemma-4-12B-it" from reading as
+   one label. Sized with them, and never allowed to shrink into the ellipsis beside it. */
+.composer__meta-sep {
+	flex: none;
 	font-size: var(--text-xs);
 }
 

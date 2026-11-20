@@ -71,7 +71,10 @@ export async function run(ctx) {
 		)
 
 		const request = log.find((row) => row.event.type === 'request.sent').event
-		assert.match(request.system, /test assistant/, 'the system prompt that was sent is recorded')
+		assert.match(request.system, /Local Browser AI/, 'the system prompt that was sent is recorded')
+		// The agent is a line of its own, and a chat that never chose one names the default: the
+		// answer and the prompt were both one agent's.
+		assert.equal(log.find((row) => row.event.type === 'chat.agent')?.event.agent, 'ask')
 		assert.ok(request.tools.includes('shell'), 'so is the tool set offered with it')
 		// A run, not a step: the tool turn below made two model calls and this line is written once.
 		assert.equal('step' in request, false, 'the request is per run, so it carries no step number')

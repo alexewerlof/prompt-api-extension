@@ -35,7 +35,7 @@ export async function run(ctx) {
 	await ctx.open({ settings })
 	const { page } = ctx
 
-	await page.locator('.model-menu__trigger').click()
+	await page.locator('.composer__model').click()
 	await page.waitForSelector('.popover')
 
 	const rows = page.locator('.popover__model')
@@ -96,18 +96,18 @@ export async function run(ctx) {
 	assert.ok(menu.x + menu.width <= viewport.width, 'the menu stays inside the panel')
 	assert.ok(menu.width <= 320, 'the menu is no wider than the other bar menus')
 
-	// Picking a model still closes the menu, and the name in the meta row is what changes —
-	// the bar item stays the word `Model`, with no value that would say it twice.
+	// Picking a model still closes the menu, and the name in the meta row is what changes.
 	await rows.filter({ hasText: 'Qwen3.6-27B-MTP' }).locator('.popover__item--model').click()
 	assert.equal(await page.locator('.popover').count(), 0)
 	assert.match(await page.locator('.composer__model').textContent(), /Qwen3\.6-27B-MTP/)
-	assert.equal(await page.locator('.model-menu__trigger .menu-item__value').count(), 0)
+	// The bar has no Model item to repeat the name: the row names what the menus are set to.
+	assert.equal(await page.locator('.model-menu__trigger').count(), 0)
 
 	// On a side panel too narrow to hold the menu under the Model item, the panel is moved
 	// back inside the screen instead of running past it — it keeps its own left edge whenever
 	// there is room, which is what the check above proves at the normal width.
 	await page.setViewportSize({ width: 340, height: 900 })
-	await page.locator('.model-menu__trigger').click()
+	await page.locator('.composer__model').click()
 	await page.waitForSelector('.popover')
 	const narrow = await page.locator('.popover').boundingBox()
 	assert.ok(narrow)

@@ -89,19 +89,32 @@ export function Containers() {
 										<span className="menu-item__count">2</span>
 									</button>
 									<button type="button" className="menu-item">
+										<span className="menu-item__label">Templates</span>
+									</button>
+									<button type="button" className="menu-item">
 										<span className="menu-item__label">Tools</span>
 										<span className="menu-item__count">6</span>
 									</button>
 									<button type="button" className="menu-item">
-										<span className="menu-item__label">Model</span>
+										<span className="menu-item__label">Skills</span>
+										<span className="menu-item__count">3</span>
 									</button>
 								</div>
 								<div className="composer__box">
 									<textarea className="composer__input" placeholder="Ask about this page…" rows={2} />
 								</div>
 								<div className="composer__meta">
-									{/* The model in use, first in the row: a long id is cut here, never beside
-									    it, and the meter takes the space that is left. */}
+									{/* Who answers: the agent, then the model. Both are names that open their
+									    picker, and both give way before the meter — the figures are short
+									    and finite while a name is neither. */}
+									<span className="popover-anchor">
+										<button type="button" className="menu-item composer__agent">
+											<span className="menu-item__value">Deep research</span>
+										</button>
+									</span>
+									<span className="composer__meta-sep faint" aria-hidden="true">
+										·
+									</span>
 									<span className="popover-anchor">
 										<button
 											type="button"

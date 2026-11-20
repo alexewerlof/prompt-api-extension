@@ -3,10 +3,8 @@ import type { ProviderSettings } from './types'
 import {
 	SETTINGS_VERSION,
 	defaultSettings,
-	defaultSystemPrompt,
 	enabledBuiltInTools,
 	hasEnabledTools,
-	legacySystemPrompts,
 	normalizeSettings,
 	resolveDefaultModel,
 } from './settings'
@@ -30,29 +28,6 @@ describe('normalizeSettings', () => {
 		expect(settings.version).toBe(SETTINGS_VERSION)
 		expect(settings.providers).toEqual([])
 		expect(settings.defaultModel).toBeNull()
-	})
-
-	it('adds the system prompt when an older store did not have one', () => {
-		const stored: Record<string, unknown> = { ...defaultSettings() }
-		delete stored.systemPrompt
-		const settings = normalizeSettings(stored)
-		expect(settings.systemPrompt.length).toBeGreaterThan(20)
-	})
-
-	it('replaces a stored prompt that only repeats a default an earlier build shipped', () => {
-		// The prompt and the code that acts on it ship together, so a copy nobody edited follows
-		// the build: the old text told the model `cat` prints a whole page, which it never did.
-		const previous = legacySystemPrompts[0]
-		expect(previous).toBeDefined()
-		const settings = normalizeSettings({ ...defaultSettings(), systemPrompt: previous })
-		expect(settings.systemPrompt).toBe(defaultSystemPrompt)
-		expect(settings.systemPrompt).not.toBe(previous)
-	})
-
-	it('keeps a system prompt the user edited', () => {
-		const mine = 'You are a terse assistant. Answer in one sentence.'
-		const settings = normalizeSettings({ ...defaultSettings(), systemPrompt: mine })
-		expect(settings.systemPrompt).toBe(mine)
 	})
 
 	it('ships with no provider, so the panel asks for one', () => {

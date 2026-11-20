@@ -13,7 +13,9 @@ export const SETTINGS_SECTIONS = [
 	{ id: 'appearance', label: 'Appearance' },
 	{ id: 'providers', label: 'Model Providers' },
 	{ id: 'templates', label: 'Templates' },
+	{ id: 'agents', label: 'Agents' },
 	{ id: 'tools', label: 'Tools' },
+	{ id: 'skills', label: 'Skills' },
 	{ id: 'memory', label: 'Memory' },
 	{ id: 'context', label: 'Context' },
 ] as const

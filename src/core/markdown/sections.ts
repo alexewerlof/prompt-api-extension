@@ -1,4 +1,4 @@
-import { parseHeadings } from './headings'
+import { parseHeadings, type MarkdownHeading } from './headings'
 import type { OutlineEntry, PageChunk } from '../types'
 import { createId } from '../util'
 
@@ -22,6 +22,39 @@ const MIN_CHUNK_CHARS = 200
 export interface SectionSplit {
 	outline: OutlineEntry[]
 	chunks: PageChunk[]
+}
+
+/** One heading and the lines it owns: the heading line through the line before the next one. */
+export interface SectionExtent {
+	heading: MarkdownHeading
+	/** 0-based index of the heading line. */
+	start: number
+	/** 0-based index of the section's last line, inclusive. */
+	end: number
+}
+
+/**
+ * The line span each heading owns, so a reader and a size check cannot disagree about where a
+ * section ends.
+ *
+ * `offset` moves the result from the parsed text onto the file: a caller that parsed a body
+ * without its frontmatter passes the frontmatter's `bodyLine`, and one that parsed the whole
+ * file passes nothing. The arithmetic that puts a heading back on the file's own numbering
+ * lives here rather than in each caller, which is what keeps `toc` and the skill budget
+ * honest about the same document.
+ *
+ * `lineCount` is the length of the **file**, so the last section ends on the file's last line
+ * whatever the offset: adding the offset there too would count the frontmatter twice.
+ */
+export function sectionExtents(headings: readonly MarkdownHeading[], lineCount: number, offset = 0): SectionExtent[] {
+	return headings.map((heading, index) => {
+		const next = headings[index + 1]
+		return {
+			heading,
+			start: heading.line + offset,
+			end: (next ? next.line + offset : lineCount) - 1,
+		}
+	})
 }
 
 function splitLongText(text: string): string[] {

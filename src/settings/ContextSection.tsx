@@ -1,7 +1,8 @@
 import type { AppSettings } from '../core/types'
-import { defaultSystemPrompt } from '../core/settings'
+import { SYSTEM_PROMPT_PATH } from '../core/fs/mounts'
 import { updateSettings } from '../state/settings'
-import { RangeField, TextAreaField } from './fields'
+import { FileLink } from './FileLink'
+import { RangeField } from './fields'
 import { SettingsCard } from './SettingsCard'
 
 export function ContextSection({ settings }: { settings: AppSettings }) {
@@ -13,23 +14,21 @@ export function ContextSection({ settings }: { settings: AppSettings }) {
 				usage passes the compaction threshold, the oldest turns are summarized so the conversation can continue.
 			</p>
 
-			<SettingsCard title="System prompt">
-				<TextAreaField
-					label="Instructions"
-					value={settings.systemPrompt}
-					rows={8}
-					onChange={(systemPrompt) => updateSettings((current) => ({ ...current, systemPrompt }))}
-					hint="Sent at the top of every request. Page content is added separately, with a note that it is untrusted data."
-				/>
-				<div className="row">
-					<button
-						type="button"
-						className="button button--sm"
-						disabled={settings.systemPrompt === defaultSystemPrompt}
-						onClick={() => updateSettings((current) => ({ ...current, systemPrompt: defaultSystemPrompt }))}
-					>
-						Reset to default
-					</button>
+			<SettingsCard
+				title="System prompt"
+				hint="Fixed by the build and shared by every agent: it says what the code expects the model to do with the tools it is given, so an agent appends its own paragraph and can never replace a line of it."
+			>
+				<div className="rows">
+					<div className="row-item">
+						<div className="row-item__text">
+							<div className="row-item__title">system.md</div>
+							<span className="row-item__desc">
+								Sent first on every request, before the instructions of the agent answering it. Choose
+								an agent in the composer to change what follows.
+							</span>
+						</div>
+						<FileLink path={SYSTEM_PROMPT_PATH} />
+					</div>
 				</div>
 			</SettingsCard>
 

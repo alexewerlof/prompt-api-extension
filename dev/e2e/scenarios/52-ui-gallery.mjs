@@ -219,10 +219,10 @@ export async function run(ctx) {
 	assert.equal(seam.itemSurface, seam.panelSurface, 'the item is the top of the panel')
 	assert.ok(seam.zIndex >= 31, 'the item is painted above the panel it opens')
 
-	// A model row carries its facts on a second line, starting where the name does — checked in
-	// the model menu itself, which is the one place that row exists.
+	// A model row carries its facts on a second line, starting where the name does. The row is a
+	// kit sample in the popover-body group: the panel's model menu hangs from the name in the
+	// meta row, so there is no Model item on the bar to open.
 	await page.keyboard.press('Escape')
-	await page.locator(`${NAV} .model-menu__trigger`).click()
 	await page.waitForSelector(`${NAV} .popover__item--model`)
 	const anatomy = await page.evaluate((scope) => {
 		const row = document.querySelector(`${scope} .popover__item--model`)
@@ -521,28 +521,34 @@ export async function run(ctx) {
 	)
 	assert.equal(await ring(), '0', 'a menu must not claim the prompt is focused')
 
-	// The model's name leads the meta row and is the item that gives way: a long id is cut with
-	// an ellipsis and keeps its full text as its tooltip, so the figures beside it never move.
-	const model = await page.evaluate((scope) => {
-		const meta = document.querySelector(`${scope} .composer__meta`)
-		const trigger = document.querySelector(`${scope} .composer__model`)
-		const value = trigger?.querySelector('.menu-item__value')
-		const meter = meta?.querySelector('.meter')
-		if (!meta || !trigger || !value || !meter) return null
+	// The meta row names who answers: the agent leads it, the model follows, and the model is the
+	// one that gives way — a long id is cut with an ellipsis and keeps its full text as its
+	// tooltip, so the figures beside it never move.
+	const meta = await page.evaluate((scope) => {
+		const row = document.querySelector(`${scope} .composer__meta`)
+		const agent = document.querySelector(`${scope} .composer__agent`)
+		const model = document.querySelector(`${scope} .composer__model`)
+		const value = model?.querySelector('.menu-item__value')
+		const meter = row?.querySelector('.meter')
+		if (!row || !agent || !model || !value || !meter) return null
 		return {
-			leads: meta.firstElementChild?.contains(trigger) === true,
-			before: trigger.getBoundingClientRect().right <= meter.getBoundingClientRect().left + 1,
-			title: trigger.getAttribute('title'),
+			agentLeads: row.firstElementChild?.contains(agent) === true,
+			modelFollowsAgent: agent.getBoundingClientRect().right <= model.getBoundingClientRect().left + 1,
+			before: model.getBoundingClientRect().right <= meter.getBoundingClientRect().left + 1,
+			title: model.getAttribute('title'),
 			cut: getComputedStyle(value).textOverflow,
 			truncated: value.scrollWidth > value.clientWidth,
+			agentWhole: agent.scrollWidth <= agent.clientWidth,
 		}
 	}, CONTAINERS)
-	assert.ok(model)
-	assert.equal(model.leads, true, 'the model name is the meta row’s first item')
-	assert.equal(model.before, true, 'and it sits before the meter')
-	assert.equal(model.title, 'Qwen3.6-27B-MTP-UD-Q4_K_XL-131072-instruct', 'the full id is the tooltip')
-	assert.equal(model.cut, 'ellipsis', 'a long name is cut with an ellipsis')
-	assert.equal(model.truncated, true, 'and the name is what gives way')
+	assert.ok(meta)
+	assert.equal(meta.agentLeads, true, 'the agent is the meta row’s first item')
+	assert.equal(meta.modelFollowsAgent, true, 'and the model comes after it')
+	assert.equal(meta.before, true, 'and it sits before the meter')
+	assert.equal(meta.agentWhole, true, 'a short agent name keeps its width')
+	assert.equal(meta.title, 'Qwen3.6-27B-MTP-UD-Q4_K_XL-131072-instruct', 'the full id is the tooltip')
+	assert.equal(meta.cut, 'ellipsis', 'a long name is cut with an ellipsis')
+	assert.equal(meta.truncated, true, 'and the name is what gives way')
 
 	// The four shells are built from the same kit: a rule that escaped one still lands here.
 	assert.equal((await page.locator('.page').count()) >= 4, true, 'the shells are side by side')

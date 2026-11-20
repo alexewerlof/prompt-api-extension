@@ -424,13 +424,15 @@ button.popover__item-star:hover {
 	justify-content: flex-end;
 }
 
-/* ------------------------------------------------------------- tool-set tree */
+/* -------------------------------------------------------------- set tree */
 
-/* One tree of tool sets: the built-in set and each MCP server are peers, so every group head
-   is a checkbox plus a disclosure button, and every tool is a checkbox plus its name and
-   description. The chevron and the name are one button, so the label toggles too. */
-.tool-tree,
-.tool-tree__tools {
+/* One tree of pickable sets: the built-in tools and each MCP server are peers, and a skill set
+   is the same shape — so every group head is a checkbox plus a disclosure button, and every
+   member is a checkbox plus its name and description. The chevron and the name are one button,
+   so the label toggles too. The block is named for the shape rather than for tools, because a
+   second and third menu render it. */
+.set-tree,
+.set-tree__items {
 	display: flex;
 	flex-direction: column;
 	margin: 0;
@@ -438,7 +440,7 @@ button.popover__item-star:hover {
 	list-style: none;
 }
 
-.tool-tree__head {
+.set-tree__head {
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
@@ -446,11 +448,11 @@ button.popover__item-star:hover {
 	border-radius: var(--radius-sm);
 }
 
-.tool-tree__head:hover {
+.set-tree__head:hover {
 	background: var(--bg-hover);
 }
 
-.tool-tree__toggle {
+.set-tree__toggle {
 	display: flex;
 	flex: 1;
 	align-items: center;
@@ -466,31 +468,31 @@ button.popover__item-star:hover {
 	cursor: pointer;
 }
 
-.tool-tree__toggle:focus-visible {
+.set-tree__toggle:focus-visible {
 	outline: 2px solid var(--accent);
 	outline-offset: 1px;
 	border-radius: var(--radius-sm);
 }
 
-.tool-tree__label {
+.set-tree__label {
 	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
 }
 
-/* Why a server's tools are not there: one short line that must not wrap the row. */
-.tool-tree__meta {
+/* Why a set's members are not there: one short line that must not wrap the row. */
+.set-tree__meta {
 	flex: none;
 	font-size: var(--text-xs);
 	color: var(--fg-faint);
 }
 
 /* Children hang under the group's name rather than under its checkbox. */
-.tool-tree__tools {
+.set-tree__items {
 	padding-inline-start: var(--space-6);
 }
 
-.tool-tree__row {
+.set-tree__row {
 	display: flex;
 	align-items: flex-start;
 	gap: var(--space-2);
@@ -499,15 +501,15 @@ button.popover__item-star:hover {
 	cursor: pointer;
 }
 
-.tool-tree__row:hover {
+.set-tree__row:hover {
 	background: var(--bg-hover);
 }
 
-.tool-tree__row > .checkbox {
+.set-tree__row > .checkbox {
 	margin-top: 2px;
 }
 
-.tool-tree__text {
+.set-tree__text {
 	display: flex;
 	flex: 1;
 	flex-direction: column;
@@ -515,13 +517,13 @@ button.popover__item-star:hover {
 	min-width: 0;
 }
 
-/* A tool name is short and must stay on one line next to its checkbox. */
-.tool-tree__text .popover__item-main {
+/* A member's name is short and must stay on one line next to its checkbox. */
+.set-tree__text .popover__item-main {
 	flex: none;
 	font-size: var(--text-sm);
 }
 
-.tool-tree__hint {
+.set-tree__hint {
 	padding: var(--space-1) var(--space-3);
 	font-size: var(--text-xs);
 	color: var(--fg-faint);

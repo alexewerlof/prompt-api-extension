@@ -32,7 +32,7 @@ export async function run(ctx) {
 	const defaultInStorage = () => page.evaluate(() => window.__LB_AI_TEST__.currentSettings()?.defaultModel?.modelId)
 
 	// Switching model in the panel is about this chat, so the default must not move.
-	await page.locator('.model-menu__trigger').click()
+	await page.locator('.composer__model').click()
 	await page.waitForSelector('.popover')
 	await page.locator('.popover__item--model', { hasText: 'beta-model' }).click()
 	await page.waitForFunction(() => document.querySelector('.composer__model')?.textContent?.includes('beta-model'))

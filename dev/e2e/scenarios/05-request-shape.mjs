@@ -17,9 +17,10 @@ export async function run(ctx) {
 		assert.equal(server.requests.length, 1)
 		const body = server.requests[0]
 
-		// System prompt is sent separately from the message list.
+		// System prompt is sent separately from the message list, and it is the shipped one: the
+		// harness contract is a file in the bundle, not a setting a scenario can swap.
 		assert.equal(body.messages[0].role, 'system')
-		assert.match(body.messages[0].content, /You are a test assistant/)
+		assert.match(body.messages[0].content, /You are Local Browser AI/)
 		// The language preferences ride in the prompt, so models without tools get them too.
 		assert.match(body.messages[0].content, /their browser prefers/)
 

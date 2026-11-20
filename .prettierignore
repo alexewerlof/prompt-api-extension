@@ -7,6 +7,11 @@
 # tables, whose code spans contain pipes).
 /.agents
 
+# The built-in agents and skills: hand-tuned documents whose line breaks are part of the
+# wording, and whose size is a budget the model pays for on every request. Prettier would
+# reflow both, and a reflow is a change to a prompt — not a formatting one.
+/src/builtin
+
 # Captured pages: `page.html` is the DOM exactly as it was rendered, and `page.json` records
 # the visibility verdicts taken against it. A formatter would rewrite the markup the capture
 # was measured on, so the replay would no longer be replaying the same page.

@@ -113,6 +113,7 @@ export async function run(ctx) {
 		'/home',
 		'/proc',
 		'/tmp',
+		'/usr',
 		'/var',
 	])
 
@@ -142,7 +143,7 @@ export async function run(ctx) {
 	// pipeline because one exit status belongs to it.
 	await type(page, 'find / -maxdepth 1 -type d | sort -r | head -n 2')
 	await waitForCommand(page, 'find / -maxdepth 1 -type d | sort -r | head -n 2')
-	assert.equal(await page.locator('.terminal__output').last().textContent(), '/var\n/tmp\n')
+	assert.equal(await page.locator('.terminal__output').last().textContent(), '/var\n/usr\n')
 
 	await type(page, 'uname -a')
 	await waitForCommand(page, 'uname -a')

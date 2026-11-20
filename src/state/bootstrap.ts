@@ -24,16 +24,20 @@ import {
 import { findAttachedPage, nextPageHandle, pagesStore } from './pages'
 import { initSettings, settingsStore } from './settings'
 import { initMemory, memoryStore } from './memory'
+import { initAgents } from './agents'
+import { initSkills } from './skills'
 import { initFilesystemState } from './fs/bind'
 import { Store } from '../core/store'
-import { enabledBuiltInTools, normalizeSettings } from '../core/settings'
+import { normalizeSettings } from '../core/settings'
+import { effectiveBuiltInTools } from '../core/agents'
+import { composerAgent } from './agents'
 import { freezePage } from '../core/context/page-block'
 import type { OmniboxPrompt } from '../core/omnibox'
 import type { PageAccessRequest } from '../core/page-access'
 import { attachmentRefusal } from '../core/paste'
 import type { PageSource } from '../core/types'
 import type { PageSnapshot } from '../core/types'
-import { hasPageTools, type TabAttachment } from '../browser/tools'
+import { agentHidingPageTools, hasPageTools, type TabAttachment } from '../browser/tools'
 import type { TabInfo } from '../browser/protocol'
 import { toAppError } from '../providers/errors'
 import {
@@ -62,12 +66,19 @@ export const bootStatusStore = new Store<'loading' | 'ready'>('loading')
  */
 function pageReadable(): { ok: true } | { ok: false; message: string } {
 	const settings = normalizeSettings(settingsStore.get())
-	const ref = conversationStore.get().model ?? settings.defaultModel
+	const conversation = conversationStore.get()
+	const ref = conversation.model ?? settings.defaultModel
+	const agent = composerAgent(conversation)
+	// An agent narrows the tool set, so the shell can be on in Settings and still absent from the
+	// request this chat would send. Only the agent's own list may be blamed for that: the default
+	// agent narrows nothing, so its presence says nothing about why the shell is missing.
+	const hiddenBy = agentHidingPageTools(settings, agent)
 	const message = attachmentRefusal(
 		{
 			model: ref,
 			providerFound: ref ? settings.providers.some((entry) => entry.id === ref.providerId) : false,
-			shell: hasPageTools(enabledBuiltInTools(settings)),
+			shell: hasPageTools(effectiveBuiltInTools(settings, agent)),
+			...(hiddenBy ? { agent: hiddenBy } : {}),
 		},
 		'page',
 	)
@@ -514,6 +525,10 @@ export async function bootstrap(): Promise<void> {
 	// The filesystem exists before any chat does: a chat directory is created when the chat is
 	// opened, and the mounts themselves are the same on every boot.
 	await initFilesystemState()
+	// The catalogues are read from that tree, so they come after it: a custom agent or skill is
+	// a file the explorer can edit, and the panel has to list it without a reload.
+	await initAgents()
+	await initSkills()
 	// The add button needs to know which page it would capture before it can ask for
 	// access to that page's site, so tracking starts with the rest of the panel.
 	initActiveTabTracking()

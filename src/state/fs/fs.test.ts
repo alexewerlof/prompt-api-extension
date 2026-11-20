@@ -4,7 +4,17 @@ import { COMMAND_NAMES } from '../../core/fs/bin/registry'
 import { FsError } from '../../core/fs/errors'
 import { renderListing } from '../../core/fs/listing'
 import { LM_ACCESS, USER_ACCESS } from '../../core/fs/mode'
-import { BIN_DIR, chatDirectory, HOME, MEMORY_DIR, PAGE_LIBRARY, SCRATCH, SKILLS_DIR } from '../../core/fs/mounts'
+import {
+	BIN_DIR,
+	BUILTIN_AGENTS_DIR,
+	BUILTIN_SKILLS_DIR,
+	chatDirectory,
+	HOME,
+	MEMORY_DIR,
+	PAGE_LIBRARY,
+	SCRATCH,
+	SKILLS_DIR,
+} from '../../core/fs/mounts'
 import { pageFilePath } from '../../core/fs/library'
 import type { Conversation, PageSnapshot } from '../../core/types'
 import {
@@ -105,11 +115,17 @@ describe('initFilesystem', () => {
 	it('creates the standard tree once and is safe to run again', async () => {
 		await initFilesystem()
 		const roots = (await listPath('/')).map((entry) => entry.name)
-		expect(roots).toEqual(['bin', 'etc', 'home', 'proc', 'tmp', 'var'])
+		expect(roots).toEqual(['bin', 'etc', 'home', 'proc', 'tmp', 'usr', 'var'])
 
-		// `.config` and `.local` are dot entries, so a POSIX listing does not show them.
+		// `~` is a list of the user's own things: `.config` and `.local` are dot entries and stay
+		// out of it, while `skills` is a document they write and shows. `.agents` is a dot entry
+		// too — an agent is configuration, so the list is not a catalogue of them — and `mount` is
+		// how the model learns that path.
 		const home = (await listPath(HOME)).map((entry) => entry.name)
-		expect(home).toEqual(['Documents'])
+		expect(home).toEqual(['Documents', 'skills'])
+		expect((await listPath(HOME, undefined, undefined, { hidden: true })).map((entry) => entry.name)).toEqual(
+			expect.arrayContaining(['.agents', '.config', '.local', 'Documents', 'skills']),
+		)
 	})
 
 	it('gives each directory the mode the mount table promises', async () => {
@@ -117,6 +133,27 @@ describe('initFilesystem', () => {
 		expect((await statPath(SKILLS_DIR)).mode).toBe(0o750)
 		expect((await statPath(SCRATCH)).mode).toBe(0o1770)
 		expect((await statPath(PAGE_LIBRARY)).mode).toBe(0o750)
+	})
+
+	it('renders the shipped agents as files, which is what Settings links to', async () => {
+		const entries = await listPath(BUILTIN_AGENTS_DIR)
+		expect(entries.length).toBeGreaterThan(0)
+		for (const entry of entries) {
+			expect(entry.type).toBe('file')
+			expect(entry.name.endsWith('.agent.md')).toBe(true)
+			// Readable by the model and by the user, and writable by neither: the mount renders it.
+			expect(entry.mode).toBe(0o444)
+			const text = await readText(`${BUILTIN_AGENTS_DIR}/${entry.name}`)
+			expect(text).toContain('---')
+		}
+		// A shipped file is not a place anything can write, whatever identity is asking.
+		expect(await code(writeText(`${BUILTIN_AGENTS_DIR}/mine.agent.md`, 'x', USER_ACCESS))).toBe('EACCES')
+	})
+
+	it('renders the shipped skills at their own path, one directory each', async () => {
+		const dir = `${BUILTIN_SKILLS_DIR}/long-document`
+		expect((await statPath(dir)).type).toBe('dir')
+		expect(await readText(`${dir}/SKILL.md`)).toContain('description:')
 	})
 
 	it('names a chat directory by its path segment, not by its stored id', async () => {

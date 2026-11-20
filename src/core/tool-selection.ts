@@ -10,24 +10,11 @@
  */
 
 import { BUILT_IN_TOOL_IDS } from './settings'
+import { selectionState, type SelectionState } from './selection'
 import type { McpServerSettings } from './types'
-
-/** A checkbox that can be empty, full, or partial (VS Code's toolbar shows the same three). */
-export type SelectionState = 'all' | 'some' | 'none'
-
-export function selectionState(selected: number, total: number): SelectionState {
-	if (total <= 0 || selected <= 0) return 'none'
-	return selected >= total ? 'all' : 'some'
-}
 
 function stateOf<T>(items: readonly T[], isSelected: (item: T) => boolean): SelectionState {
 	return selectionState(items.filter(isSelected).length, items.length)
-}
-
-/** Toggle one id in a list of tool ids. */
-export function setToolInList(ids: readonly string[], id: string, selected: boolean): string[] {
-	if (selected) return ids.includes(id) ? [...ids] : [...ids, id]
-	return ids.filter((entry) => entry !== id)
 }
 
 // ------------------------------------------------------------------ built-in tools

@@ -81,6 +81,14 @@ export interface Readiness {
 	providerFound: boolean
 	/** Whether `shell` is enabled: the only thing that can read a filed attachment. */
 	shell: boolean
+	/**
+	 * The agent that would answer, when one is selected.
+	 *
+	 * An agent narrows the tool set, so it can be the reason the shell is unavailable even
+	 * though Settings has it on. Naming it is the difference between "enable the shell" — which
+	 * is already true — and "this agent cannot read files".
+	 */
+	agent?: string | null
 }
 
 /**
@@ -101,6 +109,13 @@ export function attachmentRefusal(readiness: Readiness, kind: 'page' | 'paste'):
 		return 'The selected provider was removed. Pick another model in the composer.'
 	}
 	if (!readiness.shell) {
+		// An agent's own tool list is the usual reason the shell is missing while Settings shows
+		// it on, so the sentence says which agent and what to do about it.
+		if (readiness.agent) {
+			return kind === 'page'
+				? `The “${readiness.agent}” agent cannot use the shell, so it could not read a page. Pick another agent to add one.`
+				: `The “${readiness.agent}” agent cannot use the shell, so the model could not read a pasted file. The text stays in the prompt — pick another agent to file it instead.`
+		}
 		return kind === 'page'
 			? 'The shell is turned off. Enable it in Settings → Tools to add and read pages.'
 			: 'The shell is turned off, so the model could not read a pasted file. The text stays in the prompt — enable it in Settings → Tools to file it instead.'

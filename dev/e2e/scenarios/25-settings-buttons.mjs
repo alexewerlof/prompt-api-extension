@@ -53,8 +53,9 @@ export async function run(ctx) {
 	assert.deepEqual(result, { created: false, hash: '#tools' })
 
 	// Model Providers: the gear sits beside the search row at the top of the picker, because
-	// that is where models and the default are configured.
-	await page.locator('.model-menu__trigger').click()
+	// that is where models and the default are configured. The picker's only trigger is the name
+	// in the meta row: the bar has no Model item.
+	await page.locator('.composer__model').click()
 	result = await clickAndReadSection(() => page.locator('button[aria-label="Manage model providers"]').click())
 	assert.deepEqual(result, { created: false, hash: '#providers' })
 

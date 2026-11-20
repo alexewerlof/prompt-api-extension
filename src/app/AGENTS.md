@@ -24,14 +24,31 @@ Local rules:
   item and no action button is inside that band any more — the buttons moved to the meta row — so nothing else can light
   it, and the band's darker surface is what says where typing goes while nothing is focused. A menu can hold focus while
   a keystroke reaches nothing, and a border that says "type here" then is a lie.
-- **The menu bar reads like a window menu**: `Pages`, `Templates`, `Tools`, `Model`, `Thinking`, in that order, one flat
-  word each. Every item is a `MenuButton` (`menu-item`, `menu-item__label`, an optional `menu-item__count` pill and an
-  optional `menu-item__value`), so the five share a type size, a height and one highlight; an item fills the bar's
+- **The menu bar reads like a window menu**: `Pages`, `Templates`, `Tools`, `Skills`, `Thinking`, in that order, one
+  flat word each. Every item is a `MenuButton` (`menu-item`, `menu-item__label`, an optional `menu-item__count` pill and
+  an optional `menu-item__value`), so the items share a type size, a height and one highlight; an item fills the bar's
   height, as a title does in a window's menu bar, its own `__count`/`__value` shrinks before the word does, and the bar
   wraps rather than clipping an item on a narrow panel or a large text size. There are no glyphs on the bar — the
-  concept icons live in Settings, the slash menu and the transcript. **The Model item is the word alone**: the model
-  that is in use is named in the meta row, under the prompt, where the context figures are — the bar names the menus,
-  the row names what they are set to.
+  concept icons live in Settings, the slash menu and the transcript. **There is no Agent item and no Model item**: both
+  are _names_ in the meta row, because the bar names menus while the row names what they are set to, and a word plus a
+  value would say the same thing twice. **Skills follows Tools** because both answer "what is going with this prompt",
+  and the Skills pill counts enabled skills for the same reason Tools counts tools — the catalogue is part of every
+  request.
+- **The meta row says who answers, then what it costs**: the agent's name, the model's name, the meter, the draft count
+  and the actions. Both names open their picker, both are `flex: 0 1 auto` so they ellipsise with the whole value as
+  their tooltip, and the meter keeps its floor — a name is unbounded and the figures are not. `AgentName` and
+  `ModelName` are the two halves of one idea, so they must look and behave alike: same block (`.menu-item` +
+  `.composer__agent` / `.composer__model`), same width, same search box in the panel, same "pick it and the menu closes"
+  rule.
+- **An agent or skills choice is pending until the prompt is sent.** `pendingAgentStore` and `pendingSkillsStore`
+  (`src/state/composer.ts`) hold what the menus show; `submitPrompt` freezes them with the turn, and only then is a
+  `chat.agent`/`chat.skills` line written — and only when the value differs. Both change the system prompt, so
+  committing on click would throw away the provider's cached prefix for a decision the user then reverted. Going back to
+  the previous agent before sending therefore costs nothing.
+- **The Skills menu is the Tools tree at another origin**: `SkillTree` renders the same `.set-tree` rows, with a
+  tri-state checkbox per origin (`Built-in`, `Yours`) and one per skill, over `selectionState`/`setIdInList`
+  (`src/core/selection.ts`) — the two primitives the Tools tree uses too. The menu is muted with a reason when the shell
+  is off, because a skill is a file nobody could open.
 - **One menu at a time, and a hover hands it over** (`src/app/menu-bar.ts`): `openMenuStore` holds the id of the open
   menu, and `useBarMenu(id)` gives each item `open`/`show`/`toggle`/`hover`/`close`. Clicking an item toggles it;
   entering another item with `pointerType === 'mouse'` while a menu is open moves the menu there, which is what a window
@@ -87,12 +104,16 @@ Local rules:
   primary), Stop (`Square`) while a run streams and Continue (`Play`) while a stopped queue is parked. The row's
   `min-height` is a small button plus its own padding, so the send button appearing with the first character cannot move
   the prompt band by a couple of pixels.
-- **The model in use leads the meta row** (`.composer__model`, `ModelName`): the row reads name, meter, actions. The
-  name starts on the prompt's own x (`padding-inline: 0`, at the meter's `--text-xs`) and shares its `MenuButton` with
-  the bar, so the same menu opens from either place. A name that does not fit is cut with the kit's `.menu-item__value`
-  ellipsis and carries the full id as its `title` — the pair the picker's own rows use. It gives way **before** the
-  meter (`flex: 0 100 auto`, against the meter's `flex: 1`), because the figures are short and finite while a server's
-  model id is neither: a long id must never push `1.8k / 66k · 3%` off the row.
+- **The meta row names who answers** (`.composer__agent`/`AgentName`, `.composer__model`/`ModelName`): the row reads
+  agent, model, meter, count, actions. Both names start on the prompt's own x (`padding-inline: 0`, at the meter's
+  `--text-xs`) and share the kit's `MenuButton`, so each opens its picker and each is a name rather than a word plus a
+  value. A name that does not fit is cut with the kit's `.menu-item__value` ellipsis and carries the whole thing as its
+  `title` — the pair the pickers' own rows use. Both give way **before** the meter (`flex: 0 1 auto`, against the
+  meter's `flex: 1 0 auto`), because the figures are short and finite while a server's model id and an agent's name are
+  neither: a long id must never push `1.8k / 66k · 3%` off the row. The agent comes first because it is the wider choice
+  — it decides the prompt's tail and which tools exist — and it always names one: `Ask` is the default agent in the
+  catalogue, and the picker lists it in the same group as the others with a `default` badge, because it is an agent that
+  happens to be the one a chat starts on (`DEFAULT_AGENT_ID`), not a category above the list.
 - **Add page** (`.pages-menu__add`, a ghost icon button with `Plus`) asks nothing of Chrome. It opens the grant box
   above the composer — the same `.notice--strip .notice--warn` a parked tool uses — and that box's **Continue** is the
   click that raises Chrome's modal. Both kinds are stored in `pageAccessStore` and worded by `describePageAccess` in
@@ -108,29 +129,28 @@ Local rules:
   surface. `.composer__box` carries `cursor: text` for the same reason, which both menus reset to `default`; the caret
   goes after the existing text, since the click was not about placing it. The page header is outside the border, so none
   of its clicks reach this handler — that is the point of the split.
-- The model menu opens `ModelPicker` above the bar from its own left edge, like every other menu: `width={300}` is what
-  keeps it a menu rather than a sheet, so a long id ellipsizes in the meta row and in a row, and `Popover` shifts the
-  panel left only when that width would leave the side panel. **Two triggers, one panel**: `ModelPicker` is the bar's
-  word and `ModelName` is the name in the meta row; both render `ModelMenu` (which owns the search, so it starts empty
-  every time `Popover` mounts it) with their own id in `openMenuStore`, and only the bar's is `flush`, because only it
-  is the body of a bar item. The name passes no `onHover`: it is not on the bar, so a menu opened there is never handed
-  to a hover under the prompt. A row is a wrapper (`.popover__model`) holding the selecting button and the star, because
-  a button cannot hold a button; the wrapper carries the hover and the tint, so the two still read as one row. The first
-  line is the model's name and its state — `CircleCheck` when the server has it loaded, and the trailing `Star`: filled
-  and read-only for the default model, outlined and clickable on every other row, which is the same pair Settings →
-  Model Providers has, so the default is set in one click from the picker instead of only from Settings.
-  `onDefaultChange` moves `defaultModel` and nothing else: it does not touch this chat's model or close the menu. The
-  second line is the facts, left-aligned under the name — the `context / max output` figures, the modalities as input
-  glyphs `→` output glyphs, and a `MessageCircleMore` glyph after the output glyphs for a model that reasons, drawn
-  exactly like a modality glyph so the word is only its `aria-label`. The row's own accent tint is the only "this is the
-  one in use" mark; a tick beside the name said the same thing twice and read as a second state icon. Each figure
-  carries the catalog's `~` when it is a guess, as in Settings. Glyphs come from `ModalityIcon`, shared with the
-  Settings table; a model whose server reported nothing shows the same `—`, never a guess. **A provider reached over
-  plain HTTP carries one `TriangleAlert` before its name on the group heading** (`popover__group-warning`, `--warning`),
-  tooltipped `Unencrypted traffic exposes your prompt and attached pages. Only use over VPN or trusted networks.` — the
-  mark is the server's alone, because every model under that heading is reached the same way and a warning on each row
-  would only repeat it down the list. A loopback address carries none, because its traffic does not leave the machine.
-  **The sentence never names the host**: the address is already on screen in the row above it. It is
+- The model picker opens from the name in the meta row, above it, with `width={300}` so it stays a menu rather than a
+  sheet: a long id ellipsises in the meta row and in a row, and `Popover` shifts the panel left only when that width
+  would leave the side panel. It is **not** `flush` and passes no `onHover`, because it is not a bar item: it floats
+  over the prompt band, which briefly hides the draft — accepted, since any outside click closes it. `ModelName` renders
+  `ModelMenu` (which owns the search, so it starts empty every time `Popover` mounts it). A row is a wrapper
+  (`.popover__model`) holding the selecting button and the star, because a button cannot hold a button; the wrapper
+  carries the hover and the tint, so the two still read as one row. The first line is the model's name and its state —
+  `CircleCheck` when the server has it loaded, and the trailing `Star`: filled and read-only for the default model,
+  outlined and clickable on every other row, which is the same pair Settings → Model Providers has, so the default is
+  set in one click from the picker instead of only from Settings. `onDefaultChange` moves `defaultModel` and nothing
+  else: it does not touch this chat's model or close the menu. The second line is the facts, left-aligned under the name
+  — the `context / max output` figures, the modalities as input glyphs `→` output glyphs, and a `MessageCircleMore`
+  glyph after the output glyphs for a model that reasons, drawn exactly like a modality glyph so the word is only its
+  `aria-label`. The row's own accent tint is the only "this is the one in use" mark; a tick beside the name said the
+  same thing twice and read as a second state icon. Each figure carries the catalog's `~` when it is a guess, as in
+  Settings. Glyphs come from `ModalityIcon`, shared with the Settings table; a model whose server reported nothing shows
+  the same `—`, never a guess. **A provider reached over plain HTTP carries one `TriangleAlert` before its name on the
+  group heading** (`popover__group-warning`, `--warning`), tooltipped
+  `Unencrypted traffic exposes your prompt and attached pages. Only use over VPN or trusted networks.` — the mark is the
+  server's alone, because every model under that heading is reached the same way and a warning on each row would only
+  repeat it down the list. A loopback address carries none, because its traffic does not leave the machine. **The
+  sentence never names the host**: the address is already on screen in the row above it. It is
   `insecureEndpoint(provider.baseURL).summary` from `src/core/endpoint.ts`, the module that also words Settings → Model
   Providers. The name is the model's own; the effort stays in the Thinking item beside it.
 - `StepsGroup` owns the transcript's steps: `ReasoningBlock` and `ToolCallCard` are rows inside it, flat (no card border

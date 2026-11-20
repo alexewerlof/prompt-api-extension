@@ -14,7 +14,9 @@ export async function run(ctx) {
 	await ctx.openSettings({ settings: localSettings('http://127.0.0.1:1/v1') })
 	const { page } = ctx
 
-	assert.equal(await page.locator('.settings__nav-item').count(), 7)
+	// Every settings section is a rail row: General, Appearance, Model Providers, Templates,
+	// Agents, Tools, Skills, Memory, Context.
+	assert.equal(await page.locator('.settings__nav-item').count(), 9)
 	assert.equal(await page.locator('.nav-row--selected').textContent(), 'General')
 
 	// The leaving rows are the last items of the menu, right after the divider. The rail is

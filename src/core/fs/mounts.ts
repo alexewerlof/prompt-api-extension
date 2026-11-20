@@ -30,7 +30,8 @@ import { FS_GROUP, type FsIdentity } from './types'
 export type MountKind = 'real' | 'virtual'
 
 /** The providers a mount can name. Each is implemented in the state layer. */
-export type MountProviderId = 'runtime' | 'chats' | 'accounts' | 'commands' | 'pages' | 'memory'
+export type MountProviderId =
+	'runtime' | 'chats' | 'accounts' | 'commands' | 'pages' | 'memory' | 'skills' | 'agents' | 'system'
 
 export interface Mount {
 	path: string
@@ -84,8 +85,46 @@ export const BIN_DIR = '/bin'
 export const XDG_CONFIG = `${HOME}/.config/local-browser-ai`
 export const XDG_DATA = `${HOME}/.local/share/local-browser-ai`
 export const MEMORY_DIR = `${XDG_DATA}/memory`
-export const SKILLS_DIR = `${XDG_DATA}/skills`
 export const PAGE_LIBRARY = `${XDG_DATA}/pages`
+
+/**
+ * The user's own agents and skills.
+ *
+ * Both sit directly under home rather than deep inside an app directory, because both are
+ * *documents the user writes*: `.agents/<name>.agent.md` for an agent, `skills/<name>/SKILL.md`
+ * for a skill. A short path is one the user can type into the file browser or an editor, and it
+ * is the path the Settings page links to instead of rendering the file itself.
+ *
+ * `.agents` is a dot-directory and `skills` is not, deliberately: an agent is configuration that
+ * changes what the model is, so `ls ~` should not be a list of them; a skill is content the model
+ * reads, and it is the one of the two a user is likely to look at often.
+ */
+export const AGENTS_DIR = `${HOME}/.agents`
+export const SKILLS_DIR = `${HOME}/skills`
+
+/**
+ * What the assistant is, and the agents and skills that ship with the extension: read-only.
+ *
+ * All three have to be *files the model can read* — the shared prompt is what every agent appends
+ * to, an agent's instructions and a skill's procedure are content the user may want to check, and
+ * a skill's catalogue names a path the shell opens — so they are rendered from the bundle at the
+ * path a Linux package would use, not hidden inside the app. The mount being rendered is what
+ * refuses a write, rather than a mode the model could be granted.
+ */
+export const SYSTEM_SHARE = '/usr/share'
+export const BUILTIN_AGENTS_DIR = `${SYSTEM_SHARE}/.agents`
+export const BUILTIN_SKILLS_DIR = `${SYSTEM_SHARE}/skills`
+
+/**
+ * The shared system prompt, at the path a Linux package puts documentation.
+ *
+ * One file rather than a setting: it is a contract with the code (a page is a file, read it with
+ * `toc`), so it follows the build exactly as the agents and skills do, and the user reads it
+ * instead of a rendering of it. Settings → Context links here.
+ */
+export const SYSTEM_PROMPT_FILE = 'system.md'
+export const SYSTEM_PROMPT_PATH = `${SYSTEM_SHARE}/${SYSTEM_PROMPT_FILE}`
+
 export const CHAT_ROOT = '/var/chats'
 export const SCRATCH = '/tmp'
 
@@ -147,7 +186,7 @@ export const MOUNTS: readonly Mount[] = [
 		group: FS_GROUP,
 		mode: MODE_DIR,
 		denied: 'ask',
-		note: 'This extension’s data: memory, skills and the page library.',
+		note: 'This extension’s data: memory and the page library.',
 	},
 	{
 		path: MEMORY_DIR,
@@ -167,6 +206,47 @@ export const MOUNTS: readonly Mount[] = [
 		mode: MODE_DIR,
 		denied: 'ask',
 		note: 'Your skills. One directory per skill, with SKILL.md inside.',
+	},
+	{
+		path: AGENTS_DIR,
+		kind: 'real',
+		owner: 'user',
+		group: FS_GROUP,
+		mode: MODE_DIR,
+		denied: 'ask',
+		note: 'Your agents. One markdown file per agent.',
+	},
+	{
+		path: SYSTEM_SHARE,
+		kind: 'virtual',
+		provider: 'system',
+		owner: 'user',
+		group: FS_GROUP,
+		mode: 0o550,
+		denied: 'fail',
+		note: 'The system prompt every agent appends to. Read-only; it ships with the build.',
+	},
+	{
+		path: BUILTIN_AGENTS_DIR,
+		kind: 'virtual',
+		provider: 'agents',
+		owner: 'user',
+		group: FS_GROUP,
+		mode: 0o555,
+		denied: 'fail',
+		note: 'Agents that ship with the extension. Read-only; copy one to your own agents to change it.',
+	},
+	{
+		path: BUILTIN_SKILLS_DIR,
+		kind: 'virtual',
+		provider: 'skills',
+		owner: 'user',
+		group: FS_GROUP,
+		// Readable by everyone and writable by no one: the files are the extension's, and the
+		// mount renders them on every read, so there is nothing to write anyway.
+		mode: 0o555,
+		denied: 'fail',
+		note: 'Skills that ship with the extension. Read-only; copy one to your own skills to change it.',
 	},
 	{
 		path: PAGE_LIBRARY,

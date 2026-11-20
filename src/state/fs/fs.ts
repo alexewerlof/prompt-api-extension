@@ -26,6 +26,10 @@ import {
 	ROOT_MOUNT,
 	SCRATCH,
 	SKILLS_DIR,
+	AGENTS_DIR,
+	SYSTEM_SHARE,
+	BUILTIN_AGENTS_DIR,
+	BUILTIN_SKILLS_DIR,
 	XDG_CONFIG,
 	XDG_DATA,
 	type Mount,
@@ -34,6 +38,7 @@ import { basename, dirname, normalizePath, pathSegments, resolvePath } from '../
 import { FS_GROUP, type Dent, type FsStat, type Inode, type ProviderEntry } from '../../core/fs/types'
 import { createId, now } from '../../core/util'
 import { filesystemContext, providerEntries } from './providers'
+import { notifyDatabase } from '../db/bus'
 import * as store from './store'
 
 /**
@@ -328,6 +333,7 @@ export async function writeText(
 		if (existing.inode.kind === 'dir') throw new FsError('EISDIR', path)
 		if (!canWrite(existing.inode, access)) throw new FsError('EACCES', path)
 		const next = await rewrite(existing.inode, text, access)
+		notifyDatabase('fs')
 		return statOfInode(path, next, existing.dent)
 	}
 
@@ -353,6 +359,7 @@ export async function writeText(
 	await store.putInode(inode)
 	const dent: Dent = { parent: parent.inode.id, name, inode: inode.id, type: 'file' }
 	await store.putDent(dent)
+	notifyDatabase('fs')
 	return statOfInode(path, inode, dent)
 }
 
@@ -401,6 +408,7 @@ export async function makeDirectory(
 	await store.putInode(inode)
 	const dent: Dent = { parent: parent.inode.id, name: basename(path), inode: inode.id, type: 'dir' }
 	await store.putDent(dent)
+	notifyDatabase('fs')
 	return statOfInode(path, inode, dent)
 }
 
@@ -428,6 +436,7 @@ export async function createSymlink(
 		target,
 	}
 	await store.putDent(dent)
+	notifyDatabase('fs')
 	return statOfSymlink(path, dent)
 }
 
@@ -459,6 +468,7 @@ export async function createHardLink(
 
 	const dent: Dent = { parent: parent.inode.id, name: basename(path), inode: inode.id, type: 'file' }
 	await store.putDent(dent)
+	notifyDatabase('fs')
 	return statOfInode(path, inode, dent)
 }
 
@@ -467,6 +477,17 @@ export async function removePath(
 	access: FsAccess = LM_ACCESS,
 	cwd = defaultCwd(),
 	options: { recursive?: boolean } = {},
+): Promise<void> {
+	await removeEntry(input, access, cwd, options)
+	notifyDatabase('fs')
+}
+
+/** The body of `removePath`, which recurses without announcing every entry it removes. */
+async function removeEntry(
+	input: string,
+	access: FsAccess,
+	cwd: string,
+	options: { recursive?: boolean },
 ): Promise<void> {
 	const { path, mount } = await resolveTarget(input, cwd)
 	await assertWritable(mount, path)
@@ -502,7 +523,7 @@ export async function removePath(
 		const children = store.childrenOf(inode.id)
 		if (children.length > 0 && !options.recursive) throw new FsError('ENOTEMPTY', path)
 		for (const child of children) {
-			await removePath(`${path}/${child.name}`, access, cwd, options)
+			await removeEntry(`${path}/${child.name}`, access, cwd, options)
 		}
 	}
 
@@ -525,9 +546,9 @@ interface TreeEntry {
  * they need an inode to hold children, and an empty directory plus a rendered file is exactly
  * what `/etc` and `/var/chats` are.
  *
- * The user's data follows XDG: configuration under `.config`, app data under `.local/share`.
- * Both are dot-directories, so `ls ~` does not show them — that is the convention, and `mount`
- * is where the model learns the full paths.
+ * The user's documents are short paths — `~/Documents`, `~/skills`, `~/.agents` — because the
+ * user has to be able to find them; the extension's own data follows XDG under `.config` and
+ * `.local/share`, which are dot-directories so `ls ~` stays a list of the user's things.
  */
 const STANDARD_TREE: readonly TreeEntry[] = [
 	{ path: '/bin', mode: 0o755 },
@@ -541,10 +562,15 @@ const STANDARD_TREE: readonly TreeEntry[] = [
 	{ path: `${HOME}/.local/share`, mode: MODE_DIR },
 	{ path: XDG_DATA, mode: MODE_DIR },
 	{ path: MEMORY_DIR, mode: MODE_DIR_SHARED },
-	{ path: SKILLS_DIR },
 	{ path: PAGE_LIBRARY },
+	{ path: AGENTS_DIR },
+	{ path: SKILLS_DIR },
 	{ path: '/proc', mode: 0o550 },
 	{ path: SCRATCH, mode: MODE_DIR_SCRATCH },
+	{ path: '/usr', mode: 0o550 },
+	{ path: SYSTEM_SHARE, mode: 0o550 },
+	{ path: BUILTIN_AGENTS_DIR, mode: 0o555 },
+	{ path: BUILTIN_SKILLS_DIR, mode: 0o555 },
 	{ path: '/var', mode: 0o550 },
 	{ path: '/var/chats', mode: 0o550 },
 ]

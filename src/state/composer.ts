@@ -3,6 +3,24 @@ import { Store } from '../core/store'
 export const draftStore = new Store('')
 /** The prompt template the draft came from, shown as a badge once the turn is sent. */
 export const promptTemplateStore = new Store<string | null>(null)
+
+/**
+ * The agent the composer is showing, before the user has sent anything.
+ *
+ * `undefined` means "follow the chat": the composer renders the conversation's agent and does
+ * not touch it. A value is a *pending* choice — the user picked one and may change their mind —
+ * and it is committed only when a prompt is submitted. That deferral is the whole point: an
+ * agent changes the system prompt, so committing it early would throw away the cached prefix
+ * for a decision the user then reverted.
+ */
+export const pendingAgentStore = new Store<string | null | undefined>(undefined)
+
+/**
+ * The skills the composer is showing, before the user has sent anything. Same contract as
+ * `pendingAgentStore`: `undefined` follows the chat, an array is a pending choice.
+ */
+export const pendingSkillsStore = new Store<string[] | undefined>(undefined)
+
 /** Set while a page is being captured, so the UI can show progress. */
 export const addPageBusyStore = new Store(false)
 export const addPageErrorStore = new Store<string | null>(null)

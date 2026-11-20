@@ -10,8 +10,8 @@ import {
 	setBuiltInEnabled,
 	setMcpServerEnabled,
 	setMcpToolEnabled,
-	setToolInList,
 } from '../../core/tool-selection'
+import { setIdInList } from '../../core/selection'
 import { mcpCatalogStore, refreshMcpServers, type McpCatalogEntry } from '../../state/mcp'
 import { useStore } from '../useStore'
 import { Checkbox } from './Checkbox'
@@ -68,9 +68,9 @@ export function ToolTree({
 				<SettingsButton section="tools" label="Manage tools" onClose={onClose} />
 			</div>
 			<div className="popover__list">
-				<ul className="tool-tree">
-					<li className="tool-tree__group">
-						<div className="tool-tree__head">
+				<ul className="set-tree">
+					<li className="set-tree__group">
+						<div className="set-tree__head">
 							<Checkbox
 								label="Enable every built-in tool"
 								checked={builtInState === 'all'}
@@ -79,18 +79,18 @@ export function ToolTree({
 							/>
 							<button
 								type="button"
-								className="tool-tree__toggle"
+								className="set-tree__toggle"
 								aria-expanded={expanded.has(BUILT_IN_GROUP)}
 								aria-controls={expanded.has(BUILT_IN_GROUP) ? `${BUILT_IN_GROUP}-tools` : undefined}
 								title={expanded.has(BUILT_IN_GROUP) ? 'Collapse' : 'Expand'}
 								onClick={() => toggleExpanded(BUILT_IN_GROUP)}
 							>
 								{expanded.has(BUILT_IN_GROUP) ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-								<span className="tool-tree__label">Built-in</span>
+								<span className="set-tree__label">Built-in</span>
 							</button>
 						</div>
 						{expanded.has(BUILT_IN_GROUP) && (
-							<ul className="tool-tree__tools" id={`${BUILT_IN_GROUP}-tools`}>
+							<ul className="set-tree__items" id={`${BUILT_IN_GROUP}-tools`}>
 								{TOOL_DEFINITIONS.map((definition) => (
 									<ToolLeaf
 										key={definition.id}
@@ -98,7 +98,7 @@ export function ToolTree({
 										description={definition.description}
 										checked={enabled.includes(definition.id)}
 										onChange={(checked) =>
-											update({ enabled: setToolInList(enabled, definition.id, checked) })
+											update({ enabled: setIdInList(enabled, definition.id, checked) })
 										}
 									/>
 								))}
@@ -112,8 +112,8 @@ export function ToolTree({
 						const state = mcpServerSelection(server, toolNames)
 
 						return (
-							<li key={server.id} className="tool-tree__group">
-								<div className="tool-tree__head">
+							<li key={server.id} className="set-tree__group">
+								<div className="set-tree__head">
 									<Checkbox
 										label={`Enable ${server.label}`}
 										checked={state === 'all'}
@@ -126,7 +126,7 @@ export function ToolTree({
 									/>
 									<button
 										type="button"
-										className="tool-tree__toggle"
+										className="set-tree__toggle"
 										aria-expanded={expanded.has(server.id)}
 										aria-controls={expanded.has(server.id) ? `${server.id}-tools` : undefined}
 										title={expanded.has(server.id) ? 'Collapse' : 'Expand'}
@@ -137,12 +137,12 @@ export function ToolTree({
 										) : (
 											<ChevronRight size={12} />
 										)}
-										<span className="tool-tree__label">{server.label}</span>
+										<span className="set-tree__label">{server.label}</span>
 									</button>
-									<span className="tool-tree__meta">{mcpStatus(server, entry)}</span>
+									<span className="set-tree__meta">{mcpStatus(server, entry)}</span>
 								</div>
 								{expanded.has(server.id) && (
-									<ul className="tool-tree__tools" id={`${server.id}-tools`}>
+									<ul className="set-tree__items" id={`${server.id}-tools`}>
 										{entry && entry.tools.length > 0 ? (
 											entry.tools.map((tool) => (
 												<ToolLeaf
@@ -162,7 +162,7 @@ export function ToolTree({
 												/>
 											))
 										) : (
-											<li className="tool-tree__hint">{describeEmptyState(entry)}</li>
+											<li className="set-tree__hint">{describeEmptyState(entry)}</li>
 										)}
 									</ul>
 								)}
@@ -192,9 +192,9 @@ function ToolLeaf({
 }) {
 	return (
 		<li>
-			<label className="tool-tree__row">
+			<label className="set-tree__row">
 				<Checkbox label={`Enable ${label}`} checked={checked} disabled={disabled} onChange={onChange} />
-				<span className="tool-tree__text">
+				<span className="set-tree__text">
 					<span className="popover__item-main">{label}</span>
 					{description && <span className="popover__item-sub">{description}</span>}
 				</span>
