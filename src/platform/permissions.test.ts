@@ -1,11 +1,24 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { hasHostAccess, hostOf, originPattern, requestHostAccess } from './permissions'
+import {
+	hasHostAccess,
+	listGrantedOrigins,
+	onHostAccessChanged,
+	removeHostAccess,
+	requestHostAccess,
+	supportsOriginListing,
+} from './permissions'
+
+type Listener = () => void
 
 type ChromeStub = {
 	runtime: { id: string }
 	permissions: {
 		contains: (request: { origins: string[] }) => Promise<boolean>
 		request: (request: { origins: string[] }) => Promise<boolean>
+		getAll: () => Promise<{ origins?: string[] }>
+		remove: (request: { origins: string[] }) => Promise<boolean>
+		onAdded: { addListener: (listener: Listener) => void; removeListener: (listener: Listener) => void }
+		onRemoved: { addListener: (listener: Listener) => void; removeListener: (listener: Listener) => void }
 	}
 }
 
@@ -15,6 +28,10 @@ function stubChrome(permissions: Partial<ChromeStub['permissions']> = {}): Chrom
 		permissions: {
 			contains: permissions.contains ?? (() => Promise.resolve(false)),
 			request: permissions.request ?? (() => Promise.resolve(false)),
+			getAll: permissions.getAll ?? (() => Promise.resolve({ origins: [] })),
+			remove: permissions.remove ?? (() => Promise.resolve(true)),
+			onAdded: permissions.onAdded ?? { addListener: () => {}, removeListener: () => {} },
+			onRemoved: permissions.onRemoved ?? { addListener: () => {}, removeListener: () => {} },
 		},
 	}
 	;(globalThis as { chrome?: unknown }).chrome = stub
@@ -23,36 +40,6 @@ function stubChrome(permissions: Partial<ChromeStub['permissions']> = {}): Chrom
 
 afterEach(() => {
 	delete (globalThis as { chrome?: unknown }).chrome
-})
-
-describe('originPattern', () => {
-	it('keeps the scheme and host', () => {
-		expect(originPattern('https://api.openai.com/v1')).toBe('https://api.openai.com/*')
-	})
-
-	it('drops the port, because host permissions cover every port on a host', () => {
-		expect(originPattern('http://llm.example.com:8080/v1')).toBe('http://llm.example.com/*')
-	})
-
-	it('keeps IPv6 brackets', () => {
-		expect(originPattern('http://[::1]:8080/v1')).toBe('http://[::1]/*')
-	})
-
-	it('rejects non-http schemes and unparsable input', () => {
-		expect(originPattern('file:///tmp/models')).toBeNull()
-		expect(originPattern('llm.example.com:8080')).toBeNull()
-		expect(originPattern('')).toBeNull()
-	})
-})
-
-describe('hostOf', () => {
-	it('includes the port for display', () => {
-		expect(hostOf('http://llm.example.com:8080/v1')).toBe('llm.example.com:8080')
-	})
-
-	it('falls back to the raw input', () => {
-		expect(hostOf('not a url')).toBe('not a url')
-	})
 })
 
 describe('hasHostAccess', () => {
@@ -109,5 +96,85 @@ describe('requestHostAccess', () => {
 		stubChrome({ request })
 		await expect(requestHostAccess('http://localhost:8080/v1')).resolves.toBe(true)
 		expect(request).toHaveBeenCalledWith({ origins: ['http://localhost/*'] })
+	})
+})
+
+describe('supportsOriginListing', () => {
+	it('is true where the browser can be asked what it has granted', () => {
+		stubChrome()
+		expect(supportsOriginListing()).toBe(true)
+	})
+
+	it('is false outside an extension, so Settings can say why the list is missing', () => {
+		expect(supportsOriginListing()).toBe(false)
+	})
+})
+
+describe('listGrantedOrigins', () => {
+	it('reports every origin the browser holds, required and optional alike', async () => {
+		const getAll = vi.fn(() => Promise.resolve({ origins: ['http://127.0.0.1/*', 'https://example.com/*'] }))
+		stubChrome({ getAll })
+		await expect(listGrantedOrigins()).resolves.toEqual(['http://127.0.0.1/*', 'https://example.com/*'])
+	})
+
+	it('reports nothing when the browser answers with no origins key', async () => {
+		stubChrome({ getAll: () => Promise.resolve({}) })
+		await expect(listGrantedOrigins()).resolves.toEqual([])
+	})
+
+	it('answers null rather than an empty list when the read fails', async () => {
+		stubChrome({ getAll: () => Promise.reject(new Error('no such permission')) })
+		await expect(listGrantedOrigins()).resolves.toBeNull()
+	})
+
+	it('answers null outside an extension, where there is nothing to answer with', async () => {
+		await expect(listGrantedOrigins()).resolves.toBeNull()
+	})
+})
+
+describe('removeHostAccess', () => {
+	it('gives up exactly the pattern the list showed', async () => {
+		const remove = vi.fn(() => Promise.resolve(true))
+		stubChrome({ remove })
+		await expect(removeHostAccess('https://example.com/*')).resolves.toBe(true)
+		expect(remove).toHaveBeenCalledWith({ origins: ['https://example.com/*'] })
+	})
+
+	it('reports false when Chrome refuses, so the row can say the grant is still there', async () => {
+		stubChrome({ remove: () => Promise.resolve(false) })
+		await expect(removeHostAccess('http://127.0.0.1/*')).resolves.toBe(false)
+	})
+
+	it('reports false instead of throwing for a required host', async () => {
+		stubChrome({ remove: () => Promise.reject(new Error('Cannot remove required permission')) })
+		await expect(removeHostAccess('http://127.0.0.1/*')).resolves.toBe(false)
+	})
+})
+
+describe('onHostAccessChanged', () => {
+	it('subscribes one handler to a grant and to a removal, and unsubscribes it from both', () => {
+		const added = { addListener: vi.fn<(listener: Listener) => void>(), removeListener: vi.fn() }
+		const removed = { addListener: vi.fn<(listener: Listener) => void>(), removeListener: vi.fn() }
+		stubChrome({ onAdded: added, onRemoved: removed })
+
+		const listener = vi.fn()
+		const unsubscribe = onHostAccessChanged(listener)
+
+		const handler = added.addListener.mock.calls[0]?.[0]
+		expect(handler).toBeTypeOf('function')
+		// The same handler serves both events, so a removal reaches a page that only listens for
+		// an addition — which is the whole point of one event here.
+		expect(removed.addListener).toHaveBeenCalledWith(handler)
+
+		handler?.()
+		expect(listener).toHaveBeenCalledTimes(1)
+
+		unsubscribe()
+		expect(added.removeListener).toHaveBeenCalledWith(handler)
+		expect(removed.removeListener).toHaveBeenCalledWith(handler)
+	})
+
+	it('does nothing outside an extension', () => {
+		expect(() => onHostAccessChanged(() => {})()).not.toThrow()
 	})
 })

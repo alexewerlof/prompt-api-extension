@@ -92,11 +92,13 @@ Add a provider in **Settings → Model Providers → Add provider**:
 
 Nothing is granted at install time: Chrome asks for the host the first time you save a provider or fetch its models, and
 the same prompt covers `localhost` — a server on this machine is one click, not a silent assumption. One prompt per
-host, and the grant covers every port on that host. Local servers usually do not report a context window, so set an
-override — the default is 8k and the meter and compaction depend on it. If the server wants a key, put it in the
-provider; it is stored in `chrome.storage.local`, never synced, and only sent to that endpoint. When that endpoint is
-plain `http` on another machine, the panel first asks the server whether anyone is there, **without the key**, so a
-forgotten VPN cannot hand the key and the prompt to the network it was crossing.
+host, and the grant covers every port on that host. Settings → **Site access** lists the hosts you have granted, with
+the server each one is for, and gives one back when you remove it — a permission you granted for one experiment does not
+have to stay for the next. Local servers usually do not report a context window, so set an override — the default is 8k
+and the meter and compaction depend on it. If the server wants a key, put it in the provider; it is stored in
+`chrome.storage.local`, never synced, and only sent to that endpoint. When that endpoint is plain `http` on another
+machine, the panel first asks the server whether anyone is there, **without the key**, so a forgotten VPN cannot hand
+the key and the prompt to the network it was crossing.
 
 Everything about a model lives in the provider editor: the facts the server reported, whether the pickers offer it, its
 reasoning effort, and the star that makes it the default for a new chat. There is no separate model page, and the model

@@ -1,33 +1,12 @@
+import { hostOf, originPattern } from '../core/host-access'
 import { getChrome } from './chrome'
 
 /**
- * Host permissions are port-agnostic in Chrome: granting `http://llm.example.com/*` also
- * covers `http://llm.example.com:8080/`. The pattern therefore carries the hostname only,
- * which matches the wording of the prompt Chrome shows the user.
+ * The pattern an origin is granted as, and the host to show for one, are `core/host-access`:
+ * this module asks for a grant and gives one up, and the list in Settings compares a grant with
+ * the server that uses it. One rule for the pattern, so the two cannot disagree.
  */
-function parseOrigin(url: string): { pattern: string; host: string } | null {
-	try {
-		const parsed = new URL(url)
-		if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
-		return { pattern: `${parsed.protocol}//${parsed.hostname}/*`, host: parsed.hostname }
-	} catch {
-		return null
-	}
-}
-
-/** `https://api.openai.com/v1` -> `https://api.openai.com/*` */
-export function originPattern(url: string): string | null {
-	return parseOrigin(url)?.pattern ?? null
-}
-
-/** The host of `url` as the user typed it (port included), or the raw input when it does not parse. */
-export function hostOf(url: string): string {
-	try {
-		return new URL(url).host
-	} catch {
-		return url
-	}
-}
+export { hostOf, originPattern } from '../core/host-access'
 
 /**
  * Whether the extension may call `url`'s origin.
@@ -129,4 +108,71 @@ export function grantsOrigin(origins: string[], url: string): boolean {
 	const pattern = originPattern(url)
 	const host = hostOf(url)
 	return origins.some((origin) => origin === pattern || origin.includes(`//${host}/`))
+}
+
+/**
+ * Whether this page can see the grants the browser holds.
+ *
+ * An extension page can; the web harness has no `chrome.permissions` at all, and there the
+ * Settings section says so instead of drawing an empty list, because "nothing has been
+ * granted" and "nothing can be granted here" are different answers.
+ */
+export function supportsOriginListing(): boolean {
+	return typeof getChrome()?.permissions?.getAll === 'function'
+}
+
+/**
+ * Every origin pattern the browser reports as granted, or `null` when it cannot be asked.
+ *
+ * This is both the required `host_permissions` the install holds and the ones granted since,
+ * so the caller filters — `optionalOrigins` in `core/host-access` is that filter. A failed read
+ * is `null` rather than an empty list, because "nothing has been granted" is a claim about the
+ * user's choices and an unanswered question is not one.
+ */
+export async function listGrantedOrigins(): Promise<string[] | null> {
+	const api = getChrome()?.permissions
+	if (typeof api?.getAll !== 'function') return null
+	try {
+		const granted = await api.getAll()
+		return granted.origins ?? []
+	} catch {
+		return null
+	}
+}
+
+/**
+ * Give up one granted origin, exactly as it is held (`https://example.com/*`).
+ *
+ * `false` covers both refusals Chrome reports by resolving and the throw it uses for a required
+ * host, so the caller can say the grant is still there without reading which happened.
+ */
+export async function removeHostAccess(origin: string): Promise<boolean> {
+	const api = getChrome()?.permissions
+	if (typeof api?.remove !== 'function') return false
+	try {
+		return await api.remove({ origins: [origin] })
+	} catch {
+		return false
+	}
+}
+
+/**
+ * Fires whenever the grant set changes — granted here, revoked here, or changed from another
+ * extension page or Chrome's own site settings. Returns an unsubscribe function.
+ *
+ * The listener gets no payload: every caller so far just re-reads the list, and an event that
+ * carried a diff would invite patching it instead.
+ */
+export function onHostAccessChanged(listener: () => void): () => void {
+	const api = getChrome()?.permissions
+	const added = api?.onAdded
+	const removed = api?.onRemoved
+	if (!added || !removed) return () => {}
+	const handler = () => listener()
+	added.addListener(handler)
+	removed.addListener(handler)
+	return () => {
+		added.removeListener(handler)
+		removed.removeListener(handler)
+	}
 }

@@ -404,7 +404,7 @@ async function main() {
 		settingsPage.on('pageerror', (error) => pageErrors.push(error.message))
 		await settingsPage.goto(`chrome-extension://${extensionId}/settings.html`)
 		await settingsPage.waitForSelector('.settings', { timeout: 20000 })
-		assert.equal(await settingsPage.locator('.settings__nav-item').count(), 9)
+		assert.equal(await settingsPage.locator('.settings__nav-item').count(), 10)
 		// The brand is the extension icon plus its manifest name, and General leads the rail.
 		assert.equal(await settingsPage.locator('.settings__nav-item').first().textContent(), 'General')
 		assert.equal(
@@ -412,6 +412,20 @@ async function main() {
 			`chrome-extension://${extensionId}/images/icon-32.png`,
 		)
 		assert.match(await settingsPage.locator('.settings__brand-label').textContent(), /Local Browser AI/)
+
+		// 5a. Site access lists what Chrome reports as granted. This profile holds the staged
+		//     manifest's required host and nothing else, and Chrome refuses to remove a required
+		//     origin, so an empty list is the contract either way: nothing unremovable is offered,
+		//     and the two declared `optional_host_permissions` patterns — declared, never asked for
+		//     — are not reported as grants. The message records what `getAll()` actually said.
+		await settingsPage.locator('.settings__nav-item:has-text("Site access")').click()
+		await settingsPage.waitForSelector('section.group:has-text("Granted sites") .empty-text')
+		const granted = await settingsPage.evaluate(async () => (await chrome.permissions.getAll()).origins ?? [])
+		assert.equal(
+			await settingsPage.locator('section.group:has-text("Granted sites") .row-item').count(),
+			0,
+			`chrome.permissions.getAll() reported ${JSON.stringify(granted)}`,
+		)
 
 		// 4a. The rail links really open Chrome's own pages. A `chrome://` URL is only reachable from
 		//     `tabs.create`, so this is the one place the real browser can prove it.

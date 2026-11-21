@@ -18,6 +18,7 @@ export const SETTINGS_SECTIONS = [
 	{ id: 'skills', label: 'Skills' },
 	{ id: 'memory', label: 'Memory' },
 	{ id: 'context', label: 'Context' },
+	{ id: 'sites', label: 'Site access' },
 ] as const
 
 export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]['id']

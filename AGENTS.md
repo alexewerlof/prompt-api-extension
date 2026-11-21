@@ -10,7 +10,7 @@ conversations, the context budget, compaction, prompt templates and built-in too
 | Layer       | Location           | Responsibility                                                                                                                        |
 | ----------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
 | UI          | `src/app/`         | React side panel: transcript, composer, model/thinking pickers, context meter, history.                                               |
-| Settings UI | `src/settings/`    | Full-page providers, prompt templates, tools, memory, context, appearance and general.                                                |
+| Settings UI | `src/settings/`    | Full-page providers, prompt templates, tools, memory, context, site access, appearance and general.                                   |
 | Style kit   | `src/styles/kit/`  | The one definition of every shared component: shells, rows, controls, fields, menus, notices, tables.                                 |
 | Gallery     | `src/ui/`          | `ui.html`: every kit component and all four shells on one unlinked page, for a visual loop without a build-and-reload cycle.          |
 | Domain      | `src/core/`        | Types, settings schema, token budget, page blocks, context assembly, BM25, memory, compaction, omnibox prompt, filesystem vocabulary. |
@@ -1232,7 +1232,12 @@ both. The wording and the fallback count live in `core/steps.ts`.
   Save raises, so no install arrives holding a site the user never chose, and `src/platform/permissions.ts` must not
   special-case `localhost` (the loopback exemption in `core/endpoint.ts` is about the transport warning, never about
   permission). The `tabs` permission is requested only for tab _URLs_ — `openSettings`, `page.focus` and resolving the
-  omnibox's active tab use them — and it grants no page content.
+  omnibox's active tab use them — and it grants no page content. **Every grant is also visible and revocable**, in
+  Settings → Site access: `chrome.permissions.getAll()` minus the manifest's required hosts (`optionalOrigins` in
+  `core/host-access.ts`), one row per origin, removable in the row itself. A grant the user cannot find is a grant they
+  cannot take back, and the list is the browser's answer rather than a copy of the settings — a grant no configured
+  server explains is exactly what that page is for. It can only remove: asking for a site belongs to the server being
+  saved or the page being added, so a button there would prompt for a host nobody was trying to use.
 - **The API key is only sent to a server that proved it answers.** Every path that spends it — `runTurn`, `compactNow`
   and `discoverModels` — calls `ensureProviderReachable` first (`src/providers/probe.ts`). It checks the grant, then,
   only for a plain-HTTP non-loopback endpoint, sends `GET {base}/models` with no `Authorization` and no

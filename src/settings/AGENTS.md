@@ -28,12 +28,30 @@ Local rules:
 - Providers is one kind of endpoint: a local OpenAI-compatible server. "Add provider" opens the editor directly (there
   is no preset chooser), the editor's Base URL asks for the host grant on save, and every configured provider can be
   removed. A store with no provider is normal — the panel then shows "No model is configured yet" and points here.
-- Rail order is fixed: General, Appearance, Model Providers, Templates, Agents, Tools, Skills, Memory, Context. General
-  is the landing section. A new section is a new rail item and a new ontology entry for each card title it adds. The
-  order lives in `SETTINGS_SECTIONS` (`src/core/settings-routes.ts`); the rail renders it and `SECTION_ICONS` maps each
-  id to its icon. There is deliberately **no Models section**: the model list, its facts and its reasoning select all
-  live in the provider editor. An unknown fragment (a hand-typed URL, a stale bookmark) lands on General — the router
-  matches the nine ids and nothing else.
+- Rail order is fixed: General, Appearance, Model Providers, Templates, Agents, Tools, Skills, Memory, Context, Site
+  access. General is the landing section. A new section is a new rail item and a new ontology entry for each card title
+  it adds. The order lives in `SETTINGS_SECTIONS` (`src/core/settings-routes.ts`); the rail renders it and
+  `SECTION_ICONS` maps each id to its icon. There is deliberately **no Models section**: the model list, its facts and
+  its reasoning select all live in the provider editor. An unknown fragment (a hand-typed URL, a stale bookmark) lands
+  on General — the router matches the ten ids and nothing else.
+- **Site access lists grants and only ever gives one up.** The rows are `chrome.permissions.getAll()` minus the
+  `host_permissions` the manifest requires — `optionalOrigins` in `src/core/host-access.ts` is that filter, and it drops
+  a required host because Chrome refuses to remove one, so offering the button would be a button that cannot work. There
+  is no way to add a grant here on purpose: the prompt that asks for a site belongs to the thing that needs it (a
+  provider's Save, a page joining a chat), so a missing site is answered by saving the server or adding the page, and a
+  button here would ask for a host the user was not trying to use. Each row shows the pattern a removal takes as the
+  page's own text — not `.inline-code`, because a list of addresses is not a document, and Chrome renders its rows the
+  same way — and a second line naming the configured server that reaches it (`describeOriginUse`, from `originUsesFrom`)
+  — a grant nothing explains has no second line rather than a guessed source. The resting action is an icon-only
+  `button--ghost button--icon button--sm` whose `title`/`aria-label` carry the site, the way memory, templates and the
+  model table already delete one row; a `Remove` label repeated down the list is what made this section look unlike the
+  rest of Settings. Removing asks **in the row**, the way the file explorer's delete does, and the answer's two buttons
+  are the row's own; the copy for every state is `HOST_ACCESS_COPY`, never a sentence written in the component.
+  `onHostAccessChanged` re-reads on both `onAdded` and `onRemoved`, so a grant made in another window or revoked in
+  Chrome's site settings changes the list with no click here. The list is the browser's answer and nothing is stored: a
+  read that fails is `{ state: 'failed' }` rather than an empty list, because "no sites have been granted" is a claim
+  about the user's choices. Outside the extension there is no `chrome.permissions` at all, so the section says so
+  (`HOST_ACCESS_COPY.unavailable`) instead of drawing an empty card.
 - **Agents and Skills list files; they never render them.** An agent's instructions and a skill's body are documents in
   the tree (`/usr/share/.agents`, `~/.agents`, `/usr/share/skills`, `~/skills`), and the model is given the file, so a
   card that printed the prompt or turned the frontmatter into fields would be a second copy to keep true. Each row

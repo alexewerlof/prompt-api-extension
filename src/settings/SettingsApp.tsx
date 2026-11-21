@@ -4,6 +4,7 @@ import {
 	Bot,
 	CpuAi,
 	FolderTree,
+	Globe,
 	MemoryStick,
 	Notebook,
 	Palette,
@@ -41,6 +42,7 @@ import { MemorySection } from './MemorySection'
 import { ContextSection } from './ContextSection'
 import { GeneralSection } from './GeneralSection'
 import { AppearanceSection } from './AppearanceSection'
+import { SiteAccessSection } from './SiteAccessSection'
 
 /** Every section needs an icon; a missing entry is a type error rather than a blank rail. */
 const SECTION_ICONS: Record<SettingsSectionId, LucideIcon> = {
@@ -53,6 +55,7 @@ const SECTION_ICONS: Record<SettingsSectionId, LucideIcon> = {
 	skills: Sparkles,
 	memory: MemoryStick,
 	context: Notebook,
+	sites: Globe,
 }
 
 /* The rows after the divider leave the sections. Two of them leave the extension for Chrome's
@@ -213,6 +216,7 @@ export function SettingsApp() {
 					{section === 'skills' && <SkillsSection />}
 					{section === 'memory' && <MemorySection settings={settings} />}
 					{section === 'context' && <ContextSection settings={settings} />}
+					{section === 'sites' && <SiteAccessSection settings={settings} />}
 				</div>
 			</main>
 		</div>

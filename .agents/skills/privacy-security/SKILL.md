@@ -95,6 +95,14 @@ Nothing the model asks for can grant anything. A tool that opened a tab parks it
 until the user answers (`attachToolTab`), because a silent grant converts a page into a
 capability.
 
+The other half of the same invariant is giving one up. Settings → **Site access** lists what
+`chrome.permissions.getAll()` reports minus the manifest's required hosts (`optionalOrigins`
+in `core/host-access.ts`) and removes one from its own row. The list is the browser's answer,
+never a copy of the settings, and a grant no configured server explains is still shown — that
+is the grant most worth finding. The section deliberately cannot *ask* for a site: the prompt
+belongs to the thing that needs it, and a button here would raise it for a host nobody was
+trying to use.
+
 ### 2. A credential is spent only at an endpoint that proved it answers
 
 Every path that sends the key calls `ensureProviderReachable` first (`providers/probe.ts`),

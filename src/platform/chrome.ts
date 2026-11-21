@@ -12,6 +12,8 @@ export interface ManifestInfo {
 	name: string
 	version: string
 	manifest_version?: number
+	/** Hosts the install already holds. This build ships none, and a required host cannot be removed. */
+	host_permissions?: string[]
 }
 
 export function getChrome(): ChromeLike | null {

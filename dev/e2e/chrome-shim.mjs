@@ -14,6 +14,10 @@
  * @param {boolean} [config.denyExtraction] Make extraction fail like a missing activeTab grant.
  * @param {'granted'|'ask'|'deny'} [config.hostAccess] Whether site access is already granted
  *   (`granted`, the default), still waiting for the user (`ask`), or refused (`deny`).
+ * @param {string[]} [config.grantedOrigins] Origins `permissions.getAll()` reports as granted,
+ *   in addition to the ones a seeded provider or MCP server implies. Settings → Site access lists
+ *   these, so a scenario can hand it rows without inventing a provider for each. A removal is
+ *   not remembered across a reload: the set is rebuilt from this config on every load.
  */
 export function chromeShim(config = {}) {
 	const STORAGE_KEY = '__lb_ai_storage__'
@@ -184,23 +188,36 @@ export function chromeShim(config = {}) {
 	 * the modal. A scenario grants with `__LB_AI_TEST__.grantHostAccess(pattern).`
 	 */
 	let hostAccess = config.hostAccess ?? 'granted'
-	const grantedOrigins = new Set()
 	/**
-	 * Under `ask` the user has simply not answered yet, and a provider in the seeded settings is
+	 * The origins the shim reports as granted: what `getAll` answers with, and what Settings can
+	 * then give up. It is deliberately **not** "anything the extension asked about": under
+	 * `hostAccess: 'granted'` `contains` answers yes to everything, standing in for a user who
+	 * accepted every prompt, while `getAll` still names only the grants that exist — otherwise
+	 * every scenario that runs the panel would list an all-sites pattern in Settings. A removal is
+	 * not remembered across a reload, because the set is rebuilt from the config on every load.
+	 */
+	const grantedOrigins = new Set(config.grantedOrigins ?? [])
+	/**
+	 * Under `ask` the user has simply not answered yet, and an endpoint in the seeded settings is
 	 * one they saved — saving is what raised that prompt, so its origin is already granted.
 	 * Without this a scenario that asks about a *page's* site would also refuse the model server,
 	 * and no run could start. `deny` means the user refused every prompt, so nothing is granted
 	 * and the panel's own gate reports the missing permission.
 	 */
-	if (hostAccess === 'ask') {
+	if (hostAccess !== 'deny') {
 		for (const provider of config.settings?.providers ?? []) {
 			const pattern = originPattern(provider.baseURL)
+			if (pattern) grantedOrigins.add(pattern)
+		}
+		for (const server of config.settings?.tools?.mcp ?? []) {
+			const pattern = originPattern(server.url)
 			if (pattern) grantedOrigins.add(pattern)
 		}
 	}
 	const hostAccessRequests = []
 	const hostAccessRemoved = []
 	const permissionsAdded = inertEvent()
+	const permissionsRemoved = inertEvent()
 	/** `page.focus` calls, in order: which page a card click asked to bring back. */
 	const focusedPages = []
 	// Tabs beyond the attached one, so a scenario can start with Settings already open.
@@ -551,8 +568,15 @@ export function chromeShim(config = {}) {
 				if (hostAccess === 'granted') return true
 				return origins.length > 0 && origins.every((origin) => grantedOrigins.has(origin))
 			},
-			async remove() {
-				return true
+			async getAll() {
+				// Only the named grants, never `contains`'s blanket yes: see `grantedOrigins`.
+				return { permissions: [], origins: [...grantedOrigins] }
+			},
+			async remove({ origins = [] } = {}) {
+				const held = origins.filter((origin) => grantedOrigins.has(origin))
+				for (const origin of held) grantedOrigins.delete(origin)
+				if (held.length > 0) permissionsRemoved.emit({ origins: held })
+				return held.length === origins.length && held.length > 0
 			},
 			async addHostAccessRequest({ tabId } = {}) {
 				hostAccessRequests.push(tabId)
@@ -561,6 +585,7 @@ export function chromeShim(config = {}) {
 				hostAccessRemoved.push(tabId)
 			},
 			onAdded: permissionsAdded,
+			onRemoved: permissionsRemoved,
 		},
 		contextMenus: {
 			create() {},
@@ -699,6 +724,10 @@ export function chromeShim(config = {}) {
 		grantHostAccess(...origins) {
 			for (const origin of origins) grantedOrigins.add(origin)
 			permissionsAdded.emit({ origins })
+		},
+		/** The origins the page would see in Settings: what `getAll` has answered with. */
+		grantedHosts() {
+			return [...grantedOrigins]
 		},
 		/** Switch `config.hostAccess` at runtime, for a second turn in one page load. */
 		setHostAccess(next) {
