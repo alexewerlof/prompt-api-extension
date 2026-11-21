@@ -1,3 +1,4 @@
+import type { NoticePart } from '../core/notice'
 import { Store } from '../core/store'
 
 export const draftStore = new Store('')
@@ -23,7 +24,24 @@ export const pendingSkillsStore = new Store<string[] | undefined>(undefined)
 
 /** Set while a page is being captured, so the UI can show progress. */
 export const addPageBusyStore = new Store(false)
-export const addPageErrorStore = new Store<string | null>(null)
+
+/**
+ * What the inline row above the prompt is saying, if anything.
+ *
+ * `refused` is a **condition**, not a sentence: no model, a removed provider, the shell off, an
+ * agent that cannot read files. The sentence is worded when the row is drawn
+ * (`attachmentProblemParts`), from the settings on screen, so fixing the cause in Settings makes
+ * the row go away by itself. Storing the words instead is what left "Add a provider in Settings
+ * before adding a page." on screen after a provider was added and a chat had already run: the
+ * sentence was a claim about the app, and nothing re-read it.
+ *
+ * `failed` is about one attempt — the capture threw, there was no page on screen, a paste was over
+ * the filesystem's ceiling. Nothing about the app can make it untrue, so it is kept verbatim until
+ * the user dismisses it or the chat changes.
+ */
+export type AttachmentProblem = { kind: 'refused' } | { kind: 'failed'; parts: NoticePart[] }
+
+export const addPageProblemStore = new Store<AttachmentProblem | null>(null)
 /**
  * Why a large paste stayed in the prompt instead of becoming a file.
  *
@@ -32,10 +50,14 @@ export const addPageErrorStore = new Store<string | null>(null)
  * pasted something expecting it to be handled, and "your 40,000 characters landed in the
  * prompt" is the one thing they need to know.
  */
-export const pasteErrorStore = new Store<string | null>(null)
+export const pasteProblemStore = new Store<AttachmentProblem | null>(null)
 
-export function dismissPasteError(): void {
-	pasteErrorStore.set(null)
+export function dismissAddPageProblem(): void {
+	addPageProblemStore.set(null)
+}
+
+export function dismissPasteProblem(): void {
+	pasteProblemStore.set(null)
 }
 
 export function setDraft(value: string): void {

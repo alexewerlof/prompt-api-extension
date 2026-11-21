@@ -773,12 +773,14 @@
 }
 
 /* The transient rows sit above the menu bar, and they are the only part of the composer that
-   keeps a surface of its own: they are messages, not part of the prompt. */
+   keeps a surface of its own: they are messages, not part of the prompt. Centred like the kit's
+   notice strip, because the row now ends in a dismiss button and a message that wraps would
+   otherwise leave the glyph and the X hanging off its first line. */
 .composer__error {
 	display: flex;
 	flex: none;
 	gap: var(--space-3);
-	align-items: flex-start;
+	align-items: center;
 	margin: var(--space-2) var(--space-4) 0;
 	padding: var(--space-2) var(--space-3);
 	border-radius: var(--radius-sm);

@@ -10,16 +10,19 @@ import type {
 } from '../../core/types'
 import type { ContextSnapshot, RunState } from '../../state/chat'
 import {
+	addPageProblemStore,
 	clearComposer,
-	dismissPasteError,
+	dismissAddPageProblem,
+	dismissPasteProblem,
 	draftStore,
-	pasteErrorStore,
+	pasteProblemStore,
 	pendingAgentStore,
 	pendingSkillsStore,
 	promptTemplateStore,
 	setDraft,
 } from '../../state/composer'
-import { filePastedText, pasteFileRefusal } from '../../state/pastes'
+import { attachmentProblemParts } from '../../state/attachment'
+import { filePastedText, pasteFileProblem } from '../../state/pastes'
 import { queueStore, removeQueuedPrompt } from '../../state/queue'
 import { updateSettings } from '../../state/settings'
 import { agentsStore } from '../../state/agents'
@@ -36,6 +39,7 @@ import { getModelInfo } from '../../providers/catalog'
 import { clampSize, resizeLimits, sizeForChrome } from '../resize'
 import { usePaneResize } from '../use-pane-resize'
 import { ContextMeter } from './ContextMeter'
+import { NoticeText } from './NoticeText'
 import { PagesMenu } from './PagesMenu'
 import { PromptTemplateMenu, SkillsMenu, ToolsMenu } from './ComposerMenus'
 import { AgentName } from './AgentPicker'
@@ -61,7 +65,6 @@ export function Composer({
 	run,
 	context,
 	addPageBusy,
-	addPageError,
 	queuePaused,
 	onSubmit,
 	onStop,
@@ -83,7 +86,6 @@ export function Composer({
 	run: RunState
 	context: ContextSnapshot
 	addPageBusy: boolean
-	addPageError: string | null
 	/** True when the user stopped the loop with prompts still queued. */
 	queuePaused: boolean
 	onSubmit: (text: string, promptTemplateId?: string) => void
@@ -98,7 +100,17 @@ export function Composer({
 	const draft = useStore(draftStore)
 	const activeTemplate = useStore(promptTemplateStore)
 	const queue = useStore(queueStore)
-	const pasteError = useStore(pasteErrorStore)
+	const addPageProblem = useStore(addPageProblemStore)
+	const pasteProblem = useStore(pasteProblemStore)
+	/**
+	 * The two inline rows above the prompt, worded from the settings on screen.
+	 *
+	 * A refusal is stored as the condition behind it rather than as a sentence, so it is re-worded
+	 * here on every render: configuring a provider in Settings makes this row vanish by itself,
+	 * where the stored words could only keep repeating a claim that had stopped being true.
+	 */
+	const addPageRow = attachmentProblemParts(addPageProblem, 'page')
+	const pasteRow = attachmentProblemParts(pasteProblem, 'paste')
 	const agents = useStore(agentsStore)
 	const skills = useStore(skillsStore)
 	const pendingAgent = useStore(pendingAgentStore)
@@ -239,7 +251,7 @@ export function Composer({
 		window.addEventListener('resize', fit)
 		return () => window.removeEventListener('resize', fit)
 		// `sized` is the gate; the rest are the rows that can change the measured floor.
-	}, [sized, queue.length, addPageError, pasteError, setSize, setLimits])
+	}, [sized, queue.length, addPageRow, pasteRow, setSize, setLimits])
 
 	useEffect(() => {
 		setSlashOpen(slashQuery !== null && slashMatches.length > 0)
@@ -302,9 +314,9 @@ export function Composer({
 	const handlePaste = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
 		const pasted = event.clipboardData.getData('text/plain')
 		if (!shouldFilePaste(pasted)) return
-		const refusal = pasteFileRefusal(pasted)
-		if (refusal) {
-			pasteErrorStore.set(refusal)
+		const problem = pasteFileProblem(pasted)
+		if (problem) {
+			pasteProblemStore.set(problem)
 			return
 		}
 		// It is going to a file, so it must not also land in the prompt.
@@ -371,24 +383,37 @@ export function Composer({
 				className={`separator separator--row separator--bold composer__resizer${resizing ? ' separator--dragging' : ''}`}
 				{...separatorProps}
 			/>
-			{addPageError && (
+			{addPageRow && (
 				<div className="composer__error">
 					<TriangleAlert size={14} />
-					<span>{addPageError}</span>
+					<span>
+						<NoticeText parts={addPageRow} />
+					</span>
+					<span className="spacer" />
+					<button
+						type="button"
+						className="button button--ghost button--icon button--sm"
+						onClick={dismissAddPageProblem}
+						title="Dismiss"
+					>
+						<X size={13} />
+					</button>
 				</div>
 			)}
 
 			{/* Why a large paste stayed in the prompt. A paste that became a file says nothing:
 			    the Pages menu opens on its new row, the same signal an added page gives. */}
-			{pasteError && (
+			{pasteRow && (
 				<div className="notice notice--strip notice--warn">
 					<TriangleAlert size={14} />
-					<span>{pasteError}</span>
+					<span>
+						<NoticeText parts={pasteRow} />
+					</span>
 					<span className="spacer" />
 					<button
 						type="button"
 						className="button button--ghost button--icon button--sm"
-						onClick={dismissPasteError}
+						onClick={dismissPasteProblem}
 						title="Dismiss"
 					>
 						<X size={13} />

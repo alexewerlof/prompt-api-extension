@@ -2,18 +2,15 @@ import { freezePage } from '../core/context/page-block'
 import { pasteFileName } from '../core/fs/library'
 import { PASTE_DIR } from '../core/fs/mounts'
 import { splitIntoSections } from '../core/markdown/sections'
-import { attachmentRefusal, pasteTitle, pasteTooLarge, shouldFilePaste } from '../core/paste'
-import { normalizeSettings } from '../core/settings'
-import { effectiveBuiltInTools } from '../core/agents'
+import { noticeSentence } from '../core/notice'
+import { pasteTitle, pasteTooLarge, shouldFilePaste } from '../core/paste'
 import type { CapturedPage, PageSnapshot } from '../core/types'
 import { createId, now } from '../core/util'
-import { hasPageTools, agentHidingPageTools } from '../browser/tools'
 import { appendPage, conversationStore } from './chat'
-import { composerAgent } from './agents'
-import { pasteErrorStore } from './composer'
+import { attachmentRefusalNow } from './attachment'
+import { pasteProblemStore, type AttachmentProblem } from './composer'
 import { MAX_FILE_CHARS } from './fs/fs'
 import { nextPageHandle } from './pages'
-import { settingsStore } from './settings'
 
 /**
  * A large paste, filed as a chat attachment.
@@ -35,7 +32,7 @@ let chain: Promise<unknown> = Promise.resolve()
  * File a pasted text into the chat on screen.
  *
  * Returns the attachment, or undefined when the paste could not be filed — in which case the
- * text was left in the prompt and `pasteErrorStore` says why. Never throws: the caller is an
+ * text was left in the prompt and `pasteProblemStore` says why. Never throws: the caller is an
  * input handler, and a failed write must not take the composer with it.
  */
 export function filePastedText(text: string): Promise<PageSnapshot | undefined> {
@@ -53,25 +50,14 @@ export function filePastedText(text: string): Promise<PageSnapshot | undefined> 
  * Synchronous on purpose: the composer has to decide whether to cancel the paste event inside
  * the handler, because `clipboardData` is empty once it returns. Everything it asks is in memory —
  * the settings, the chat's model and the enabled tools — so the answer needs no `await`.
+ *
+ * A missing model or shell is a **condition** (`refused`), so the row that says so expires when
+ * Settings fixes it; a paste over the ceiling is a fact about this text, so it keeps its words.
  */
-export function pasteFileRefusal(text: string): string | null {
-	const settings = normalizeSettings(settingsStore.get())
-	const conversation = conversationStore.get()
-	const reference = conversation.model ?? settings.defaultModel
-	const agent = composerAgent(conversation)
-	// The agent is only to blame when its own list removed the shell; the default one removes
-	// nothing, so "pick another agent" would be wrong advice for a setting that is already on.
-	const hiddenBy = agentHidingPageTools(settings, agent)
-	const refusal = attachmentRefusal(
-		{
-			model: reference,
-			providerFound: reference ? settings.providers.some((entry) => entry.id === reference.providerId) : false,
-			shell: hasPageTools(effectiveBuiltInTools(settings, agent)),
-			...(hiddenBy ? { agent: hiddenBy } : {}),
-		},
-		'paste',
-	)
-	return refusal ?? pasteTooLarge(text.length, MAX_FILE_CHARS)
+export function pasteFileProblem(text: string): AttachmentProblem | null {
+	if (attachmentRefusalNow('paste')) return { kind: 'refused' }
+	const tooLarge = pasteTooLarge(text.length, MAX_FILE_CHARS)
+	return tooLarge ? { kind: 'failed', parts: noticeSentence(tooLarge) } : null
 }
 
 async function filePaste(text: string): Promise<PageSnapshot | undefined> {
@@ -79,9 +65,9 @@ async function filePaste(text: string): Promise<PageSnapshot | undefined> {
 	// cannot be a file; both stay inline.
 	if (!shouldFilePaste(text)) return undefined
 
-	const refusal = pasteFileRefusal(text)
-	if (refusal) {
-		pasteErrorStore.set(refusal)
+	const problem = pasteFileProblem(text)
+	if (problem) {
+		pasteProblemStore.set(problem)
 		return undefined
 	}
 
@@ -109,7 +95,7 @@ async function filePaste(text: string): Promise<PageSnapshot | undefined> {
 		filePath: relative,
 	}
 
-	pasteErrorStore.set(null)
+	pasteProblemStore.set(null)
 	const snapshot = freezePage(captured, conversation.id, nextPageHandle(), 'user')
 	await appendPage(snapshot)
 	return snapshot

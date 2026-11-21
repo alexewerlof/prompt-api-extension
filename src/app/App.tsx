@@ -19,7 +19,7 @@ import {
 	newChat,
 	openConversation,
 } from '../state/chat'
-import { addPageBusyStore, addPageErrorStore } from '../state/composer'
+import { addPageBusyStore } from '../state/composer'
 import {
 	addCurrentPage,
 	addPageCopy,
@@ -66,7 +66,6 @@ export function App() {
 	const queuePaused = useStore(queuePausedStore)
 	const stepLimit = useStore(stepLimitStore)
 	const addPageBusy = useStore(addPageBusyStore)
-	const addPageError = useStore(addPageErrorStore)
 	const allPages = useStore(pagesStore)
 	/**
 	 * The pages the user sees. A search result page is captured so the model can read it,
@@ -251,7 +250,6 @@ export function App() {
 				run={run}
 				context={context}
 				addPageBusy={addPageBusy}
-				addPageError={addPageError}
 				queuePaused={queuePaused}
 				onSubmit={(text, promptTemplateId) => void submitPrompt(text, promptTemplateId)}
 				onStop={stopGeneration}

@@ -86,8 +86,11 @@ Local rules:
   rule — the block names the file, the model reads it with the shell — lives in the root `AGENTS.md`. A paste's row in
   this menu and its card in the transcript are `.page-chip--static` / `.page-card__link--static` labels naming the file,
   because there is no tab to reopen; the trash can is still a button while the paste waits for a turn. Filed is silent
-  (the menu opens on the new row); refused is not, and `pasteErrorStore` renders a `.notice--strip` above the editor,
-  which is a row the `fit` effect has to count like the queue and the error line.
+  (the menu opens on the new row); refused is not, and `pasteProblemStore` renders a `.notice--strip` above the editor,
+  which is a row the `fit` effect has to count like the queue and the error line. **Neither row stores a sentence for a
+  refusal that Settings can fix**: `attachmentProblemParts` (`src/state/attachment.ts`) re-words a `refused` problem
+  from the live settings on every render, so the row disappears the moment the cause does, and a word that names a
+  Settings section is drawn by `NoticeText` as the kit's `.notice__link` — a button that opens that exact section.
 - `.composer__resizer` is the composer's top edge and its only resize affordance: it is the kit's
   `.separator--row --bold` and this file only positions it, so the visible 2px rule (`::before`), the grab strip and the
   focus halo are one definition for every seam. The limits are measured when the gesture starts (`resizeLimits` in

@@ -1,3 +1,4 @@
+import { noticeSentence, noticeText, type NoticePart } from './notice'
 import type { AttachmentKind, ModelRef } from './types'
 
 /**
@@ -92,6 +93,43 @@ export interface Readiness {
 }
 
 /**
+ * A refusal, as the sentence the user reads.
+ *
+ * The sentence is parts because one word in it names the place that fixes it, and a user who is
+ * told "add a provider in Settings" should not then have to find Settings → Model Providers
+ * themselves. `text` is the same sentence flattened, for the two surfaces that cannot draw a
+ * button: a tool result and a test.
+ */
+export interface AttachmentRefusal {
+	parts: NoticePart[]
+	text: string
+}
+
+function refusal(parts: NoticePart[]): AttachmentRefusal {
+	return { parts, text: noticeText(parts) }
+}
+
+/**
+ * The word "Settings" in a refusal, and the section it opens.
+ *
+ * The label is the sentence's own word, so the link reads as part of the sentence rather than as
+ * an instruction bolted onto it; the section and the tooltip are what make it exact.
+ */
+const PROVIDERS_LINK: NoticePart = {
+	kind: 'link',
+	text: 'Settings',
+	section: 'providers',
+	title: 'Manage model providers',
+}
+
+const TOOLS_LINK: NoticePart = {
+	kind: 'link',
+	text: 'Settings → Tools',
+	section: 'tools',
+	title: 'Manage tools',
+}
+
+/**
  * Why an attachment would be unreadable, or null when it can be added.
  *
  * The two nouns exist because the sentence has to name what the user was doing. A page add is
@@ -99,26 +137,49 @@ export interface Readiness {
  * and the sentence is shown above it, because throwing away what the user just pasted would be
  * worse than a large prompt.
  */
-export function attachmentRefusal(readiness: Readiness, kind: 'page' | 'paste'): string | null {
+export function attachmentRefusal(readiness: Readiness, kind: AttachmentKind): AttachmentRefusal | null {
 	if (!readiness.model) {
-		return kind === 'page'
-			? 'Add a provider in Settings before adding a page.'
-			: 'Add a provider in Settings before pasting a large text.'
+		return refusal([
+			{ kind: 'text', text: 'Add a provider in ' },
+			PROVIDERS_LINK,
+			{
+				kind: 'text',
+				text: kind === 'page' ? ' before adding a page.' : ' before pasting a large text.',
+			},
+		])
 	}
 	if (!readiness.providerFound) {
-		return 'The selected provider was removed. Pick another model in the composer.'
+		// No link: the fix is the composer's own model picker, which is on screen behind this row.
+		return refusal(noticeSentence('The selected provider was removed. Pick another model in the composer.'))
 	}
 	if (!readiness.shell) {
 		// An agent's own tool list is the usual reason the shell is missing while Settings shows
-		// it on, so the sentence says which agent and what to do about it.
+		// it on, so the sentence says which agent and what to do about it. No link for the same
+		// reason as above: the agent is chosen in the composer, and Settings → Agents only holds
+		// the files.
 		if (readiness.agent) {
-			return kind === 'page'
-				? `The “${readiness.agent}” agent cannot use the shell, so it could not read a page. Pick another agent to add one.`
-				: `The “${readiness.agent}” agent cannot use the shell, so the model could not read a pasted file. The text stays in the prompt — pick another agent to file it instead.`
+			return refusal(
+				noticeSentence(
+					kind === 'page'
+						? `The “${readiness.agent}” agent cannot use the shell, so it could not read a page. Pick another agent to add one.`
+						: `The “${readiness.agent}” agent cannot use the shell, so the model could not read a pasted file. The text stays in the prompt — pick another agent to file it instead.`,
+				),
+			)
 		}
-		return kind === 'page'
-			? 'The shell is turned off. Enable it in Settings → Tools to add and read pages.'
-			: 'The shell is turned off, so the model could not read a pasted file. The text stays in the prompt — enable it in Settings → Tools to file it instead.'
+		return refusal([
+			{
+				kind: 'text',
+				text:
+					kind === 'page'
+						? 'The shell is turned off. Enable it in '
+						: 'The shell is turned off, so the model could not read a pasted file. The text stays in the prompt — enable it in ',
+			},
+			TOOLS_LINK,
+			{
+				kind: 'text',
+				text: kind === 'page' ? ' to add and read pages.' : ' to file it instead.',
+			},
+		])
 	}
 	return null
 }

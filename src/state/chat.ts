@@ -77,7 +77,7 @@ import {
 	restorePromptFront,
 	takeNextQueuedPrompt,
 } from './queue'
-import { addPageErrorStore, pendingAgentStore, pendingSkillsStore } from './composer'
+import { addPageProblemStore, pendingAgentStore, pendingSkillsStore } from './composer'
 
 /** Drop a pending agent or skills choice, so the chat on screen is what the composer shows. */
 function clearPendingSelection(): void {
@@ -381,7 +381,7 @@ export async function newChat(): Promise<void> {
 	// waiting on the answer, which is what pressing Cancel would have done. An add error is the
 	// same kind of leftover: it says something about an action in the chat that is gone.
 	await dismissPageAccess()
-	addPageErrorStore.set(null)
+	addPageProblemStore.set(null)
 	runStore.set({ status: 'idle' })
 	refreshContext()
 }
@@ -419,7 +419,7 @@ export async function openConversation(id: string): Promise<void> {
 		// And the same for the page-access box, which names a page handle of the chat being
 		// replaced; its Continue would add the page to the wrong conversation.
 		await dismissPageAccess()
-		addPageErrorStore.set(null)
+		addPageProblemStore.set(null)
 		runStore.set({ status: 'idle', ...(adopted.notice ? { error: adopted.notice } : {}) })
 		refreshContext()
 	} finally {

@@ -49,36 +49,52 @@ describe('attachmentRefusal', () => {
 	})
 
 	it('names the missing model, in the words of what the user was doing', () => {
-		expect(attachmentRefusal({ model: null, providerFound: false, shell: true }, 'page')).toContain(
+		expect(attachmentRefusal({ model: null, providerFound: false, shell: true }, 'page')?.text).toContain(
 			'before adding a page',
 		)
-		expect(attachmentRefusal({ model: null, providerFound: false, shell: true }, 'paste')).toContain(
+		expect(attachmentRefusal({ model: null, providerFound: false, shell: true }, 'paste')?.text).toContain(
 			'before pasting a large text',
 		)
 	})
 
-	it('reports a provider that was removed', () => {
-		const message = attachmentRefusal({ model, providerFound: false, shell: true }, 'paste')
-		expect(message).toContain('provider was removed')
+	it('links the section that fixes it, and only that word', () => {
+		const refusal = attachmentRefusal({ model: null, providerFound: false, shell: true }, 'page')
+		// The sentence still reads whole, and the one word that names a place is the link.
+		expect(refusal?.text).toBe('Add a provider in Settings before adding a page.')
+		expect(refusal?.parts.filter((part) => part.kind === 'link')).toEqual([
+			{ kind: 'link', text: 'Settings', section: 'providers', title: 'Manage model providers' },
+		])
+	})
+
+	it('reports a provider that was removed, with no link to follow', () => {
+		const refusal = attachmentRefusal({ model, providerFound: false, shell: true }, 'paste')
+		expect(refusal?.text).toContain('provider was removed')
+		// The fix is the composer's own model picker, which is behind this row.
+		expect(refusal?.parts.some((part) => part.kind === 'link')).toBe(false)
 	})
 
 	it('refuses when the shell is off, because a file would be unreadable', () => {
-		expect(attachmentRefusal({ model, providerFound: true, shell: false }, 'page')).toContain('turned off')
+		const refusal = attachmentRefusal({ model, providerFound: true, shell: false }, 'page')
+		expect(refusal?.text).toContain('turned off')
+		expect(refusal?.parts.find((part) => part.kind === 'link')).toMatchObject({ section: 'tools' })
 		// A paste is not refused: it stays inline, and the sentence says so.
-		expect(attachmentRefusal({ model, providerFound: true, shell: false }, 'paste')).toContain(
+		expect(attachmentRefusal({ model, providerFound: true, shell: false }, 'paste')?.text).toContain(
 			'stays in the prompt',
 		)
 	})
 
 	it('names the agent when an agent’s own tool list is why the shell is missing', () => {
 		// "Enable the shell" would be wrong advice here: it is already on, and this agent cannot use it.
-		const message = attachmentRefusal(
+		// Nor is there a link: the agent is changed in the composer, and Settings → Agents holds the
+		// files rather than the choice.
+		const refusal = attachmentRefusal(
 			{ model, providerFound: true, shell: false, agent: 'Secure page scraper' },
 			'page',
 		)
-		expect(message).toContain('Secure page scraper')
-		expect(message).toContain('Pick another agent')
-		expect(message).not.toContain('Settings → Tools')
+		expect(refusal?.text).toContain('Secure page scraper')
+		expect(refusal?.text).toContain('Pick another agent')
+		expect(refusal?.text).not.toContain('Settings → Tools')
+		expect(refusal?.parts.some((part) => part.kind === 'link')).toBe(false)
 	})
 })
 

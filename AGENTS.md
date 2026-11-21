@@ -366,6 +366,18 @@ never existed, and its row in the menu and its card in the transcript are labels
 Removing a pending paste deletes its file, where removing a page leaves the shared library copy. `58-paste-file` is the
 promise as a test; the small-paste control asserts the paste event is _not_ intercepted.
 
+**A refusal links the place that fixes it, and stops being true when it does.** A refusal is a sentence with a place in
+it — "Add a provider in Settings", "the shell is turned off … in Settings → Tools" — and a sentence that names a place
+should take the user there, so the refusal is `NoticePart[]` (`src/core/notice.ts`) and the word is the kit's
+`.notice__link`, opening that exact section. More importantly it is a **condition, not stored prose**: the composer's
+row keeps only `{ kind: 'refused' }` and words it at render from the live settings (`attachmentProblemParts`,
+`src/state/attachment.ts` → `attachmentRefusalNow`), because the sentence is a claim about the app and a stored one went
+on claiming that no provider existed after one had been configured and had answered — nothing re-read it. Only a failure
+about _one attempt_ (a capture that threw, no page on screen, a paste over the ceiling) keeps its words.
+`69-add-refusal` is both halves as a test: the link opens `#providers`, and configuring a provider removes the row with
+no second attempt and no reload. `attachmentReadiness` is the one composition of "can this chat read a file", used by
+the add, the paste and the row; a tool result that cannot draw a button gets `refusal.text`.
+
 The composer itself draws no border, radius or gutter: the resize line, the menu bar, the prompt band and the meta row
 stack flush and spend the whole panel width. The model that is in use is named first in the meta row, before the context
 figures, and it is the one thing there that gives way: a long id is cut with an ellipsis and keeps the full id as its

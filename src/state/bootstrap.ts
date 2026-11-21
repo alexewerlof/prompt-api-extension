@@ -9,7 +9,7 @@ import {
 	setModel,
 	submitPrompt,
 } from './chat'
-import { addPageBusyStore, addPageErrorStore, quoteSelection, setDraft } from './composer'
+import { addPageBusyStore, addPageProblemStore, quoteSelection, setDraft } from './composer'
 import {
 	activeTabStore,
 	bindPageAccessDismiss,
@@ -26,21 +26,19 @@ import {
 	waitForTabLoad,
 } from './browser'
 import { findAttachedPage, nextPageHandle, pagesStore, removePage } from './pages'
+import { attachmentRefusalNow } from './attachment'
 import { initSettings, settingsStore } from './settings'
 import { initAgents } from './agents'
 import { initSkills } from './skills'
 import { initFilesystemState } from './fs/bind'
 import { Store } from '../core/store'
-import { normalizeSettings } from '../core/settings'
-import { effectiveBuiltInTools } from '../core/agents'
-import { composerAgent } from './agents'
+import { noticeSentence } from '../core/notice'
 import { freezePage } from '../core/context/page-block'
 import type { OmniboxPrompt } from '../core/omnibox'
 import type { PageAccessRequest } from '../core/page-access'
-import { attachmentRefusal } from '../core/paste'
 import type { PageSource } from '../core/types'
 import type { PageSnapshot } from '../core/types'
-import { agentHidingPageTools, hasPageTools, type TabAttachment } from '../browser/tools'
+import type { TabAttachment } from '../browser/tools'
 import type { PendingPageAdd, TabInfo } from '../browser/protocol'
 import { toAppError } from '../providers/errors'
 import {
@@ -68,32 +66,6 @@ import {
 export type BootStatus = { state: 'loading' } | { state: 'ready' } | { state: 'failed'; message: string }
 
 export const bootStatusStore = new Store<BootStatus>({ state: 'loading' })
-
-/**
- * Pages are only useful to a model that can read them on demand: the block carries the
- * outline and the handle, and the text is read with the shell (`toc`, `cat`, `grep`). An add
- * whose shell is off would produce a chat that cannot be grounded, so it is refused.
- */
-function pageReadable(): { ok: true } | { ok: false; message: string } {
-	const settings = normalizeSettings(settingsStore.get())
-	const conversation = conversationStore.get()
-	const ref = conversation.model ?? settings.defaultModel
-	const agent = composerAgent(conversation)
-	// An agent narrows the tool set, so the shell can be on in Settings and still absent from the
-	// request this chat would send. Only the agent's own list may be blamed for that: the default
-	// agent narrows nothing, so its presence says nothing about why the shell is missing.
-	const hiddenBy = agentHidingPageTools(settings, agent)
-	const message = attachmentRefusal(
-		{
-			model: ref,
-			providerFound: ref ? settings.providers.some((entry) => entry.id === ref.providerId) : false,
-			shell: hasPageTools(effectiveBuiltInTools(settings, agent)),
-			...(hiddenBy ? { agent: hiddenBy } : {}),
-		},
-		'page',
-	)
-	return message ? { ok: false, message } : { ok: true }
-}
 
 export interface AddPageOptions {
 	/**
@@ -124,14 +96,17 @@ export interface AddPageOptions {
 export async function addPage(tabId?: number, options: AddPageOptions = {}): Promise<PageSnapshot | undefined> {
 	if (addPageBusyStore.get()) return undefined
 	addPageBusyStore.set(true)
-	addPageErrorStore.set(null)
+	addPageProblemStore.set(null)
 	try {
 		const info = await readTabInfo(tabId)
 		if (options.reuseExisting && findAttachedPage(info.url)) return undefined
 
-		const readable = pageReadable()
-		if (!readable.ok) {
-			addPageErrorStore.set(readable.message)
+		// A page is only useful to a model that can read it on demand: the block carries the
+		// outline and the handle, and the text is read with the shell. Refusing here is what keeps
+		// a chat from holding a page nothing can open, and the row that says so keeps the
+		// *condition* rather than the words, so it expires when Settings fixes it.
+		if (attachmentRefusalNow('page')) {
+			addPageProblemStore.set({ kind: 'refused' })
 			return undefined
 		}
 
@@ -149,7 +124,7 @@ export async function addPage(tabId?: number, options: AddPageOptions = {}): Pro
 		void connectLiveBridge(info.id)
 		return snapshot
 	} catch (error) {
-		addPageErrorStore.set(toAppError(error).message)
+		addPageProblemStore.set({ kind: 'failed', parts: noticeSentence(toAppError(error).message) })
 		return undefined
 	} finally {
 		addPageBusyStore.set(false)
@@ -278,20 +253,22 @@ export async function addPageWithAccess(tabId: number, url: string): Promise<voi
 export async function addCurrentPage(): Promise<void> {
 	const tab = activeTabStore.get()
 	if (!tab) {
-		addPageErrorStore.set('There is no page on screen to add. Open a website, then try again.')
+		addPageProblemStore.set({
+			kind: 'failed',
+			parts: noticeSentence('There is no page on screen to add. Open a website, then try again.'),
+		})
 		return
 	}
 
 	// A tool is already parked on that decision. Replacing the box would hide the only
 	// place that says so, and the tool would wait for an answer nobody was asked for.
 	if (pageAccessStore.get()?.kind === 'waiting') {
-		addPageErrorStore.set('Finish the page request above first.')
+		addPageProblemStore.set({ kind: 'failed', parts: noticeSentence('Finish the page request above first.') })
 		return
 	}
 
-	const readable = pageReadable()
-	if (!readable.ok) {
-		addPageErrorStore.set(readable.message)
+	if (attachmentRefusalNow('page')) {
+		addPageProblemStore.set({ kind: 'refused' })
 		return
 	}
 
@@ -349,7 +326,7 @@ export async function addTabPage(tabId: number): Promise<void> {
 		const info = await readTabInfo(tabId)
 		await addPageWithAccess(info.id, info.url)
 	} catch (error) {
-		addPageErrorStore.set(toAppError(error).message)
+		addPageProblemStore.set({ kind: 'failed', parts: noticeSentence(toAppError(error).message) })
 	}
 }
 
@@ -414,9 +391,10 @@ export async function attachToolTab(
 	}
 
 	// A page is only worth attaching for a model that can read it. Asking for the grant
-	// first would make the user allow a whole site for nothing.
-	const readable = pageReadable()
-	if (!readable.ok) return { attached: false, reason: readable.message }
+	// first would make the user allow a whole site for nothing. The tool result is flat text:
+	// nothing in a tool message can be a link.
+	const refusal = attachmentRefusalNow('page')
+	if (refusal) return { attached: false, reason: refusal.text }
 
 	if (await hasHostAccess(info.url)) return grantAccess(tabId, source)
 
@@ -465,7 +443,7 @@ async function drainPendingPages(): Promise<void> {
 	} catch (error) {
 		// The drain is awaited during boot and voided by the event wiring, so it may never reject:
 		// a worker that answers nothing — or not at all — has no pages to add. A capture that
-		// fails reports itself through `addPageErrorStore`.
+		// fails reports itself through `addPageProblemStore`.
 		console.warn('[lbai] could not collect the pages queued for this panel', error)
 	}
 }
