@@ -68,6 +68,10 @@ describe('findMount', () => {
 
 describe('the mount table', () => {
 	it('lets the model write memory and the scratchpad', () => {
+		// Memory is a short path under home, so `ls ~` shows it and `ls ~/memory` is the list of
+		// notes. It stores its files rather than rendering them: a note is what the model wrote.
+		expect(MEMORY_DIR).toBe(`${HOME}/memory`)
+		expect(findMount(MEMORY_DIR)?.provider).toBeUndefined()
 		expect(isWritableMountPoint(MEMORY_DIR)).toBe(true)
 		expect(isWritableMountPoint(SCRATCH)).toBe(true)
 	})

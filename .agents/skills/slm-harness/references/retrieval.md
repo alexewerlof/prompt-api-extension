@@ -21,8 +21,9 @@ BM25 over section-sized chunks. It is used for two jobs:
 - **Choosing which headings get a quoted preview** in the page index. The index names the
   sections; a preview of the best few tells the model where to look without paying for the
   whole section.
-- **Memory auto-recall.** The same ranking decides whether a saved note is relevant to the
-  current turn before it gets injected.
+- **Notes are not ranked.** `~/memory` is a directory the model reads with the shell —
+  `ls -l`, `grep "…"` — so there is no injection to rank, and no corpus to index. If a
+  ranking ever comes back, this is the paragraph to argue with first.
 
 Ranking is deterministic and cheap, so it can run on every turn. That is the whole reason it
 is allowed to be dumb: a mediocre ranking costs nothing, a second model call costs seconds.
@@ -68,7 +69,7 @@ weakest in the middle. Position in the assembled prompt is therefore a design de
 bookkeeping.
 
 - **Fixed parts go first, in a fixed order.** The system prompt, the environment line, the
-  memory block, the summary and the archived page blocks are read; a part inserted between
+  open-tab hint, the summary and the archived page blocks are read; a part inserted between
   two existing ones moves everything after it and buries whatever now sits in the middle.
   That is why the part list is closed and a new contributor is appended last.
 - **A rule the model must not forget is repeated next to the data it applies to.** The

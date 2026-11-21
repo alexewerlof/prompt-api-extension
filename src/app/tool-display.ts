@@ -1,6 +1,5 @@
 import {
 	BookOpen,
-	Database,
 	MemoryStick,
 	PocketKnife,
 	Search,
@@ -9,7 +8,6 @@ import {
 	Wrench,
 	type LucideIcon,
 } from 'lucide-react'
-import { isMemoryToolId } from '../core/memory'
 import type { ToolCallPart, ToolCallState } from '../core/types'
 
 /**
@@ -22,7 +20,6 @@ export const TOOL_LABELS: Record<string, string> = {
 	shell: 'Using the shell',
 	search_web: 'Searching the web',
 	remember: 'Saving to memory',
-	recall: 'Searching memory',
 }
 
 /** The badge always reads as prose; the enum value is never shown to the user. */
@@ -40,16 +37,15 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
 	shell: SquareTerminal,
 	search_web: Search,
 	remember: MemoryStick,
-	recall: Database,
 }
 
 /**
- * The mark a step carries: the tool's own icon, memory for a memory tool, the MCP mark
- * for a remote call, and the wrench when nothing better is known about it.
+ * The mark a step carries: the tool's own icon, the MCP mark for a remote call, and the
+ * wrench when nothing better is known about it.
  */
 export function toolIcon(part: ToolCallPart): LucideIcon {
 	if (part.server) return PocketKnife
-	return TOOL_ICONS[part.toolName] ?? (isMemoryToolId(part.toolName) ? MemoryStick : Wrench)
+	return TOOL_ICONS[part.toolName] ?? Wrench
 }
 
 /**

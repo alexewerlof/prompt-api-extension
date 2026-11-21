@@ -5,8 +5,7 @@
  *
  * @param {object} config
  * @param {object} [config.settings] The settings document the app should treat as its row.
- * @param {Record<string, unknown>} [config.storage] Extra entries for the harness's own store
- *   (`memory.v1` is how a scenario seeds memory).
+ * @param {Record<string, unknown>} [config.storage] Extra entries for the harness's own store.
  * @param {object} [config.tab] The tab the extension is attached to.
  * @param {object} [config.extraction] Result returned by `tab.extract`.
  * @param {string} [config.selection] Text returned by `tab.selection`.
@@ -852,21 +851,21 @@ export function chromeShim(config = {}) {
 			}
 		},
 		/**
-		 * The values the app should treat as its settings and memory rows.
+		 * The settings document the app should treat as its row.
 		 *
-		 * Settings and memory live in IndexedDB, which an init script cannot seed
+		 * Settings lives in IndexedDB, which an init script cannot seed
 		 * deterministically, so the app asks here first and falls back to the database. A
 		 * harness with no `chrome` namespace would never reach this; a real extension does not
 		 * define the global at all.
 		 */
 		get seed() {
-			return { settings: storage.get('settings.v1'), memory: storage.get('memory.v1') }
+			return { settings: storage.get('settings.v1') }
 		},
 		/** The database this page uses; the app reads it before it opens anything. */
 		dbName: config.dbName || 'local-browser-ai',
-		/** Called by the app after every settings/memory write, so the accessors stay synchronous. */
+		/** Called by the app after every settings write, so the accessors stay synchronous. */
 		remember(store, value) {
-			storage.set(store === 'settings' ? 'settings.v1' : 'memory.v1', value)
+			storage.set(store === 'settings' ? 'settings.v1' : store, value)
 			flushStorage()
 		},
 		async readSettings() {
@@ -875,13 +874,6 @@ export function chromeShim(config = {}) {
 		/** Synchronous accessor for `waitForFunction` polling. */
 		currentSettings() {
 			return storage.get('settings.v1')
-		},
-		async readMemory() {
-			return storage.get('memory.v1')
-		},
-		/** Synchronous accessor for `waitForFunction` polling. */
-		currentMemory() {
-			return storage.get('memory.v1')
 		},
 	}
 }

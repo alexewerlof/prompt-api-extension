@@ -6,7 +6,7 @@ import {
 	FileText,
 	Folder,
 	FolderOpen,
-	MemoryStick,
+	Globe,
 	Plus,
 	Settings,
 	Star,
@@ -52,8 +52,8 @@ export function Navigation() {
 						<span>Tools (painted hover)</span>
 					</span>
 					<span className="nav-row nav-row--rail nav-row--selected">
-						<MemoryStick size={20} />
-						<span>Memory (selected)</span>
+						<Globe size={20} />
+						<span>Site access (selected)</span>
 					</span>
 					<span className="nav-row nav-row--rail ui__focus">
 						<Brain size={20} />
@@ -239,7 +239,7 @@ export function Navigation() {
 											/>
 											<span className="set-tree__text">
 												<span className="popover__item-main">remember</span>
-												<span className="popover__item-sub">Save a memory</span>
+												<span className="popover__item-sub">Save to memory</span>
 											</span>
 										</li>
 									</ul>

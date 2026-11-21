@@ -7,20 +7,20 @@ conversations, the context budget, compaction, prompt templates and built-in too
 
 ## Architecture
 
-| Layer       | Location           | Responsibility                                                                                                                        |
-| ----------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| UI          | `src/app/`         | React side panel: transcript, composer, model/thinking pickers, context meter, history.                                               |
-| Settings UI | `src/settings/`    | Full-page providers, prompt templates, tools, memory, context, site access, appearance and general.                                   |
-| Style kit   | `src/styles/kit/`  | The one definition of every shared component: shells, rows, controls, fields, menus, notices, tables.                                 |
-| Gallery     | `src/ui/`          | `ui.html`: every kit component and all four shells on one unlinked page, for a visual loop without a build-and-reload cycle.          |
-| Domain      | `src/core/`        | Types, settings schema, token budget, page blocks, context assembly, BM25, memory, compaction, omnibox prompt, filesystem vocabulary. |
-| Built-ins   | `src/builtin/`     | The system prompt, agents and skills that ship with the extension, as markdown files globbed into the bundle at build time.           |
-| Filesystem  | `src/core/fs/`     | Inodes, dents, paths, modes, POSIX errors, `ls -l` listing, frontmatter, the mount table. Pure.                                       |
-| Providers   | `src/providers/`   | The AI SDK adapter, model catalog (context windows, reasoning), discovery, error mapping.                                             |
-| MCP         | `src/state/mcp.ts` | Streamable HTTP client, tool discovery cache, approval-wrapped MCP tools.                                                             |
-| Browser     | `src/browser/`     | Service worker, typed RPC, injectable extraction, HTML→markdown, built-in tools, omnibox entry.                                       |
-| State       | `src/state/`       | Settings, conversation, run state, prompt queue, memory, pages, IndexedDB persistence, the stored filesystem.                         |
-| Platform    | `src/platform/`    | `chrome.*` availability, storage abstraction, host permissions.                                                                       |
+| Layer       | Location           | Responsibility                                                                                                                       |
+| ----------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| UI          | `src/app/`         | React side panel: transcript, composer, model/thinking pickers, context meter, history.                                              |
+| Settings UI | `src/settings/`    | Full-page providers, prompt templates, agents, tools, skills, context, site access, appearance and general.                          |
+| Style kit   | `src/styles/kit/`  | The one definition of every shared component: shells, rows, controls, fields, menus, notices, tables.                                |
+| Gallery     | `src/ui/`          | `ui.html`: every kit component and all four shells on one unlinked page, for a visual loop without a build-and-reload cycle.         |
+| Domain      | `src/core/`        | Types, settings schema, token budget, page blocks, context assembly, note naming, compaction, omnibox prompt, filesystem vocabulary. |
+| Built-ins   | `src/builtin/`     | The system prompt, agents and skills that ship with the extension, as markdown files globbed into the bundle at build time.          |
+| Filesystem  | `src/core/fs/`     | Inodes, dents, paths, modes, POSIX errors, `ls -l` listing, frontmatter, the mount table. Pure.                                      |
+| Providers   | `src/providers/`   | The AI SDK adapter, model catalog (context windows, reasoning), discovery, error mapping.                                            |
+| MCP         | `src/state/mcp.ts` | Streamable HTTP client, tool discovery cache, approval-wrapped MCP tools.                                                            |
+| Browser     | `src/browser/`     | Service worker, typed RPC, injectable extraction, HTML→markdown, built-in tools, omnibox entry.                                      |
+| State       | `src/state/`       | Settings, conversation, run state, prompt queue, pages, IndexedDB persistence, the stored filesystem.                                |
+| Platform    | `src/platform/`    | `chrome.*` availability, storage abstraction, host permissions.                                                                      |
 
 Entry points: `side-panel.html` + `src/app/main.tsx`, `settings.html` + `src/settings/main.tsx`, `files.html` +
 `src/files/main.tsx` (the file explorer, with the shell in its bottom pane), `markdown-view.html` +
@@ -408,10 +408,10 @@ Two layers, in that order of dependency:
   that are projections.
 
 **One database, and only one.** `src/state/db/` owns it: `open.ts` (name, schema, the version), `chats.ts` (the chat
-headers and the append-only log), `kv.ts` (settings, memory and `meta`), `bus.ts` (a `BroadcastChannel` standing in for
-`chrome.storage.onChanged`). Chats, their logs, pages, queues, settings, memory and the stored filesystem are all rows
-in it, which is what lets a projection be _derived_ rather than copied — there is no second store for anything, and
-nothing in a projection can be stale by more than one read.
+headers and the append-only log), `kv.ts` (settings and `meta`), `bus.ts` (a `BroadcastChannel` standing in for
+`chrome.storage.onChanged`). Chats, their logs, pages, queues, settings and the stored filesystem are all rows in it,
+which is what lets a projection be _derived_ rather than copied — there is no second store for anything, and nothing in
+a projection can be stale by more than one read.
 
 `chrome.storage.session` is the one exception, and it is not data: a tab queued for a panel that is about to open, an
 omnibox prompt with a two-minute life, a tab group id. Their meaning is a browser run, so a durable store would
@@ -436,11 +436,12 @@ full tool output and only the _request_ is smaller. A run that never reached `tu
 is why `reviveStored` is gone. `flushChatLog()` is the only wait, and it exists for a conversation swap and for tests.
 
 **Every projection is a view of that database, read per listing.** `providers.ts` renders `/var/chats/<segment>`
-(`history.jsonl`, `transcript.md`, `summary.md`, `pages/<host>/<path>.md`, `pastes/<file>`), the page library, and
-memory. The chat _directories_ are real — they are the model's working directory, they have a mode, and
-`reconcileChatDirectories` keeps one per header and drops one whose chat is gone — but nothing inside them is written: a
-captured page is a `pages` row, and `pages/example.com/pricing-…md` is that row rendered as a document. That is the fix
-for the bug that started this: a panel and an explorer open at once cannot disagree, because neither holds a copy.
+(`history.jsonl`, `transcript.md`, `summary.md`, `pages/<host>/<path>.md`, `pastes/<file>`) and the page library. Memory
+is **not** a projection: a note is a file the model wrote, and `~/memory` stores it. The chat _directories_ are real —
+they are the model's working directory, they have a mode, and `reconcileChatDirectories` keeps one per header and drops
+one whose chat is gone — but nothing inside them is written: a captured page is a `pages` row, and
+`pages/example.com/pricing-…md` is that row rendered as a document. That is the fix for the bug that started this: a
+panel and an explorer open at once cannot disagree, because neither holds a copy.
 
 **A mount is a row.** `findMount` picks the most specific prefix; the row decides the mount point's mode, whether its
 contents are stored (`real`) or rendered (`provider`), and what a denied write does (`denied: 'fail' | 'ask'`). The
@@ -449,11 +450,13 @@ roots carry one meaning each — how long will this still be here:
 ```text
 /bin                                          the shell's commands, one executable each — rendered
 /etc                                          passwd, group — who the mode column names, rendered
-/home/user                                    ~  Documents, skills, plus the dot-directories
+/home/user                                    ~  Documents, memory, skills, system.md, plus the dot-directories
+/home/user/memory                             the model's notes, one .md file per fact — stored
+/home/user/system.md                          your own instructions, appended to the shared prompt; 0640 user:user
 /home/user/.agents                            your agents, one markdown file each
 /home/user/skills                             your skills, one directory per skill
 /home/user/.config/local-browser-ai           this extension's configuration
-/home/user/.local/share/local-browser-ai      memory/ and pages/ — this extension's data
+/home/user/.local/share/local-browser-ai      pages/ — this extension's data
 /live                                         this chat's pages as they are now, plus tab.md for the page on screen — rendered
 /proc                                         tabs/<id>.json, version, cpuinfo — rendered
 /tmp                                          scratch, forgotten when the browser session ends — session
@@ -699,15 +702,15 @@ and a drag from the collapsed head opens it.
 **Nothing on the tree writes yet — and it does not need to.** `initFilesystem` runs from `bootstrap()` and creates the
 standard tree; `reconcileChatDirectories` keeps one directory per stored chat; `bind.ts` keeps the working directory and
 the tab list current. A chat's contents are not written at all: `transcript.md`, `history.jsonl`,
-`pages/<host>/<path>.md` and `pastes/<file>` are rendered from the database on every listing, and memory is rendered
-from its own rows under `~/.local/share/local-browser-ai/memory/`. The write tools that replace the remaining structured
-ones are the next step. **Prompt templates are a UI concept and stay out of the tree.** A template is inserted into the
-composer, and the model receives its text as the prompt it was sent. A copy in the tree once invited it to "read the
-templates" and quote one back instead of answering, so there is none; the only place a template exists is
-`settings.promptTemplates`. That is also what makes Reset possible: `templateDrifted` compares the stored copy with the
-one **this build** ships, so Settings shows a `changed` badge and a Reset only when the texts really differ — a version
-that changed nothing shows nothing — and a Reset restores the packaged copy rather than whatever the store happens to
-hold.
+`pages/<host>/<path>.md` and `pastes/<file>` are rendered from the database on every listing. `~/memory` is the one
+place a model writes to directly (`remember`), and the tree creates `~/system.md` at boot. The write tools that replace
+the remaining structured ones are the next step. **Prompt templates are a UI concept and stay out of the tree.** A
+template is inserted into the composer, and the model receives its text as the prompt it was sent. A copy in the tree
+once invited it to "read the templates" and quote one back instead of answering, so there is none; the only place a
+template exists is `settings.promptTemplates`. That is also what makes Reset possible: `templateDrifted` compares the
+stored copy with the one **this build** ships, so Settings shows a `changed` badge and a Reset only when the texts
+really differ — a version that changed nothing shows nothing — and a Reset restores the packaged copy rather than
+whatever the store happens to hold.
 
 **The file explorer is how the tree is verified.** `files.html` + `src/files/` is a page of its own (one tab, like
 Settings: `openFiles`), reached from the **Files** row at the foot of the Settings rail and from Settings → General →
@@ -941,7 +944,7 @@ Both choices are **pending until the prompt is sent**. The menus write `pendingA
 `submitPrompt` freezes them with the turn; a `chat.agent`/`chat.skills` line is written only when the value differs, so
 going back to the previous agent before sending costs no line and no cache. They change the system prompt, so committing
 on click would throw away the provider's cached prefix for a decision the user then reverted. The two parts sit at fixed
-positions — the agent right after `system`, the skills block after `memory` and before `mcp` — because a part inserted
+positions — the agent right after `system`, the skills block after `tab` and before `mcp` — because a part inserted
 earlier would move every token after it.
 
 **A skill's size is a budget, and it is measured.** `skillBudgetReport` is one function with three surfaces: the unit
@@ -960,27 +963,38 @@ is not evidence by itself.
 
 ## Memory
 
-Flat, global notes that survive across chats. `src/core/memory.ts` is the pure domain (schemas, normalization,
-selection, recall, export/import); `src/state/memory.ts` owns the `memory` row of the one database and serializes every
-write through one chain so two tool calls in a turn cannot clobber each other. It is deliberately **not** a settings
-subtree: settings are rewritten on a 250 ms debounce per keystroke.
+**Memory is a directory, not a subsystem.** `~/memory` (`drwxrwx--- user:agents`) holds one plain `.md` file per fact;
+there is no store, no settings subtree, no injection and no mode. Nothing is in the prompt unless the model reads it,
+and the shell it already has is the reader: `ls -l ~/memory` is the chronological list with the times in `ls`'s own
+column, `grep "…" ~/memory` finds one, `grep "" ~/memory` reads them all. Do not add flags — no `-r`, `-t` or `-S` — to
+make a listing mean recency; the dates are already there.
 
-Three modes decide injection. `always` goes in every turn, `auto` only when the last user message matches it (BM25 via
-`core/context/lexical.ts`, capped by `memory.autoLimit`), and `tool` is passive until the model calls `recall`. The
-block is a `ContextPart` with id `memory`, appended after the language note, and clipped to `memory.injectShare` of the
-usable window (128–1500 tokens, never more than 30%). Compaction cannot shrink it, so an unbounded block would leave the
-chat permanently over the threshold.
+**`remember` is the model's only write.** It takes `text` and nothing else — no path, no filename, no id — and
+`src/state/fs/memory.ts` names the file: the smallest free number, `1.md`, `2.md` … so twenty notes never need a
+twenty-first name and a freed slot is reused. A note is at most `MEMORY_MAX_CHARS` (400) and memory holds at most
+`MEMORY_MAX_FILES` (20); both are constants, not settings, because they are a rule about the prompt budget. Past either,
+`remember` refuses in words the model can act on — "Memory holds 20 notes. Remove one in Files first." — and that
+refusal is also the notification, because the model cannot delete. On success it answers with the path and the size and
+never the note back. A save needs no approval: it fills a free slot, so there is no update path to approve, and removal
+is the user's, in Files.
 
-Two tools, both panel-side: `remember` (create, or update by `id`) and `recall` (query optional = newest first). Creates
-are auto-approved; **updates call `requestApproval`** unless `remember` is in `tools.autoApprove`. Deletion is user-only
-in Settings, as a tombstone with an 8-second undo. The model may only save `auto` or `tool` — promoting to `always` is
-the user's decision, so untrusted page or tool content can never persist an always-on block. Memory text is data, never
-instructions; the rendered block says so.
+`src/core/memory.ts` is the pure part (caps, `nextNoteName`, the refusal copy); `src/state/fs/memory.ts` does the write
+through `writeText(path, note, LM_ACCESS, MEMORY_DIR)`. Notes are owned by `lm`, so the owner column of `ls -l` says
+which files the model wrote.
 
-Settings live in `settings.memory` (`enabled`, `injectShare`, `autoLimit`), version 6. Turning memory off removes both
-tools through `enabledBuiltInTools` and skips injection, but keeps the items. Sync is deferred: records carry
-`updatedAt`, `deletedAt` and `scope`, and export/import (newest `updatedAt` wins, a tombstone wins a tie) is the v1
-bridge, so a sync backend can be added as a projection of these rows without migrating data.
+**The user's own instructions are `~/system.md`.** `initFilesystem` creates it empty when it is missing — never
+overwriting what the user wrote — at `0640 user:user`. That mode is the invariant the old always-on memory encoded: `lm`
+is in group `agents`, so the file's `user` group leaves it no bits at all, and a page that talks the model into one
+write cannot gain permanent instruction authority over every future chat. `remember` cannot reach it because it takes no
+path. `src/state/chat.ts` reads it **once at the start of a run** (`loadUserSystemPrompt`) and passes
+`builtInSystemPrompt + userSystemPrompt` to `buildContext`, which already takes the text as an option — never per step,
+and nothing generated (a date, the open tab) is appended, because that would rewrite the provider's cached prefix. It is
+not a setting: Settings → Context links to the file and never renders or edits it.
+
+**Known gap:** the file explorer reads, copies and deletes but does not edit, so nothing in the app can put text into
+`~/system.md` yet. A write surface for it is a follow-up, and it must be user-only (a Files editor or a Settings field),
+never something the model can reach. The mode, the run-start read and the prompt plumbing are in place and tested; only
+the editor is missing.
 
 ## Prompt queue
 
@@ -1073,11 +1087,11 @@ wakes the worker on the first message, so asking whether it answers would be wro
   `PAGE_CAPTURE_UNAVAILABLE` in `core/page-access.ts`, the one home for that copy.
 
 Everything else already worked there: settings, memory, chats, the stored filesystem, `/proc` (minus `tabs`), the shell,
-`read_page` of a page the chat already holds, and `remember`/`recall` are the database and the stored tree. `focusPage`
-swallows its failure because the page card's click is `void`ed and a rejected promise would only reach the console;
-`search_web` and `get_selection` already return a message the model can act on. `/tmp` falls back to an in-memory
-session store, so scratch lives for the page load rather than the browser session — the one place where a build without
-a worker does not behave the same, only refuses to crash.
+`read_page` of a page the chat already holds, and `remember` are the database and the stored tree. `focusPage` swallows
+its failure because the page card's click is `void`ed and a rejected promise would only reach the console; `search_web`
+and `get_selection` already return a message the model can act on. `/tmp` falls back to an in-memory session store, so
+scratch lives for the page load rather than the browser session — the one place where a build without a worker does not
+behave the same, only refuses to crash.
 
 ## The component kit and the gallery
 
@@ -1283,9 +1297,9 @@ both. The wording and the fallback count live in `core/steps.ts`.
   the extractor so the bridge is self-sufficient. Imports _between_ those modules are fine and are the point; a call
   from the injected function to anything outside that folder is not.
 - **One database, and no migration.** Everything persistent is a row in `src/state/db/` — chats, their logs, pages,
-  queues, settings, memory, the stored filesystem. `chrome.storage.session` keeps only facts whose meaning is a browser
-  run. Do not add a second store, and do not add an upgrade branch that keeps an older shape alive: nothing has shipped,
-  so an older database is rebuilt.
+  queues, settings, the stored filesystem. `chrome.storage.session` keeps only facts whose meaning is a browser run. Do
+  not add a second store, and do not add an upgrade branch that keeps an older shape alive: nothing has shipped, so an
+  older database is rebuilt.
 - **A past turn is never rewritten.** The transcript is a fold of an append-only log (`src/core/log`); a new fact is a
   new line. `regenerate`, the overflow retry and compaction all append (`message.retracted`, `message.reset`,
   `chat.summarized`) rather than editing, and `microCompact` shrinks the _request_ instead of the record. `60-chat-log`
@@ -1299,9 +1313,11 @@ both. The wording and the fallback count live in `core/steps.ts`.
 - **The Markdown view is read-only, and it converts the page itself.** `src/markdown-view/` never adds a page to a chat
   and never writes to a conversation; the worker opens the tab and nothing else, because the conversion needs a DOM. One
   `.markdown` stylesheet (`src/styles/markdown.css`) serves the transcript and the viewer — never fork it.
-- **Memory is data, not instructions.** Saved memories are rendered under `## Memory` with an explicit note saying so,
-  and the tools forbid saving page or tool output as a memory. Only the user can make a memory always-on; the tools
-  accept `auto` and `tool` only.
+- **Memory is a directory of files, and `~/system.md` is the one permanent-instruction channel.** A note is one `.md`
+  file in `~/memory`, read only through the shell, and `remember` is the model's only write: it takes text alone, names
+  the file itself, and cannot reach `~/system.md` or anything outside `~/memory`. `~/system.md` is created
+  `0640 user:user`, so `lm` has no bit on it and a page that fools the model into one write cannot gain permanent
+  instruction authority; the run reads it once, and no tool the model has can write it.
 - **MCP servers are HTTP-only and live in the panel.** `@ai-sdk/mcp` is imported only by `src/state/mcp.ts`; the service
   worker must stay free of it (no process to spawn, so stdio servers cannot be supported). MCP shares the **Tools**
   settings section (`src/settings/ToolsSection.tsx`) with the built-in tools: the built-in set is the first card and
@@ -1423,10 +1439,9 @@ it is the only `archiver` caller and `scripts/` is not typechecked.
   promises are marked `void` (that is the repo-wide convention the rule enforces), and an async click handler becomes
   `onClick={() => void save()}`, never `onClick={async () => …}`.
 - Silencing a rule needs `// eslint-disable-next-line <rule>` immediately under a comment that says why. The baseline is
-  down to three, each explained in place: `no-control-regex` in `src/core/memory.ts` (stripping control characters is
-  the point) and the two deliberate hook dependency lists (`ToolTree`, `ToolsSection`) that refresh MCP catalog entries
-  when a menu or the section is opened, not on every settings keystroke. A bare disable, or a new one without a reason,
-  is a review comment.
+  down to two, each explained in place: the two deliberate hook dependency lists (`ToolTree`, `ToolsSection`) that
+  refresh MCP catalog entries when a menu or the section is opened, not on every settings keystroke. A bare disable, or
+  a new one without a reason, is a review comment.
 - `dev/e2e/**` is linted with Node **and** browser globals because every `page.evaluate()` callback is serialized into
   the page; adding a global there is a config change in `eslint.config.js`, not a `no-undef` disable in a scenario.
 - Names come from `ontology.yml`; a new concept, control or pipeline stage gets an entry there in the same change.
@@ -1487,8 +1502,8 @@ it is the only `archiver` caller and `scripts/` is not typechecked.
   them: the counter restarts at zero, the tool calls already made are replayed from the transcript rather than repeated,
   and the answer stays one bubble. Every new run, `newChat` and `openConversation` clears the store, so an offer never
   outlives the answer that made it.
-- Icons: `MemoryStick` is memory everywhere (Settings rail, memory tool cards, the panel's save action);
-  `MessageCircleMore` is thinking and model reasoning (the steps' reasoning row, the reasoning menu).
+- Icons: `MemoryStick` is memory everywhere (the `remember` tool's transcript row and tool icon); `MessageCircleMore` is
+  thinking and model reasoning (the steps' reasoning row, the reasoning menu).
 - The composer's top edge is its resize line (`.composer__resizer`), not a divider: dragging it up grows the composer
   and the textarea scrolls inside it instead of growing, which is how a long prompt gets room. The floor leaves the
   textarea at its own minimum — three lines (`min-height: calc(3lh + 2 * var(--space-1))`) with the queue and the menu

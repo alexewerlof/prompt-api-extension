@@ -103,12 +103,11 @@ export function Controls() {
 				</Row>
 			</Group>
 
-			<Group title="Badges" classes=".badge · --accent · --danger · --memory">
+			<Group title="Badges" classes=".badge · --accent · --danger">
 				<Row>
 					<span className="badge">read-only</span>
 					<span className="badge badge--accent">3 tools</span>
 					<span className="badge badge--danger">unreachable</span>
-					<span className="badge badge--memory">always</span>
 					<span className="badge">stopped</span>
 				</Row>
 			</Group>

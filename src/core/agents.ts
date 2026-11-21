@@ -130,8 +130,7 @@ export function parseAgentFile(path: string, text: string): AgentDefinition {
 /**
  * The built-in tool ids this turn may offer.
  *
- * The user's enabled set, minus the memory tools when memory is off (`enabledBuiltInTools`), then
- * intersected with the agent's own list. Everything that asks "can the model act on a page?" has
+ * The user's enabled set (`enabledBuiltInTools`), then intersected with the agent's own list. Everything that asks "can the model act on a page?" has
  * to read this rather than `enabledBuiltInTools`, or the answer it gives is about a tool the
  * request does not carry.
  */

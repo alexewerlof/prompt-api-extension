@@ -5,8 +5,9 @@ import { PAGE_DIR, PASTE_DIR } from './mounts'
 /**
  * How a document is named in the tree.
  *
- * There is no writer any more: a page, a paste and a memory are records the projections render,
- * so the name is computed when a directory is listed. That makes the name a pure function of a
+ * A page and a paste are records the projections render, so the name is computed when a
+ * directory is listed. A memory note is not named here: `remember` writes a real file and
+ * picks its own number. That makes the name a pure function of a
  * record, which is what lets two places — the block a capture printed, and the file the shell
  * reads — agree without either storing the other.
  */

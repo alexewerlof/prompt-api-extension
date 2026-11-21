@@ -53,7 +53,6 @@ export function Transcript({
 						key={message.id}
 						message={message}
 						settings={settings}
-						conversationId={conversation.id}
 						pages={pages}
 						isLast={index === conversation.messages.length - 1}
 						canRegenerate={

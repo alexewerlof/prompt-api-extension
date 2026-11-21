@@ -2,7 +2,6 @@ import { z } from 'zod'
 import type {
 	AppSettings,
 	FontSize,
-	MemorySettings,
 	ModelRef,
 	PromptTemplate,
 	ProviderSettings,
@@ -12,11 +11,10 @@ import type {
 	UiSettings,
 } from './types'
 import { isHttpUrl } from './mcp'
-import { isMemoryToolId } from './memory'
 
 /** Version of the settings document this build writes. A document at any other version is
  * replaced by the defaults: this build does not migrate older shapes. */
-export const SETTINGS_VERSION = 15
+export const SETTINGS_VERSION = 16
 
 /**
  * Text sizes offered for the panel, mirroring Chrome's own font-size setting. `medium`
@@ -97,12 +95,6 @@ const mcpServerSchema = z.object({
 	stripOrigin: z.boolean().default(false),
 })
 
-const memorySettingsSchema = z.object({
-	enabled: z.boolean(),
-	injectShare: z.number().min(0.05).max(0.4),
-	autoLimit: z.number().int().min(1).max(8),
-})
-
 const renderingSettingsSchema = z.object({
 	math: z.boolean(),
 })
@@ -131,17 +123,12 @@ export const settingsSchema = z.object({
 		mcp: z.array(mcpServerSchema).default([]),
 	}),
 	promptTemplates: z.array(promptTemplateSchema),
-	memory: z.object({
-		enabled: z.boolean().default(true),
-		injectShare: z.number().min(0.05).max(0.4).default(0.15),
-		autoLimit: z.number().int().min(1).max(8).default(3),
-	}),
 	// Added in v7; a store written before it existed gets the defaults.
 	rendering: renderingSettingsSchema.default({ math: true }),
 	ui: uiSettingsSchema,
 })
 
-export const READ_ONLY_TOOL_IDS = ['read_page', 'get_selection', 'shell', 'search_web', 'recall'] as const
+export const READ_ONLY_TOOL_IDS = ['read_page', 'get_selection', 'shell', 'search_web'] as const
 
 export const ACTION_TOOL_IDS = ['remember'] as const
 
@@ -222,11 +209,6 @@ export const defaultSettings = (): AppSettings => ({
 		mcp: [],
 	},
 	promptTemplates: builtInPromptTemplates,
-	memory: {
-		enabled: true,
-		injectShare: 0.15,
-		autoLimit: 3,
-	},
 	rendering: {
 		// Math is a correctness issue rather than a nicety, so it is on unless turned off.
 		// Syntax highlighting has no switch: it is one small chunk that every answer with a
@@ -266,31 +248,6 @@ function sanitizeTools(value: unknown, fallback: ToolSettings): ToolSettings {
 		enabled: ids(record.enabled) ?? fallback.enabled,
 		autoApprove: ids(record.autoApprove) ?? fallback.autoApprove,
 		mcp: servers,
-	}
-}
-
-/**
- * One bad memory field must not reset the others, and must never reset the rest of the
- * document (that would drop providers and API keys).
- */
-function sanitizeMemorySettings(value: unknown, fallback: MemorySettings): MemorySettings {
-	if (!value || typeof value !== 'object') return fallback
-	const record = value as Record<string, unknown>
-	const parsed = memorySettingsSchema.safeParse(record)
-	if (parsed.success) return parsed.data
-
-	const share = record.injectShare
-	const autoLimit = record.autoLimit
-	return {
-		enabled: typeof record.enabled === 'boolean' ? record.enabled : fallback.enabled,
-		injectShare:
-			typeof share === 'number' && Number.isFinite(share) && share >= 0.05 && share <= 0.4
-				? share
-				: fallback.injectShare,
-		autoLimit:
-			typeof autoLimit === 'number' && Number.isInteger(autoLimit) && autoLimit >= 1 && autoLimit <= 8
-				? autoLimit
-				: fallback.autoLimit,
 	}
 }
 
@@ -335,7 +292,7 @@ export function normalizeSettings(input: unknown): AppSettings {
 	const defaults = defaultSettings()
 
 	// A document this build wrote is validated field by field, so one malformed subtree (a corrupt
-	// MCP server, a bad memory policy) is repaired on its own instead of resetting providers and
+	// MCP server, a bad rendering flag) is repaired on its own instead of resetting providers and
 	// keys with it. Anything else — a document from another version — is replaced wholesale.
 	const stored = input && typeof input === 'object' ? (input as Record<string, unknown>) : null
 	const candidate = stored
@@ -343,7 +300,6 @@ export function normalizeSettings(input: unknown): AppSettings {
 				...stored,
 				context: { ...defaults.context, ...((stored.context as Record<string, unknown> | undefined) ?? {}) },
 				tools: sanitizeTools(stored.tools, defaults.tools),
-				memory: sanitizeMemorySettings(stored.memory, defaults.memory),
 				rendering: sanitizeRenderingSettings(stored.rendering, defaults.rendering),
 				ui: sanitizeUiSettings(stored.ui, defaults.ui),
 			}
@@ -399,11 +355,14 @@ export function shippedTemplate(id: string): PromptTemplate | undefined {
 }
 
 /**
- * Built-in tool ids that may actually be offered this turn. Turning memory off has to
- * remove its tools, otherwise a disabled memory still costs two tool schemas per request.
+ * The built-in tool ids the user has enabled.
+ *
+ * One accessor rather than a direct read of `settings.tools.enabled`, so the two questions built
+ * on it — "may the model act on a page?" and "is any tool offered at all?" — cannot drift from
+ * each other, and an agent narrows this set rather than starting from a second list.
  */
 export function enabledBuiltInTools(settings: AppSettings): string[] {
-	return settings.memory.enabled ? settings.tools.enabled : settings.tools.enabled.filter((id) => !isMemoryToolId(id))
+	return settings.tools.enabled
 }
 
 /** True when at least one tool could be offered to the model. */

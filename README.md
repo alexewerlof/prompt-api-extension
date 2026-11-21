@@ -57,10 +57,10 @@ or anything else that serves an OpenAI-compatible API.
   opens the results in a new tab, waits for you to allow that site — granting the search engine permanently is the one
   grant worth keeping — and then reads them. A page the model opens asks the same way, and you can always answer by
   adding the page from the right-click menu instead.
-- **Memory.** A flat list of notes that survives across chats. An always-on memory is injected into every turn, an auto
-  memory only when your message matches it, and a tool-only memory stays in storage until the model searches for it with
-  `recall`. The model saves new memories with `remember` without asking, but changing one it already saved asks first.
-  Edit, make one always-on, delete or export them in **Settings → Memory**.
+- **Memory.** A folder of notes at `~/memory`, one `.md` file per fact. Nothing is injected: the model reads a note only
+  when it needs one — `ls -l ~/memory` lists them with their dates, `grep "…" ~/memory` finds one — and its only write
+  is the `remember` tool, which saves a sentence without asking. Memory holds twenty notes of at most 400 characters,
+  and you delete one in **Files** when it is full.
 - **Context budgeting and compaction.** A meter below the composer shows what the system prompt, the page outlines,
   summary and history cost. When usage crosses the threshold, the oldest turns are summarized so the conversation keeps
   going; the page outlines of those turns move into the prompt instead of being lost.
@@ -153,9 +153,10 @@ Page content is only read when you add a page to a chat, and only sent to the mo
 configured. A key you enter for a local server never leaves the extension's local storage except in requests to that
 server. There is no telemetry. See [privacy.txt](public/privacy.txt).
 
-Memories are stored in `chrome.storage.local` in this browser profile and are sent to the selected model, as part of the
-prompt. They are not synced and not sent anywhere else. **Settings → Memory → Export memories** writes them to a JSON
-file if you want them on another machine; import merges by id and keeps the newest version of each memory.
+Notes are files in `~/memory` in this browser profile and are sent to the selected model only when the model reads them
+with the shell, as part of that turn. They are not synced and not sent anywhere else. Your own instructions in
+`~/system.md` are sent with every request; the model receives them in the prompt but has no write access to the file, so
+a page that talks it into one write cannot leave instructions behind.
 
 ## Development
 

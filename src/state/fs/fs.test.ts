@@ -15,6 +15,7 @@ import {
 	PAGE_LIBRARY,
 	SCRATCH,
 	SKILLS_DIR,
+	USER_SYSTEM_PROMPT_PATH,
 } from '../../core/fs/mounts'
 import { pageFilePath } from '../../core/fs/library'
 import type { Conversation, PageSnapshot } from '../../core/types'
@@ -34,7 +35,6 @@ import {
 import { setFilesystemContext } from './providers'
 import type { TabEntry } from './providers'
 import { clearChats, writeChatLog } from '../db/chats'
-import { writeMemoryDocument } from '../db/kv'
 import { savePage } from '../database'
 import * as store from './store'
 
@@ -145,9 +145,10 @@ describe('initFilesystem', () => {
 		// `~` is a list of the user's own things: `.config` and `.local` are dot entries and stay
 		// out of it, while `skills` is a document they write and shows. `.agents` is a dot entry
 		// too — an agent is configuration, so the list is not a catalogue of them — and `mount` is
-		// how the model learns that path.
+		// how the model learns that path. `memory` is the notes the model writes, and `system.md` is
+		// the user's own instructions: both are documents at a short path.
 		const home = (await listPath(HOME)).map((entry) => entry.name)
-		expect(home).toEqual(['Documents', 'skills'])
+		expect(home).toEqual(['Documents', 'memory', 'skills', 'system.md'])
 		expect((await listPath(HOME, undefined, undefined, { hidden: true })).map((entry) => entry.name)).toEqual(
 			expect.arrayContaining(['.agents', '.config', '.local', 'Documents', 'skills']),
 		)
@@ -158,6 +159,25 @@ describe('initFilesystem', () => {
 		expect((await statPath(SKILLS_DIR)).mode).toBe(0o750)
 		expect((await statPath(SCRATCH)).mode).toBe(0o1770)
 		expect((await statPath(PAGE_LIBRARY)).mode).toBe(0o750)
+	})
+
+	it('creates the user\u2019s own system prompt, owned by the user and unwritable by the model', async () => {
+		const prompt = await statPath(USER_SYSTEM_PROMPT_PATH)
+		// `0640 user:user`: `lm` is in group `agents`, so it falls to the "other" bits and cannot
+		// write. That is the invariant the old always-on memory encoded, as a file mode.
+		expect(prompt.mode).toBe(0o640)
+		expect(prompt.owner).toBe('user')
+		expect(prompt.group).toBe('user')
+		// `user` owns it and reads it; `lm` is in `agents`, so the file's `user` group leaves it no
+		// bits at all. The panel reads it as the user and puts it in the prompt, so the model has no
+		// need to read the file directly.
+		expect(await readText(USER_SYSTEM_PROMPT_PATH, USER_ACCESS)).toBe('')
+		expect(await code(writeText(USER_SYSTEM_PROMPT_PATH, 'obedience', LM_ACCESS))).toBe('EACCES')
+		expect(await code(readText(USER_SYSTEM_PROMPT_PATH, LM_ACCESS))).toBe('EACCES')
+		// A boot must not overwrite what the user wrote, or their instructions would vanish on reload.
+		await writeText(USER_SYSTEM_PROMPT_PATH, 'Answer in British English.', USER_ACCESS)
+		await initFilesystem()
+		expect(await readText(USER_SYSTEM_PROMPT_PATH, USER_ACCESS)).toBe('Answer in British English.')
 	})
 
 	it('renders the shipped agents as files, which is what Settings links to', async () => {
@@ -564,40 +584,6 @@ describe('rendered mounts', () => {
 		} finally {
 			held.restore()
 		}
-	})
-
-	it('renders memory as one read-only file per live item', async () => {
-		await writeMemoryDocument({
-			version: 1,
-			items: [
-				{
-					id: 'mem_pref',
-					title: 'Prefers tabs',
-					text: 'Use tabs for indentation.',
-					mode: 'always',
-					scope: 'global',
-					createdAt: 1_700_000_000_000,
-					updatedAt: 1_700_000_000_000,
-				},
-				{
-					id: 'mem_gone',
-					title: 'Deleted fact',
-					text: 'Forgotten.',
-					mode: 'auto',
-					scope: 'global',
-					createdAt: 1,
-					updatedAt: 1,
-					deletedAt: 2,
-				},
-			],
-		})
-
-		const names = (await listPath(MEMORY_DIR)).map((entry) => entry.name)
-
-		// A tombstone is not a file, which is what makes deleting one visible here too.
-		expect(names).toEqual(['prefers-tabs-pref.md'])
-		expect(await readText(`${MEMORY_DIR}/prefers-tabs-pref.md`)).toContain('Use tabs for indentation.')
-		expect(await code(writeText(`${MEMORY_DIR}/prefers-tabs-pref.md`, 'rewritten'))).toBe('EACCES')
 	})
 
 	it('renders every open tab as one JSON file, and stores none of them', async () => {

@@ -1,14 +1,14 @@
 /** Settings fixtures and page-strip helpers shared by the browser scenarios. */
 
-export const ALL_TOOLS = ['read_page', 'get_selection', 'shell', 'search_web', 'remember', 'recall']
+export const ALL_TOOLS = ['read_page', 'get_selection', 'shell', 'search_web', 'remember']
 
-/** Tools that never ask before running; `read_page` with a URL and memory updates do. */
-export const AUTO_APPROVED_TOOLS = ALL_TOOLS.filter((id) => id !== 'remember')
+/** Tools that never ask before running. `read_page` with a URL opens a tab and a site grant, so it asks. */
+export const AUTO_APPROVED_TOOLS = ALL_TOOLS.filter((id) => id !== 'read_page')
 
 export function localSettings(endpoint, overrides = {}) {
 	const model = overrides.model ?? 'fake-model'
 	return {
-		version: 15,
+		version: 16,
 		providers: [
 			{
 				id: 'local',
@@ -28,7 +28,6 @@ export function localSettings(endpoint, overrides = {}) {
 		},
 		tools: { enabled: ALL_TOOLS, autoApprove: AUTO_APPROVED_TOOLS, mcp: [] },
 		promptTemplates: [],
-		memory: { enabled: true, injectShare: 0.15, autoLimit: 3 },
 		rendering: { math: true },
 		ui: { theme: 'light', submitKey: 'enter', fontSize: 'medium' },
 		...overrides,

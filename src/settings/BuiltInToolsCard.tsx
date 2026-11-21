@@ -1,5 +1,6 @@
 import type { AppSettings, ToolSettings } from '../core/types'
 import { TOOL_DEFINITIONS } from '../browser/tools'
+import { ACTION_TOOL_IDS } from '../core/settings'
 import {
 	builtInAutoApproveSelection,
 	builtInSelection,
@@ -58,7 +59,14 @@ export function BuiltInToolsCard({ settings }: { settings: AppSettings }) {
 							key={definition.id}
 							label={definition.label}
 							badges={
-								<span className="badge">{definition.requiresApproval ? 'actions' : 'read-only'}</span>
+								// A tool is either something that writes or something that only reads, and the
+								// badge says which. The two lists are the one definition of that, so the badge
+								// cannot drift from what a tool actually does.
+								<span className="badge">
+									{(ACTION_TOOL_IDS as readonly string[]).includes(definition.id)
+										? 'actions'
+										: 'read-only'}
+								</span>
 							}
 							description={definition.description}
 							hint={definition.autoApproveHint}

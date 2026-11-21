@@ -112,11 +112,6 @@
 	color: var(--danger-fg);
 }
 
-.badge--memory {
-	border-color: color-mix(in srgb, var(--memory) 45%, transparent);
-	color: var(--memory);
-}
-
 /* A button that reads as a link inside a sentence: it is the "this path" in a hint that offers
    to open where the thing lives, so it inherits the surrounding type and adds nothing but the
    accent. A button rather than an `<a>` because the target is a page of this extension, opened

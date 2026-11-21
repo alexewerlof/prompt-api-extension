@@ -15,8 +15,8 @@ export async function run(ctx) {
 	const { page } = ctx
 
 	// Every settings section is a rail row: General, Appearance, Model Providers, Templates,
-	// Agents, Tools, Skills, Memory, Context, Site access.
-	assert.equal(await page.locator('.settings__nav-item').count(), 10)
+	// Agents, Tools, Skills, Context, Site access.
+	assert.equal(await page.locator('.settings__nav-item').count(), 9)
 	assert.equal(await page.locator('.nav-row--selected').textContent(), 'General')
 
 	// The leaving rows are the last items of the menu, right after the divider. The rail is

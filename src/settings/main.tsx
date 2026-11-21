@@ -6,7 +6,6 @@ import '../styles/kit/index.css'
 import './settings.css'
 import { SettingsApp } from './SettingsApp'
 import { initSettings } from '../state/settings'
-import { initMemory } from '../state/memory'
 
 const container = document.getElementById('root')
 if (container) {
@@ -18,4 +17,3 @@ if (container) {
 }
 
 void initSettings()
-void initMemory()

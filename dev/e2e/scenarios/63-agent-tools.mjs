@@ -66,7 +66,7 @@ export async function run(ctx) {
 		assert.ok(offered.includes('read_page'), 'the agent allows read_page')
 		assert.ok(offered.includes('shell'), 'the agent allows the shell')
 		assert.equal(offered.includes('search_web'), false, 'the agent does not allow search_web')
-		assert.equal(offered.includes('remember'), false, 'nor a memory tool')
+		assert.equal(offered.includes('remember'), false, 'nor the note writer')
 
 		// The chat remembers the agent, so a second turn uses it without the menu being touched.
 		// That is the promise a reload would also show — `29-restore-chat` covers restoring a

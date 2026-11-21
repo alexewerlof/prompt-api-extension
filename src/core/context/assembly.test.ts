@@ -9,12 +9,8 @@ import {
 	type BuildContextOptions,
 } from './assembly'
 import { describeOpenTabHint } from './prompt-tab'
-import { createBudget } from './tokens'
-import type { AppSettings, ChatMessage, Conversation, MemoryItem, PageSnapshot, PromptTab } from '../types'
-import { defaultSettings } from '../settings'
+import type { ChatMessage, Conversation, PageSnapshot, PromptTab } from '../types'
 import { builtInSystemPrompt } from '../../builtin'
-
-const budget = createBudget(20_000, 0.2, 0.75)
 
 /**
  * Every case here sends the real system prompt.
@@ -86,10 +82,7 @@ describe('buildContext', () => {
 	it('keeps page text out of the system prompt', () => {
 		const context = buildContext({
 			conversation: conversation(),
-			settings: defaultSettings(),
-			budget,
 			pages: [page()],
-			query: 'price',
 			toolsEnabled: true,
 		})
 		expect(context.system).not.toContain('Starter is 10 EUR.')
@@ -100,10 +93,7 @@ describe('buildContext', () => {
 		const entry = page()
 		const context = buildContext({
 			conversation: conversation({ messages: [userMessage('m1', 'compare', [entry])] }),
-			settings: defaultSettings(),
-			budget,
 			pages: [entry],
-			query: 'compare',
 			toolsEnabled: true,
 		})
 		const part = context.parts.find((entry) => entry.id === 'page')
@@ -115,10 +105,7 @@ describe('buildContext', () => {
 		const second = page({ id: 'page2', handle: 'p2', title: 'Other shop', block: 'BLOCK 2' })
 		const context = buildContext({
 			conversation: conversation({ messages: [userMessage('m1', 'compare', [page(), second])] }),
-			settings: defaultSettings(),
-			budget,
 			pages: [page(), second],
-			query: 'compare',
 			toolsEnabled: true,
 		})
 		expect(context.parts.find((entry) => entry.id === 'page')?.label).toBe('2 pages')
@@ -127,10 +114,7 @@ describe('buildContext', () => {
 	it('counts the tool definitions as their own part, right after the system prompt', () => {
 		const context = buildContext({
 			conversation: conversation(),
-			settings: defaultSettings(),
-			budget,
 			pages: [],
-			query: '',
 			toolsEnabled: true,
 			toolsTokens: 640,
 		})
@@ -144,10 +128,7 @@ describe('buildContext', () => {
 	it('leaves the tool part out when no tool is offered', () => {
 		const context = buildContext({
 			conversation: conversation(),
-			settings: defaultSettings(),
-			budget,
 			pages: [],
-			query: '',
 			toolsEnabled: false,
 		})
 		expect(context.parts.some((part) => part.id === 'tools')).toBe(false)
@@ -156,10 +137,7 @@ describe('buildContext', () => {
 	it('labels the history row with the count of the messages it counts', () => {
 		const context = buildContext({
 			conversation: conversation({ messages: [userMessage('m1', 'hello')] }),
-			settings: defaultSettings(),
-			budget,
 			pages: [],
-			query: '',
 			toolsEnabled: false,
 		})
 		// One message in, so the row may not claim two: its label and its number describe one array.
@@ -176,10 +154,7 @@ describe('buildContext', () => {
 					tokenEstimate: 10,
 				},
 			}),
-			settings: defaultSettings(),
-			budget,
 			pages: [],
-			query: '',
 			toolsEnabled: false,
 		})
 		expect(context.system).toContain('Summary of earlier conversation')
@@ -192,10 +167,7 @@ describe('buildContext', () => {
 		try {
 			const context = buildContext({
 				conversation: conversation(),
-				settings: defaultSettings(),
-				budget,
 				pages: [],
-				query: '',
 				// Even a model without tools has to know which language to answer in.
 				toolsEnabled: false,
 			})
@@ -210,10 +182,7 @@ describe('buildContext', () => {
 		const german = page({ lang: 'de-DE' })
 		const context = buildContext({
 			conversation: conversation({ messages: [userMessage('m1', 'was steht hier', [german])] }),
-			settings: defaultSettings(),
-			budget,
 			pages: [german],
-			query: '',
 			toolsEnabled: true,
 		})
 		expect(context.system).toContain('"de-DE"')
@@ -222,10 +191,7 @@ describe('buildContext', () => {
 	it('warns that MCP tool output is untrusted, and only when tools are available', () => {
 		const withMcp = buildContext({
 			conversation: conversation(),
-			settings: defaultSettings(),
-			budget,
 			pages: [],
-			query: '',
 			toolsEnabled: true,
 			mcpServers: ['Local tools'],
 		})
@@ -236,10 +202,7 @@ describe('buildContext', () => {
 
 		const withoutTools = buildContext({
 			conversation: conversation(),
-			settings: defaultSettings(),
-			budget,
 			pages: [],
-			query: '',
 			toolsEnabled: false,
 			mcpServers: ['Local tools'],
 		})
@@ -506,10 +469,7 @@ describe('pagesForPrompt', () => {
 				messages,
 				summary: { text: 'They asked about pricing.', throughMessageId: 'm2', createdAt: 0, tokenEstimate: 5 },
 			}),
-			settings: defaultSettings(),
-			budget,
 			pages: [entry],
-			query: '',
 			toolsEnabled: true,
 		})
 
@@ -581,10 +541,7 @@ describe('buildContext open tab', () => {
 	it('explains the note in the prompt, as its own part', () => {
 		const context = buildContext({
 			conversation: conversation(),
-			settings: defaultSettings(),
-			budget,
 			pages: [],
-			query: '',
 			toolsEnabled: true,
 		})
 		const ids = context.parts.map((part) => part.id)
@@ -597,10 +554,7 @@ describe('buildContext open tab', () => {
 	it('keeps the hint when the model has no tools, without offering a page read', () => {
 		const context = buildContext({
 			conversation: conversation(),
-			settings: defaultSettings(),
-			budget,
 			pages: [],
-			query: '',
 			toolsEnabled: false,
 		})
 		expect(context.system).toContain(describeOpenTabHint({ toolsEnabled: false }))
@@ -608,59 +562,6 @@ describe('buildContext open tab', () => {
 	})
 })
 
-describe('buildContext memory', () => {
-	const memory = (overrides: Partial<MemoryItem> = {}): MemoryItem => ({
-		id: 'memory_1',
-		title: 'Editor',
-		text: 'Prefers tabs and no semicolons.',
-		mode: 'always',
-		scope: 'global',
-		createdAt: 1,
-		updatedAt: 1,
-		...overrides,
-	})
-
-	it('adds memory as its own part after the language note', () => {
-		const context = buildContext({
-			conversation: conversation(),
-			settings: defaultSettings(),
-			budget,
-			pages: [],
-			query: 'format my code',
-			toolsEnabled: true,
-			memories: [memory()],
-			memoryToolsEnabled: true,
-		})
-
-		const ids = context.parts.map((part) => part.id)
-		expect(ids.indexOf('memory')).toBeGreaterThan(ids.indexOf('environment'))
-		expect(context.system).toContain('## Memory')
-		expect(context.system).toContain('Prefers tabs and no semicolons.')
-		// The shared system prompt still leads, so memory is additive.
-		expect(context.system.startsWith(builtInSystemPrompt)).toBe(true)
-
-		const part = context.parts.find((entry) => entry.id === 'memory')
-		expect(part?.label).toBe('Memory')
-		expect(part?.tokens).toBeGreaterThan(0)
-		expect(part?.detail).toContain('1 always')
-	})
-
-	it('is absent when memory is disabled', () => {
-		const base: AppSettings = defaultSettings()
-		const context = buildContext({
-			conversation: conversation(),
-			settings: { ...base, memory: { ...base.memory, enabled: false } },
-			budget,
-			pages: [],
-			query: 'format my code',
-			toolsEnabled: true,
-			memories: [memory()],
-			memoryToolsEnabled: false,
-		})
-		expect(context.system).not.toContain('Prefers tabs and no semicolons.')
-		expect(context.parts.some((part) => part.id === 'memory')).toBe(false)
-	})
-})
 describe('an agent', () => {
 	const agent = {
 		id: 'deep-research',
@@ -673,10 +574,7 @@ describe('an agent', () => {
 	it('appends its instructions right after the base prompt', () => {
 		const context = buildContext({
 			conversation: conversation(),
-			settings: defaultSettings(),
-			budget,
 			pages: [],
-			query: '',
 			toolsEnabled: true,
 			agent,
 		})
@@ -694,18 +592,12 @@ describe('an agent', () => {
 	it('is absent when no agent is resolved, leaving the prompt byte-identical', () => {
 		const withoutAgent = buildContext({
 			conversation: conversation(),
-			settings: defaultSettings(),
-			budget,
 			pages: [],
-			query: '',
 			toolsEnabled: true,
 		})
 		const withNull = buildContext({
 			conversation: conversation(),
-			settings: defaultSettings(),
-			budget,
 			pages: [],
-			query: '',
 			toolsEnabled: true,
 			agent: null,
 		})
@@ -728,10 +620,7 @@ describe('skills', () => {
 	it('sends the catalogue only, with the path to read the body', () => {
 		const context = buildContext({
 			conversation: conversation(),
-			settings: defaultSettings(),
-			budget,
 			pages: [],
-			query: '',
 			toolsEnabled: true,
 			skills: [skill],
 		})
@@ -740,41 +629,23 @@ describe('skills', () => {
 		expect(context.parts.find((part) => part.id === 'skills')?.label).toBe('1 skill')
 	})
 
-	it('sits after memory and before the MCP note, so the prefix has one order', () => {
-		const base: AppSettings = defaultSettings()
-		const alwaysOn: MemoryItem = {
-			id: 'memory_1',
-			title: 'Editor',
-			text: 'Prefers tabs and no semicolons.',
-			mode: 'always',
-			scope: 'global',
-			createdAt: 1,
-			updatedAt: 1,
-		}
+	it('sits after the open-tab note and before the MCP note, so the prefix has one order', () => {
 		const context = buildContext({
 			conversation: conversation(),
-			settings: base,
-			budget,
 			pages: [],
-			query: 'format',
 			toolsEnabled: true,
-			memories: [alwaysOn],
-			memoryToolsEnabled: false,
 			skills: [skill],
 			mcpServers: ['Mock tools'],
 		})
 		const ids = context.parts.map((part) => part.id)
-		expect(ids.indexOf('skills')).toBeGreaterThan(ids.indexOf('memory'))
+		expect(ids.indexOf('skills')).toBeGreaterThan(ids.indexOf('tab'))
 		expect(ids.indexOf('skills')).toBeLessThan(ids.indexOf('mcp'))
 	})
 
 	it('adds nothing at all when no skill is enabled', () => {
 		const context = buildContext({
 			conversation: conversation(),
-			settings: defaultSettings(),
-			budget,
 			pages: [],
-			query: '',
 			toolsEnabled: true,
 			skills: [],
 		})

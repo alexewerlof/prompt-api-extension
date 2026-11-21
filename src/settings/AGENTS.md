@@ -5,13 +5,13 @@ everywhere — UI, docs and code alike (`settings.html`, this directory, `Settin
 of the old name is Chrome's manifest key `options_ui`, which the platform defines and nothing can rename.
 
 Vocabulary for this area lives in `ontology.yml` under `settings` (settings, settings-section, settings-card,
-settings-field, switch, checkbox) plus the setting entries in their domain groups: `context`, `memory`, `models`,
-`tools` (tool-set, auto-approve), `prompt-templates`, `errors`.
+settings-field, switch, checkbox) plus the setting entries in their domain groups: `context`, `models`, `tools`
+(tool-set, auto-approve), `prompt-templates`, `errors`.
 
 Local rules:
 
 - **The look is the kit's.** `settings.css` here is the rail, the content column and the four cards whose content is
-  peculiar to this page (a provider, its model table, an MCP server's form, the memory list). The rail rows
+  peculiar to this page (a provider, its model table, an MCP server's form, an agent and a skill). The rail rows
   (`.nav-row--rail`), cards, fields, notices, tables and switches are `src/styles/kit/` and all appear in `ui.html`
   (`#controls`, `#containers`, `#data`); `src/styles/kit.test.ts` fails if this file repaints one.
 - **A card's description goes in its header, not inside it.** `SettingsCard` already takes `hint`, which renders
@@ -28,12 +28,12 @@ Local rules:
 - Providers is one kind of endpoint: a local OpenAI-compatible server. "Add provider" opens the editor directly (there
   is no preset chooser), the editor's Base URL asks for the host grant on save, and every configured provider can be
   removed. A store with no provider is normal — the panel then shows "No model is configured yet" and points here.
-- Rail order is fixed: General, Appearance, Model Providers, Templates, Agents, Tools, Skills, Memory, Context, Site
-  access. General is the landing section. A new section is a new rail item and a new ontology entry for each card title
-  it adds. The order lives in `SETTINGS_SECTIONS` (`src/core/settings-routes.ts`); the rail renders it and
-  `SECTION_ICONS` maps each id to its icon. There is deliberately **no Models section**: the model list, its facts and
-  its reasoning select all live in the provider editor. An unknown fragment (a hand-typed URL, a stale bookmark) lands
-  on General — the router matches the ten ids and nothing else.
+- Rail order is fixed: General, Appearance, Model Providers, Templates, Agents, Tools, Skills, Context, Site access.
+  General is the landing section. A new section is a new rail item and a new ontology entry for each card title it adds.
+  The order lives in `SETTINGS_SECTIONS` (`src/core/settings-routes.ts`); the rail renders it and `SECTION_ICONS` maps
+  each id to its icon. There is deliberately **no Models section**: the model list, its facts and its reasoning select
+  all live in the provider editor. An unknown fragment (a hand-typed URL, a stale bookmark) lands on General — the
+  router matches the ten ids and nothing else.
 - **Site access lists grants and only ever gives one up.** The rows are `chrome.permissions.getAll()` minus the
   `host_permissions` the manifest requires — `optionalOrigins` in `src/core/host-access.ts` is that filter, and it drops
   a required host because Chrome refuses to remove one, so offering the button would be a button that cannot work. There
@@ -43,10 +43,10 @@ Local rules:
   page's own text — not `.inline-code`, because a list of addresses is not a document, and Chrome renders its rows the
   same way — and a second line naming the configured server that reaches it (`describeOriginUse`, from `originUsesFrom`)
   — a grant nothing explains has no second line rather than a guessed source. The resting action is an icon-only
-  `button--ghost button--icon button--sm` whose `title`/`aria-label` carry the site, the way memory, templates and the
-  model table already delete one row; a `Remove` label repeated down the list is what made this section look unlike the
-  rest of Settings. Removing asks **in the row**, the way the file explorer's delete does, and the answer's two buttons
-  are the row's own; the copy for every state is `HOST_ACCESS_COPY`, never a sentence written in the component.
+  `button--ghost button--icon button--sm` whose `title`/`aria-label` carry the site, the way templates and the model
+  table already delete one row; a `Remove` label repeated down the list is what made this section look unlike the rest
+  of Settings. Removing asks **in the row**, the way the file explorer's delete does, and the answer's two buttons are
+  the row's own; the copy for every state is `HOST_ACCESS_COPY`, never a sentence written in the component.
   `onHostAccessChanged` re-reads on both `onAdded` and `onRemoved`, so a grant made in another window or revoked in
   Chrome's site settings changes the list with no click here. The list is the browser's answer and nothing is stored: a
   read that fails is `{ state: 'failed' }` rather than an empty list, because "no sites have been granted" is a claim
@@ -97,8 +97,8 @@ Local rules:
   sits on the far edge; below 900px the label and that glyph both disappear and the leading icon centers, exactly like a
   section row. Their labels are ellipsised (`Platform Settings…`, `Privacy and security…`) and there is deliberately no
   hint paragraph: the row `title` carries the whole explanation.
-- Card title is sentence case (`Built-in tools`, `Memory settings`); the rail label alone is title case (`Tools`). An
-  MCP server's card title is its label, not a section name.
+- Card title is sentence case (`Built-in tools`, `System prompt`); the rail label alone is title case (`Tools`). An MCP
+  server's card title is its label, not a section name.
 - **Tools is one section, and a tool set is the unit.** The built-in tools are the first card, then one card per MCP
   server, all built from `ToolRow` — so a built-in tool and an MCP tool have the same checkbox, badges, description and
   auto-approve switch. Availability is a **checkbox** (`Checkbox` in `src/app/components/Checkbox.tsx`, shared with the
@@ -114,7 +114,7 @@ Local rules:
   renders a `<label>`, and a button inside a label toggles twice).
 - Editing a list item happens **in place**, not in a second card under the list: `ToolsSection` replaces that server's
   card with `McpServerEditor` and appends the editor for a new one, so the form is a `.mcp-editor` child of the card.
-  Prefer this for any future list editor; `PromptTemplatesSection` and `MemorySection` still open a separate card.
+  Prefer this for any future list editor; `PromptTemplatesSection` and `AgentsSection` still open a separate card.
 - A provider's models are a **table** (`ProviderModelTable`), not a textarea: one row per id with a **Use** switch,
   `input` and `output` modality glyphs (`ModalityIcon`, shared with the model picker), context, max output and a
   per-model **Reasoning** select. `Refresh` writes `models` (the chat ids the pickers offer) and `modelDetails` (what

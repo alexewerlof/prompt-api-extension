@@ -21,4 +21,8 @@ site, and that page is treated like any other page you attach.
 
 The extension contains no analytics, no telemetry and no tracking.
 
+Notes the model saves are files in ~/memory in your browser profile. A note is sent to your
+model server only when the model reads it, as part of that turn. Your own instructions in
+~/system.md are sent with every request; the model can neither write nor delete that file.
+
 It is an open source project: https://github.com/alexewerlof/local-browser-ai

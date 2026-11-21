@@ -98,12 +98,6 @@ describe('effectiveBuiltInTools', () => {
 		const narrowed = effectiveBuiltInTools(settings, agent(['shell']))
 		expect(narrowed).toEqual(['shell'])
 	})
-
-	it('keeps the memory tools out while memory is off, whatever the agent lists', () => {
-		const settings = defaultSettings()
-		settings.memory.enabled = false
-		expect(effectiveBuiltInTools(settings, agent(['remember', 'recall', 'shell']))).toEqual(['shell'])
-	})
 })
 
 describe('agentSteps', () => {

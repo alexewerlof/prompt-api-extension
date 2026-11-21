@@ -32,7 +32,7 @@ export type MountKind = 'real' | 'virtual'
 
 /** The providers a mount can name. Each is implemented in the state layer. */
 export type MountProviderId =
-	'runtime' | 'chats' | 'accounts' | 'commands' | 'pages' | 'memory' | 'skills' | 'agents' | 'system' | 'live'
+	'runtime' | 'chats' | 'accounts' | 'commands' | 'pages' | 'skills' | 'agents' | 'system' | 'live'
 
 /**
  * Where a mount's rows are kept.
@@ -109,8 +109,30 @@ export const BIN_DIR = '/bin'
  */
 export const XDG_CONFIG = `${HOME}/.config/local-browser-ai`
 export const XDG_DATA = `${HOME}/.local/share/local-browser-ai`
-export const MEMORY_DIR = `${XDG_DATA}/memory`
 export const PAGE_LIBRARY = `${XDG_DATA}/pages`
+
+/**
+ * The assistant's memory: a visible directory at a short path.
+ *
+ * It sits directly under home rather than inside the app's XDG data, because a note is a
+ * document the user and the model both work with: `ls ~` shows it, `ls ~/memory` is the list of
+ * what has been saved, and `grep "…" ~/memory` reads it with the shell that already exists.
+ * There is no memory subsystem any more — a note is one `.md` file per fact, and `remember` is
+ * the model's only write into the tree.
+ */
+export const MEMORY_DIR = `${HOME}/memory`
+
+/**
+ * The user's own instructions, appended after the shared system prompt.
+ *
+ * `0640 user:user` is the whole security story: the model writes notes to `~/memory` but has no
+ * write bit on this file, so a page that talks it into one write cannot gain permanent
+ * instruction authority over every future chat. `remember` takes no path, so it cannot reach
+ * here either. Read once at the start of a run, never rendered or edited by Settings — Settings
+ * links to it.
+ */
+export const USER_SYSTEM_PROMPT_FILE = 'system.md'
+export const USER_SYSTEM_PROMPT_PATH = `${HOME}/${USER_SYSTEM_PROMPT_FILE}`
 
 /**
  * The user's own agents and skills.
@@ -235,17 +257,19 @@ export const MOUNTS: readonly Mount[] = [
 		group: FS_GROUP,
 		mode: MODE_DIR,
 		denied: 'ask',
-		note: 'This extension’s data: memory and the page library.',
+		note: 'This extension’s data: the page library.',
 	},
 	{
+		// Stored, not rendered: a note is a file the model writes and the user prunes. It sits under
+		// home rather than in the app's data because a note is a document, the same way `skills` is.
 		path: MEMORY_DIR,
 		kind: 'real',
-		provider: 'memory',
 		owner: 'user',
 		group: FS_GROUP,
+		// `drwxrwx--- user:agents`: the model writes here, and the user owns it.
 		mode: MODE_DIR_SHARED,
 		denied: 'fail',
-		note: 'Memory shared by every chat. One file per memory.',
+		note: 'Your notes, shared by every chat. One file per note; the model writes one with remember.',
 	},
 	{
 		path: SKILLS_DIR,

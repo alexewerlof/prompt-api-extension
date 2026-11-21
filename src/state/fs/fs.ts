@@ -32,6 +32,8 @@ import {
 	SYSTEM_SHARE,
 	BUILTIN_AGENTS_DIR,
 	BUILTIN_SKILLS_DIR,
+	USER_SYSTEM_PROMPT_FILE,
+	USER_SYSTEM_PROMPT_PATH,
 	XDG_CONFIG,
 	XDG_DATA,
 	type Mount,
@@ -621,6 +623,47 @@ async function ensureDirectory(entry: TreeEntry): Promise<void> {
 }
 
 /**
+ * Create `~/system.md` if it is missing, and leave an existing one alone.
+ *
+ * The user's own instructions are a file rather than a setting, so the tree holds one from the
+ * first boot: a path the shell can read and an editor can open. It is created empty, because the
+ * only honest default for "instructions the user wrote" is none — whatever is in the file is sent
+ * verbatim after the shared prompt.
+ *
+ * `0640 user:user` is the one mode here that is not `MODE_FILE` in the `agents` group, and the
+ * group is the point: `lm` is in `agents`, so it falls to the "other" bits and cannot write the
+ * file. A page that talks the model into one write therefore cannot gain permanent instruction
+ * authority over every future chat, and `remember` cannot reach it either because it takes no
+ * path. The user reads it as `user`, which skips every mode check.
+ */
+async function ensureUserSystemPrompt(): Promise<void> {
+	await store.ensureLoaded()
+	if (await tryLookup(USER_SYSTEM_PROMPT_PATH, USER_ACCESS)) return
+
+	const parent = await lookupInode(HOME, USER_ACCESS)
+	const inode: Inode = {
+		id: createId('ino'),
+		kind: 'file',
+		owner: 'user',
+		// Not `FS_GROUP`: the model must not have a write bit, and the group is how it is denied.
+		group: 'user',
+		mode: MODE_FILE,
+		createdAt: now(),
+		updatedAt: now(),
+		size: 0,
+		text: '',
+		revision: 1,
+	}
+	const backend = mountStorage(findMount(USER_SYSTEM_PROMPT_PATH) ?? ROOT_MOUNT)
+	await store.appendRevision(inode.id, '', 'user', 1, backend)
+	await store.putInode(inode, backend)
+	await store.putDent(
+		{ parent: parent.inode.id, name: USER_SYSTEM_PROMPT_FILE, inode: inode.id, type: 'file' },
+		backend,
+	)
+}
+
+/**
  * Prepare the filesystem for use. Runs on every boot and is idempotent: the root inode is
  * created once, and every directory that should exist is created if it is missing.
  *
@@ -644,6 +687,8 @@ export async function initFilesystem(): Promise<void> {
 		})
 	}
 	for (const entry of STANDARD_TREE) await ensureDirectory(entry)
+	// Created last, so its parent directory exists and a rebuild after a lost row is enough.
+	await ensureUserSystemPrompt()
 }
 
 /**

@@ -213,32 +213,14 @@ describe('normalizeSettings', () => {
 	})
 })
 
-describe('memory settings', () => {
-	it('enables memory by default with a bounded budget', () => {
+describe('memory tools', () => {
+	it('offers the note writer and nothing else from the old memory subsystem', () => {
 		const settings = defaultSettings()
-		expect(settings.memory).toEqual({ enabled: true, injectShare: 0.15, autoLimit: 3 })
 		expect(settings.tools.enabled).toContain('remember')
-		expect(settings.tools.enabled).toContain('recall')
-		// Creating is auto-approved by the tool; updating an existing memory asks.
+		// `recall` is gone: memory is a directory, and `grep` over `~/memory` is the search.
+		expect(settings.tools.enabled).not.toContain('recall')
+		// Creating a note never asks, because there is no update path and no file to overwrite.
 		expect(settings.tools.autoApprove).not.toContain('remember')
-		expect(settings.tools.autoApprove).toContain('recall')
-	})
-
-	it('keeps the rest of the document when the stored memory policy is malformed', () => {
-		const stored = {
-			...defaultSettings(),
-			memory: { enabled: 'yes', injectShare: 9, autoLimit: -3 },
-		}
-		const settings = normalizeSettings(stored)
-		expect(settings.tools.enabled).toEqual(defaultSettings().tools.enabled)
-		expect(settings.memory).toEqual(defaultSettings().memory)
-	})
-
-	it('salvages the valid fields of a partially broken memory policy', () => {
-		const stored = { ...defaultSettings(), memory: { enabled: false, injectShare: 9 } }
-		const settings = normalizeSettings(stored)
-		expect(settings.memory.enabled).toBe(false)
-		expect(settings.memory.injectShare).toBe(0.15)
 	})
 })
 
@@ -265,20 +247,12 @@ describe('hasEnabledTools', () => {
 		expect(hasEnabledTools(mcpDisabled)).toBe(false)
 	})
 
-	it('ignores the memory tools when memory is turned off', () => {
-		const memoryOnly = {
+	it('offers exactly the ids the user enabled', () => {
+		const only = {
 			...defaultSettings(),
-			memory: { ...defaultSettings().memory, enabled: false },
-			tools: { enabled: ['remember', 'recall'], autoApprove: [], mcp: [] },
+			tools: { enabled: ['remember', 'read_page'], autoApprove: [], mcp: [] },
 		}
-		expect(hasEnabledTools(memoryOnly)).toBe(false)
-		expect(enabledBuiltInTools(memoryOnly)).toEqual([])
-
-		const withPageTools = {
-			...memoryOnly,
-			tools: { ...memoryOnly.tools, enabled: ['remember', 'recall', 'read_page'] },
-		}
-		expect(enabledBuiltInTools(withPageTools)).toEqual(['read_page'])
+		expect(enabledBuiltInTools(only)).toEqual(['remember', 'read_page'])
 	})
 })
 

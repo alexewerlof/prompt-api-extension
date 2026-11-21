@@ -1,5 +1,5 @@
 import type { AppSettings } from '../core/types'
-import { SYSTEM_PROMPT_PATH } from '../core/fs/mounts'
+import { SYSTEM_PROMPT_PATH, USER_SYSTEM_PROMPT_PATH } from '../core/fs/mounts'
 import { updateSettings } from '../state/settings'
 import { FileLink } from './FileLink'
 import { RangeField } from './fields'
@@ -16,18 +16,28 @@ export function ContextSection({ settings }: { settings: AppSettings }) {
 
 			<SettingsCard
 				title="System prompt"
-				hint="Fixed by the build and shared by every agent: it says what the code expects the model to do with the tools it is given, so an agent appends its own paragraph and can never replace a line of it."
+				hint="Two files. The shipped one says what the code expects the model to do with the tools it is given, and an agent appends its own paragraph to it. Your own is added after both, once at the start of each answer."
 			>
 				<div className="rows">
 					<div className="row-item">
 						<div className="row-item__text">
-							<div className="row-item__title">system.md</div>
+							<div className="row-item__title">/usr/share/system.md</div>
 							<span className="row-item__desc">
-								Sent first on every request, before the instructions of the agent answering it. Choose
-								an agent in the composer to change what follows.
+								Fixed by the build and shared by every agent. Sent first on every request, before the
+								instructions of the agent answering it.
 							</span>
 						</div>
 						<FileLink path={SYSTEM_PROMPT_PATH} />
+					</div>
+					<div className="row-item">
+						<div className="row-item__text">
+							<div className="row-item__title">~/system.md</div>
+							<span className="row-item__desc">
+								Your own instructions, appended after the shared prompt. Whatever it says is sent with
+								every request; the model can never write it, and its notes go to ~/memory instead.
+							</span>
+						</div>
+						<FileLink path={USER_SYSTEM_PROMPT_PATH} />
 					</div>
 				</div>
 			</SettingsCard>

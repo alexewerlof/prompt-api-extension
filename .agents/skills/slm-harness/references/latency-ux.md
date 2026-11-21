@@ -13,7 +13,7 @@ opens on demand. One line, always present, never open by default: a reasoning tr
 having and not worth reading every time.
 
 **Acting is a list of actions, not a log.** Each tool call is one row in prose — "Reading
-page", "Searching the web", "Searching memory", "Saving to memory", "Checking the clock",
+page", "Searching the web", "Saving to memory", "Checking the clock",
 "Reading selection" — with:
 
 - a state badge in the user's words: waiting, running, done, failed, denied
@@ -28,8 +28,8 @@ never reaches the screen. When a tool is added, its label is part of the work �
 
 ## What to hide
 
-The harness's own bookkeeping does not belong in the transcript: token estimation, memory
-injection, outline construction, cache decisions. Those are not events the user can act on,
+The harness's own bookkeeping does not belong in the transcript: token estimation, context
+assembly, outline construction, cache decisions. Those are not events the user can act on,
 and narrating them trains the user to ignore the feed.
 
 The one exception is compaction, because it changes the transcript visibly. It belongs in the

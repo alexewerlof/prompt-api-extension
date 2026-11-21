@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { FileText, MemoryStick, TriangleAlert, X } from 'lucide-react'
+import { FileText, TriangleAlert, X } from 'lucide-react'
 import { ContextMeter } from '../../app/components/ContextMeter'
 import { Col, Grid, Group, Row, Section } from '../showcase'
 import { contextSnapshot } from '../fixtures'
@@ -84,7 +84,6 @@ export function Feedback() {
 				<Col>
 					<p className="notice notice--inline notice--bad">EACCES: permission denied, delete '/etc/passwd'</p>
 					<div className="notice notice--undo">
-						<MemoryStick size={14} />
 						<span>Deleted “Sandboxed tools”.</span>
 						<span className="spacer" />
 						<button type="button" className="button button--sm">

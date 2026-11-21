@@ -1,28 +1,16 @@
 import type { AssistantModelMessage, JSONValue, ModelMessage, ToolResultPart } from 'ai'
-import type { AppSettings, ChatMessage, Conversation, MemoryItem, PageRefPart, PageSnapshot } from '../types'
+import type { ChatMessage, Conversation, PageRefPart, PageSnapshot } from '../types'
 import type { AgentDefinition } from '../agents'
 import { describeSkillsBlock, type SkillMeta } from '../skills'
 import { describeEnvironment } from './environment'
 import { microCompact } from './compaction'
-import { describeMemoryInjection, memoryInjectionLimit, selectMemoryInjection } from '../memory'
 import { isPaste } from '../paste'
 import { pageBlocksTokens } from './page-block'
 import { describeOpenTabHint, renderPromptTab } from './prompt-tab'
-import { estimateMessagesTokens, estimateTokens, type TokenBudget } from './tokens'
+import { estimateMessagesTokens, estimateTokens } from './tokens'
 
 export interface ContextPart {
-	id:
-		| 'system'
-		| 'agent'
-		| 'environment'
-		| 'tab'
-		| 'memory'
-		| 'skills'
-		| 'page'
-		| 'summary'
-		| 'history'
-		| 'mcp'
-		| 'tools'
+	id: 'system' | 'agent' | 'environment' | 'tab' | 'skills' | 'page' | 'summary' | 'history' | 'mcp' | 'tools'
 	label: string
 	tokens: number
 	/** Extra explanation shown in the context panel. */
@@ -38,8 +26,6 @@ export interface AssembledContext {
 
 export interface BuildContextOptions {
 	conversation: Conversation
-	settings: AppSettings
-	budget: TokenBudget
 	/**
 	 * The shared part of the request: the shipped prompt every agent appends to.
 	 *
@@ -50,8 +36,6 @@ export interface BuildContextOptions {
 	systemPrompt: string
 	/** Pages of this conversation; a message's page references resolve against them. */
 	pages: PageSnapshot[]
-	/** Text of the latest user turn, used to pick `auto` memories. */
-	query: string
 	toolsEnabled: boolean
 	/** Labels of the MCP servers whose tools are offered this turn. */
 	mcpServers?: string[]
@@ -61,10 +45,6 @@ export interface BuildContextOptions {
 	 * it out describes a smaller prompt than the one that goes out.
 	 */
 	toolsTokens?: number
-	/** Live memory items; the selector decides which of them reach the prompt. */
-	memories?: MemoryItem[]
-	/** True when the model actually receives `recall` this turn, which changes the memory footer. */
-	memoryToolsEnabled?: boolean
 	/** The agent whose instructions to append, or nothing when no agent could be resolved. */
 	agent?: AgentDefinition | null
 	/** The skills this turn may use; their catalogue becomes the `## Skills` block. */
@@ -249,7 +229,7 @@ function pageLabel(pages: PageSnapshot[]): string {
 
 /** Build the full request context and its token breakdown. */
 export function buildContext(options: BuildContextOptions): AssembledContext {
-	const { conversation, settings, budget, query } = options
+	const { conversation } = options
 
 	const systemParts: string[] = []
 	const parts: ContextPart[] = []
@@ -310,32 +290,10 @@ export function buildContext(options: BuildContextOptions): AssembledContext {
 		detail: 'Names the tab beside the panel, by title and URL, so the model knows what the user is reading. The page text is not sent.',
 	})
 
-	// Memory is always the user's, never a page's, so it goes before the MCP note. It gets
-	// its own budget: compaction cannot shrink it, so an unbounded block would leave the
-	// conversation permanently over the threshold.
-	if (settings.memory.enabled && options.memories && options.memories.length > 0) {
-		const injection = selectMemoryInjection(
-			options.memories,
-			query,
-			settings.memory,
-			memoryInjectionLimit(budget, settings.memory.injectShare),
-			options.memoryToolsEnabled ?? false,
-		)
-		if (injection.block) {
-			systemParts.push(injection.block)
-			parts.push({
-				id: 'memory',
-				label: 'Memory',
-				tokens: injection.tokens,
-				detail: describeMemoryInjection(injection),
-			})
-		}
-	}
-
-	// Skills come after memory and before the MCP note: they are reference material the model
-	// may consult, like a memory, and they cost only their catalogue — a body is read with the
-	// shell, exactly as a page is. Nothing is sent when no skill is enabled, and the block
-	// depends on the *set*, never on the moment, so it cannot move the cached prefix by itself.
+	// Skills come after the open-tab note and before the MCP note: they are reference material
+	// the model may consult, and they cost only their catalogue — a body is read with the shell,
+	// exactly as a page is. Nothing is sent when no skill is enabled, and the block depends on
+	// the *set*, never on the moment, so it cannot move the cached prefix by itself.
 	const skillsBlock = options.skills ? describeSkillsBlock(options.skills) : null
 	if (skillsBlock && skillsBlock.text) {
 		systemParts.push(skillsBlock.text)

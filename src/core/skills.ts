@@ -190,7 +190,7 @@ function clipDescription(description: string): string {
 	return `${(space > SKILL_DESCRIPTION_MAX_CHARS * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`
 }
 
-/** The heading the block uses. `## Skills` sits beside `## Memory` and `## MCP tools`. */
+/** The heading the block uses. `## Skills` sits beside the open-tab note and `## MCP tools`. */
 export const SKILLS_HEADER = '## Skills'
 
 /**

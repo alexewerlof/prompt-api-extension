@@ -4,7 +4,7 @@
  * Deliberately not YAML: the repo has no YAML parser, the values this app writes are all
  * single-line scalars, and a subset that can be parsed in twenty lines is one fewer dependency
  * to keep current. A file without frontmatter is legal — the filename is then the title — so a
- * document the user wrote by hand is still a valid memory or page.
+ * document the user wrote by hand is still a valid page or agent.
  */
 
 export interface FrontmatterDocument {

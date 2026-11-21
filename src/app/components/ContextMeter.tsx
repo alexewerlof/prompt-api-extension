@@ -10,7 +10,6 @@ const PART_COLORS: Record<string, string> = {
 	tools: 'var(--accent-strong)',
 	environment: 'var(--fg-faint)',
 	tab: 'oklch(0.6 0.1 195)',
-	memory: 'var(--memory)',
 	page: 'var(--success)',
 	summary: 'var(--warning)',
 	history: 'var(--secondary, oklch(0.62 0.13 250))',

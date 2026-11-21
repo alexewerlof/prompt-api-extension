@@ -1,7 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import type { Dent, FsRevision, Inode } from '../../core/fs/types'
 import type { ChatEventRow, ChatHeader } from '../../core/log/events'
-import type { AppSettings, MemoryDocument, PageSnapshot, QueuedPrompt } from '../../core/types'
+import type { AppSettings, PageSnapshot, QueuedPrompt } from '../../core/types'
 
 /**
  * The one database.
@@ -37,11 +37,6 @@ interface PanelDatabase extends DBSchema {
 	settings: {
 		key: string
 		value: AppSettings
-	}
-	/** The whole memory document. One row. */
-	memory: {
-		key: string
-		value: MemoryDocument
 	}
 	/** Pending prompts, keyed by the conversation they belong to. */
 	queues: {
@@ -87,11 +82,12 @@ interface PanelDatabase extends DBSchema {
  *
  * Version 9 is the first that keeps `/tmp` somewhere else: scratch rows written to `inodes` and
  * `dents` by an earlier build are exactly what this rebuild drops, which is why moving the
- * mount needed no pruning code.
+ * mount needed no pruning code. Version 10 drops the `memory` store, which held every saved
+ * note as one document; notes are files in `~/memory` now.
  */
-const DB_VERSION = 9
+const DB_VERSION = 10
 
-/** The row id of the settings and memory documents: there is exactly one of each. */
+/** The row id of the settings document: there is exactly one. */
 export const APP_ROW = 'app'
 
 /**
@@ -115,7 +111,6 @@ function createSchema(db: IDBPDatabase<PanelDatabase>): void {
 	const events = db.createObjectStore('events', { keyPath: ['conversationId', 'seq'] })
 	events.createIndex('by-conversation', 'conversationId')
 	db.createObjectStore('settings')
-	db.createObjectStore('memory')
 	db.createObjectStore('queues')
 	const pages = db.createObjectStore('pages', { keyPath: 'id' })
 	pages.createIndex('by-conversation', 'conversationId')

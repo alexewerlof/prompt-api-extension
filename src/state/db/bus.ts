@@ -1,8 +1,8 @@
 /**
  * Change notification between the surfaces that share the database.
  *
- * `chrome.storage.onChanged` used to carry settings and memory from Settings to the panel and
- * back; IndexedDB emits nothing, so this is that channel. One `BroadcastChannel` per browser,
+ * `chrome.storage.onChanged` used to carry settings from Settings to the panel and back;
+ * IndexedDB emits nothing, so this is that channel. One `BroadcastChannel` per browser,
  * one message per write, and a receiver ignores its own — the platform already does, which is
  * exactly the old behaviour (a write does not redraw the page that made it).
  *
@@ -14,8 +14,6 @@
 export type DatabaseScope =
 	/** The settings document. */
 	| 'settings'
-	/** The memory document. */
-	| 'memory'
 	/** A chat header or its log. */
 	| 'chats'
 	/** A page or paste record. */

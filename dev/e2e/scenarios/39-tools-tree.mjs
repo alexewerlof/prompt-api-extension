@@ -89,8 +89,9 @@ export async function run(ctx) {
 		await serverHead.click()
 		await page.waitForFunction(() => window.__LB_AI_TEST__.currentSettings().tools.mcp[0].enabled === true)
 
-		// The chip counts tools, not sets: five built-ins plus the server's two.
-		assert.equal(await page.locator('.tools-menu__trigger .menu-item__count').textContent(), '7')
+		// The chip counts tools, not sets: four built-ins left after the one switched off
+		// above, plus the server's two.
+		assert.equal(await page.locator('.tools-menu__trigger .menu-item__count').textContent(), '6')
 	} finally {
 		await model.close()
 		await mcp.close()

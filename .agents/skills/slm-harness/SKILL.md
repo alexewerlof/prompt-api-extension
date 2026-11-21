@@ -100,8 +100,8 @@ Concretely, in this repo:
   and adding a second page does not touch the first.
 - Tool calls and their results are replayed verbatim. Calls that never finished are dropped,
   so no provider sees a dangling request — but a finished call is never rewritten.
-- Assembled context has a fixed shape: system, environment, the open-tab line, memory, the
-  MCP note, the summary, the archived page blocks, then history and the new turn. A new
+- Assembled context has a fixed shape: system, environment, the open-tab line, the skills
+  catalogue, the MCP note, the summary, the archived page blocks, then history and the new turn. A new
   contributor does not get inserted between existing ones, because that would move every
   token after it.
 - Compaction is the one sanctioned rewrite. It happens at a turn boundary, before the
@@ -178,7 +178,7 @@ measure text, do it in code. The legitimate additions are a summary at compactio
 model's own tool loop.
 
 **Content the user can see?** Show actions in prose and their state; hide the harness's own
-bookkeeping. A user does not want to watch memory injection or token estimation, but does
+bookkeeping. A user does not want to watch token estimation or context assembly, but does
 want to know that a page was read, what came back, and why the model is waiting on them.
 
 **A setting?** Settings that change the prompt are migration hazards: every field needs a

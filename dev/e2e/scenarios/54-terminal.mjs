@@ -95,7 +95,9 @@ export async function run(ctx) {
 	const mounts = await page.locator('.terminal__output').last().textContent()
 	assert.match(mounts, /local-browser-ai on \/tmp type session \(rw,shared,cleared-on-start\) — /)
 	assert.match(mounts, /local-browser-ai on \/etc type render \(ro\) — /)
-	assert.match(mounts, /\/home\/user\/\.local\/share\/local-browser-ai\/memory/)
+	// Memory is a visible directory at a short path, and it stores its notes rather than
+	// rendering them, so it says `idb` where `/tmp` says `session`.
+	assert.match(mounts, /local-browser-ai on \/home\/user\/memory type idb \(rw,shared\) — /)
 
 	// Finding a path by name, with the one wildcard form the shell has. Unquoted, because `*` is
 	// an ordinary character here and only `find -name` reads it — the echo quotes it, since a `*`

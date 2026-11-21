@@ -20,7 +20,6 @@ const COLORS = [
 	'danger-fg',
 	'success',
 	'warning',
-	'memory',
 	'bg',
 	'bg-raised',
 	'bg-sunken',

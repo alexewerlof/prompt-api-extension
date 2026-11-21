@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { BookMarked, Check, Copy, FileText, MemoryStick, RefreshCw } from 'lucide-react'
+import { BookMarked, Check, Copy, FileText, RefreshCw } from 'lucide-react'
 import { MessageItem } from '../../app/components/MessageItem'
 import { PageCard } from '../../app/components/PageCard'
 import { StepsGroup } from '../../app/components/StepsGroup'
@@ -97,7 +97,6 @@ export function ChatParts() {
 					<MessageItem
 						message={userMessage}
 						settings={gallerySettings}
-						conversationId="chat_gallery"
 						pages={[galleryPage, secondPage]}
 						isLast={false}
 						canRegenerate={false}
@@ -112,7 +111,6 @@ export function ChatParts() {
 					<MessageItem
 						message={assistantMessage}
 						settings={gallerySettings}
-						conversationId="chat_gallery"
 						pages={[galleryPage]}
 						isLast={true}
 						canRegenerate={true}
@@ -127,7 +125,6 @@ export function ChatParts() {
 					<MessageItem
 						message={streamingMessage}
 						settings={gallerySettings}
-						conversationId="chat_gallery"
 						pages={[]}
 						isLast={true}
 						canRegenerate={false}
@@ -190,13 +187,6 @@ export function ChatParts() {
 						aria-label="Generate this answer again"
 					>
 						<RefreshCw size={13} />
-					</button>
-					<button
-						type="button"
-						className="button button--ghost button--icon button--sm message__memory"
-						aria-label="Save to memory"
-					>
-						<MemoryStick size={13} />
 					</button>
 					<span className="badge">stopped</span>
 					<span className="faint">ttft 0.4 s · 18.2 tok/s</span>

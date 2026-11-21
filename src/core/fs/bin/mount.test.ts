@@ -38,9 +38,12 @@ describe('mount', () => {
 			expect(row(lines, path), path).toContain('(ro')
 		}
 
-		// Memory and the scratchpad are the two places a write needs no grant.
-		expect(row(lines, '/home/user/.local/share/local-browser-ai/memory')).toContain('(rw,shared)')
-		expect(isWritableMountPoint('/home/user/.local/share/local-browser-ai/memory')).toBe(true)
+		// Memory and the scratchpad are the two places a write needs no grant. Memory stores its
+		// notes in the database, so it says `idb` where `/tmp` says `session`.
+		expect(row(lines, '/home/user/memory')).toBe(
+			'local-browser-ai on /home/user/memory type idb (rw,shared) — Your notes, shared by every chat. One file per note; the model writes one with remember.',
+		)
+		expect(isWritableMountPoint('/home/user/memory')).toBe(true)
 	})
 
 	it('says which mounts share one store and which the browser forgets', async () => {

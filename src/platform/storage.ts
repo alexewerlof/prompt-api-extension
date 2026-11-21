@@ -4,7 +4,7 @@ import { getChrome } from './chrome'
  * Session-scoped key/value persistence.
  *
  * This is the *only* persistence the platform layer still offers. Everything durable — settings,
- * memory, chats, pages, the filesystem — is in the one IndexedDB database (`state/db`), because
+ * chats, pages, the filesystem — is in the one IndexedDB database (`state/db`), because
  * a projection has to be able to read all of it in one place.
  *
  * What is left here are facts whose whole meaning is a browser run: a tab queued for a panel

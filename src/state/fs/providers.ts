@@ -5,7 +5,6 @@ import {
 	BUILTIN_SKILLS_DIR,
 	CHAT_ROOT,
 	LIVE_DIR,
-	MEMORY_DIR,
 	PAGE_DIR,
 	PAGE_LIBRARY,
 	PASTE_DIR,
@@ -14,7 +13,6 @@ import {
 } from '../../core/fs/mounts'
 import { renderGroup, renderPasswd } from '../../core/fs/accounts'
 import { executableFiles } from '../../core/fs/bin/executables'
-import { renderFrontmatter } from '../../core/fs/frontmatter'
 import { SYSTEM_NAME } from '../../core/fs/system'
 import type { MountProviderId } from '../../core/fs/mounts'
 import type { ProviderEntry } from '../../core/fs/types'
@@ -22,12 +20,10 @@ import type { Conversation, PageSnapshot } from '../../core/types'
 import type { ChatHeader } from '../../core/log/events'
 import { foldChat } from '../../core/log/fold'
 import { renderChatJsonl } from '../../core/log/jsonl'
-import { liveMemories, normalizeMemoryDocument } from '../../core/memory'
 import { builtInAgentFiles, builtInSkillFiles, builtInSystemPrompt } from '../../builtin'
 import { allPages } from '../database'
 import { listChatHeaders, readChatRows } from '../db/chats'
-import { readMemoryDocument } from '../db/kv'
-import { attachmentSegments, librarySegments, renderPageDocument, slugify } from '../../core/fs/library'
+import { attachmentSegments, librarySegments, renderPageDocument } from '../../core/fs/library'
 import { LIVE_TAB_FILE, liveFileName, renderLiveDocument, renderLiveTabDocument } from '../../core/fs/live'
 import { sameDocument } from '../../core/page-url'
 import { currentPageTab, readLivePage } from '../browser'
@@ -126,8 +122,6 @@ export async function providerEntries(provider: MountProviderId, dir: string): P
 			return chatEntries(dir)
 		case 'pages':
 			return pagesEntries(dir)
-		case 'memory':
-			return memoryEntries(dir)
 		case 'skills':
 			return skillsEntries(dir)
 		case 'agents':
@@ -498,34 +492,6 @@ async function liveEntries(dir: string): Promise<ProviderEntry[]> {
 		})
 	}
 	return entries
-}
-
-/* -------------------------------------------------------------------- memory */
-
-/**
- * Memory as files, one per live item.
- *
- * Read-only, and read from its own row rather than from `memoryStore`: the explorer is a page
- * of its own and never calls `initMemory`, and a projection that only worked in the panel would
- * be empty in the one place a user goes to check it.
- */
-async function memoryEntries(dir: string): Promise<ProviderEntry[]> {
-	if (dir !== MEMORY_DIR) return []
-	const document = normalizeMemoryDocument(await readMemoryDocument(), Date.now())
-	return liveMemories(document.items).map((item) => ({
-		name: `${slugify(item.title || item.text, 40)}-${item.id.replace(/^mem_/, '')}.md`,
-		kind: 'file',
-		text: renderFrontmatter(
-			{
-				title: item.title || '',
-				mode: item.mode,
-				updated: new Date(item.updatedAt).toISOString(),
-			},
-			item.text,
-		),
-		mode: 0o440,
-		at: item.updatedAt,
-	}))
 }
 
 /* -------------------------------------------------------------------- system */

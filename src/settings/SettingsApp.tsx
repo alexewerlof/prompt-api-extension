@@ -5,7 +5,6 @@ import {
 	CpuAi,
 	FolderTree,
 	Globe,
-	MemoryStick,
 	Notebook,
 	Palette,
 	Puzzle,
@@ -38,7 +37,6 @@ import { PromptTemplatesSection } from './PromptTemplatesSection'
 import { AgentsSection } from './AgentsSection'
 import { ToolsSection } from './ToolsSection'
 import { SkillsSection } from './SkillsSection'
-import { MemorySection } from './MemorySection'
 import { ContextSection } from './ContextSection'
 import { GeneralSection } from './GeneralSection'
 import { AppearanceSection } from './AppearanceSection'
@@ -53,7 +51,6 @@ const SECTION_ICONS: Record<SettingsSectionId, LucideIcon> = {
 	agents: Bot,
 	tools: Wrench,
 	skills: Sparkles,
-	memory: MemoryStick,
 	context: Notebook,
 	sites: Globe,
 }
@@ -214,7 +211,6 @@ export function SettingsApp() {
 					{section === 'agents' && <AgentsSection />}
 					{section === 'tools' && <ToolsSection settings={settings} />}
 					{section === 'skills' && <SkillsSection />}
-					{section === 'memory' && <MemorySection settings={settings} />}
 					{section === 'context' && <ContextSection settings={settings} />}
 					{section === 'sites' && <SiteAccessSection settings={settings} />}
 				</div>

@@ -99,8 +99,9 @@ export interface MessageStartedEvent {
  * What the model was asked, once per run.
  *
  * This is the line that makes the log a record of the *request* rather than of the chat UI:
- * the system prompt is assembled from settings, memory, the open-tab hint and archived page
- * blocks, and it exists nowhere else once the request is gone.
+ * the system prompt is assembled from the shipped prompt, the user's `~/system.md`, the agent's
+ * paragraph, the open-tab hint and archived page blocks, and it exists nowhere else once the
+ * request is gone.
  *
  * One line per run rather than per model call: a turn with tools makes several calls that share
  * this prompt, so the calls are `step.finished` below and the request they answer is recorded

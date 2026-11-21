@@ -1,16 +1,16 @@
 # `src/core` — agent guide
 
-Pure domain: types, settings schema, token budget, context assembly, compaction, BM25, memory, MCP helpers. No
+Pure domain: types, settings schema, token budget, context assembly, compaction, note naming, MCP helpers. No
 `chrome.*`, no React.
 
 Vocabulary for this area lives in `ontology.yml` under `harness` (conversation, turn, run, step, answer, prompt),
-`context`, `page`, `memory`, `models`, `tools`, `prompt-templates`, `errors` and `settings`. Add the term there before
-adding the type here.
+`context`, `page`, `memory`, `models`, `tools`, `prompt-templates`, `skills`, `errors` and `settings`. Add the term
+there before adding the type here.
 
 Local rules:
 
-- Types are the concept in PascalCase (`Conversation`, `ContextPart`, `MemoryItem`); ids and enum values are kebab-case
-  or lowercase (`page-handle` docs-side, `openai-compatible` in code).
+- Types are the concept in PascalCase (`Conversation`, `ContextPart`, `RememberResult`); ids and enum values are
+  kebab-case or lowercase (`page-handle` docs-side, `openai-compatible` in code).
 - `context` is the assembled prompt, `page` is a page the user added, `contextWindow` is the capacity. Never a bare
   `context` for the latter two.
 - `PageSnapshot` is stored (handle, frozen `block`, sections); `CapturedPage` is what extraction returns before the page
@@ -57,7 +57,7 @@ Local rules:
   until a server has answered, which is after the check. `system` is the shared prompt, taken as an option
   (`buildContext({ systemPrompt })`) because it ships as `src/builtin/system.md` and this layer may not import the
   bundle; `agent` and `skills` are the two parts this layer adds for the features of those names, at fixed positions —
-  the agent right after `system`, the skills block after `memory` and before `mcp` — because a new part inserted earlier
+  the agent right after `system`, the skills block after `tab` and before `mcp` — because a new part inserted earlier
   would move every token after it.
 - Settings are validated by zod and versioned by `SETTINGS_VERSION`; a document at any other version is replaced by the
   defaults, because there is no migration path. `normalizeSettings` is what repairs a partially invalid _current_

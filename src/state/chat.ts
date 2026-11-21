@@ -47,10 +47,12 @@ import {
 	refreshActiveTab,
 } from './browser'
 import { runShellCommand } from './fs/shell'
-import { reconcileChatDirectories } from './fs/fs'
+import { reconcileChatDirectories, readText } from './fs/fs'
+import { rememberNote } from './fs/memory'
 import { livePath, liveTabPath } from '../core/fs/live'
+import { USER_SYSTEM_PROMPT_PATH } from '../core/fs/mounts'
+import { USER_ACCESS } from '../core/fs/mode'
 import { groupConversationTab } from './tab-group'
-import { memoryAccess, memoryStore } from './memory'
 import { buildMcpTools, enabledMcpServers, mcpWarningsStore, type McpToolBundle } from './mcp'
 import { deleteConversation, loadConversation, loadPages, savePage } from './database'
 import { listChatHeaders } from './db/chats'
@@ -266,8 +268,6 @@ function publishContext(
 ): { messages: ModelMessage[]; system: string; parts: ContextPart[]; budget: TokenBudget; totalTokens: number } {
 	const resolved = selection ?? resolveSelectionQuietly(settings, conversation)
 	const contextWindow = resolved ? windowFor(resolved) : 8192
-	const lastUser = [...conversation.messages].reverse().find((message) => message.role === 'user')
-	const query = lastUser ? messageText(lastUser) : ''
 	// The agent decides which tools this chat may offer, so the meter, the request and the
 	// page-add gate all read the same intersection rather than the user's whole set. Every chat
 	// resolves to one — the default is the built-in `Ask` — so the prompt always names who answers.
@@ -288,18 +288,14 @@ function publishContext(
 	)
 	const assembled = buildContext({
 		conversation,
-		settings,
-		budget,
-		// The shared part of the prompt: a file in the bundle, not a setting (`context/system.md`).
-		systemPrompt: builtInSystemPrompt,
+		// The shared prompt is the file in the bundle, and the user's own `~/system.md` is appended
+		// after it, read once when the run started.
+		systemPrompt: composedSystemPrompt(),
 		pages: pagesStore.get(),
-		query,
 		toolsEnabled,
 		// The same ids the request will offer, so the meter counts the schemas that actually travel.
 		toolsTokens: toolsEnabled ? toolDefinitionTokens(tools) : 0,
 		mcpServers: enabledMcpServers(settings.tools.mcp).map((server) => server.label),
-		memories: memoryStore.get().items,
-		memoryToolsEnabled: settings.memory.enabled && settings.tools.enabled.includes('recall'),
 		agent,
 		skills,
 	})
@@ -580,7 +576,7 @@ const toolContext: ToolContext = {
 	getPages: () => pagesStore.get(),
 	getConversationId: () => conversationStore.get().id,
 	findPageByUrl: (url) => findAttachedPage(url),
-	memory: memoryAccess,
+	remember: (text) => rememberNote(text),
 	requestApproval,
 	onToolTab: recordToolTab,
 	attachTab: attachTabForTool,
@@ -614,7 +610,38 @@ function reportProviderFailure(error: unknown): void {
 	console.warn('[lbai] provider call failed:', appError.kind, appError.message)
 }
 
+/**
+ * The user's own instructions: `~/system.md`, read once when a run starts.
+ *
+ * A file rather than a setting, and read once per run rather than per step: it is part of the
+ * prompt prefix, so re-reading it inside a run could change the bytes between two steps and
+ * throw away the provider's cache. Nothing generated — a date, the open tab — is added here for
+ * the same reason; the open-tab note rides its own user message instead.
+ *
+ * The file is created by `initFilesystem` at `0640 user:user`, so `lm` can read it and cannot
+ * write it: a page that talks the model into one write cannot gain permanent instruction
+ * authority, and `remember` cannot reach it because it takes no path. An empty or missing file
+ * is simply no extra instructions, never a failed run.
+ */
+let userSystemPrompt = ''
+
+async function loadUserSystemPrompt(): Promise<void> {
+	try {
+		userSystemPrompt = (await readText(USER_SYSTEM_PROMPT_PATH, USER_ACCESS)).trim()
+	} catch {
+		userSystemPrompt = ''
+	}
+}
+
+/** The request's system prompt: the shipped contract first, then whatever the user wrote. */
+function composedSystemPrompt(): string {
+	return userSystemPrompt ? `${builtInSystemPrompt}\n\n${userSystemPrompt}` : builtInSystemPrompt
+}
+
 async function runTurn(assistantId: string, options: RunOptions = {}): Promise<void> {
+	// Read once, before the first request of the run: the prompt prefix must not change between
+	// two steps of one answer.
+	await loadUserSystemPrompt()
 	const settings = normalizeSettings(settingsStore.get())
 	const controller = new AbortController()
 	activeController = controller
@@ -762,7 +789,7 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 		const skills = hasPageTools(narrowedTools)
 			? selectSkills(skillsStore.get(), working.skills ?? defaultEnabledSkills())
 			: []
-		const builtInTools = buildTools(runTools, narrowedTools, settings.tools.autoApprove)
+		const builtInTools = buildTools(runTools, narrowedTools)
 
 		// MCP servers connect per turn: a server edited in Settings must never keep
 		// serving yesterday's tools. Failures become warnings, never exceptions.

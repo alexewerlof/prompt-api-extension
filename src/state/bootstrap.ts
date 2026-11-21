@@ -27,7 +27,6 @@ import {
 } from './browser'
 import { findAttachedPage, nextPageHandle, pagesStore, removePage } from './pages'
 import { initSettings, settingsStore } from './settings'
-import { initMemory, memoryStore } from './memory'
 import { initAgents } from './agents'
 import { initSkills } from './skills'
 import { initFilesystemState } from './fs/bind'
@@ -643,7 +642,6 @@ export async function bootstrap(): Promise<void> {
 
 async function runBoot(): Promise<void> {
 	await initSettings()
-	await initMemory()
 	// The filesystem exists before any chat does: a chat directory is created when the chat is
 	// opened, and the mounts themselves are the same on every boot.
 	await initFilesystemState()
@@ -718,10 +716,6 @@ async function runBoot(): Promise<void> {
 		}
 		refreshContext()
 	})
-
-	// Editing a memory in Settings changes what the next request carries, so the meter
-	// and the outgoing prompt must be recomputed.
-	memoryStore.subscribe(() => refreshContext())
 
 	// Pages are bound by the restore above, and a fresh chat starts with none.
 	refreshContext()

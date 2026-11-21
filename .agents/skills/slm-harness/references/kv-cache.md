@@ -22,8 +22,9 @@ Three details matter more than the marketing:
 
 ## What the harness does to stay inside the prefix
 
-The assembled context has a fixed order: the system prompt, the environment note, the memory
-block, the MCP note, the summary, the archived page blocks, then history and the new turn.
+The assembled context has a fixed order: the system prompt, the environment note, the open-tab
+line, the skills catalogue, the MCP note, the summary, the archived page blocks, then history and
+the new turn.
 Page blocks belonging to the live history ride on the user turns that introduced them, not
 on the system prompt. Each contributor renders once and is stored:
 

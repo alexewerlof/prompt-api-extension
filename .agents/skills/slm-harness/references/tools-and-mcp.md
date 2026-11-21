@@ -63,8 +63,10 @@ have it. Returning the text is the only way the call is useful in the same step.
 
 ## Approval
 
-Read-only tools run on their own. Anything that acts — opens a tab, writes a memory, changes
-state — asks first, inline, in the card for that call, with Allow and Deny. Never a generic
+Read-only tools run on their own. Anything that acts — opens a tab, opens a URL, changes state
+— asks first, inline, in the card for that call, with Allow and Deny. `remember` is the
+exception that proves the rule: it can only fill a free slot in `~/memory`, never overwrite a
+file or leave the directory, so there is nothing for an approval to add. Never a generic
 spinner while a decision is pending: a blocked run and a slow run look identical otherwise,
 and the user's mental model of the app is decided by which one they think they are watching.
 
@@ -82,7 +84,7 @@ decision someone has to make on purpose.
   keep chatting with what they have.
 - **Tools are namespaced** so a server cannot shadow a built-in, whichever order they load in.
 - **Server output is untrusted data.** It is displayed, clipped, and quoted; it never becomes
-  instructions, and it can never be saved as a persistent always-on memory.
+  instructions, and it is untrusted input even after the model copies it into a note.
 - **Headers are rows, not a textarea.** Name/Value pairs survive editing and validation;
   a free-form blob does not.
 - **A server that rejects browser origins needs a browser-side fix.** A server answering 403

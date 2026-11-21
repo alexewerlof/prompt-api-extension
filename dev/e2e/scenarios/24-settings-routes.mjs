@@ -31,9 +31,9 @@ export async function run(ctx) {
 	assert.equal(await page.locator('.settings__content >> text=Prompt templates are saved prompts').count(), 1)
 
 	// A second section is a history entry, so Back returns to the previous one.
-	await page.locator('.settings__nav-item:has-text("Memory")').click()
-	await page.waitForSelector('.memory-empty')
-	assert.equal(await page.evaluate(() => location.hash), '#memory')
+	await page.locator('.settings__nav-item:has-text("Context")').click()
+	await page.waitForSelector('section.group:has-text("System prompt")')
+	assert.equal(await page.evaluate(() => location.hash), '#context')
 	await page.goBack()
 	await page.waitForSelector('.settings__content >> text=Prompt templates are saved prompts')
 	assert.equal(await page.evaluate(() => location.hash), '#templates')

@@ -111,7 +111,6 @@ export const contextSnapshot: ContextSnapshot = {
 		{ id: 'tools', label: 'Tool definitions', tokens: 780, detail: 'The tools offered this turn' },
 		{ id: 'environment', label: 'Language', tokens: 48, detail: 'The page language note' },
 		{ id: 'tab', label: 'Open tab', tokens: 96, detail: 'The tab beside the panel' },
-		{ id: 'memory', label: 'Memory', tokens: 210, detail: 'Memories injected this turn' },
 		{ id: 'history', label: 'Chat history', tokens: 4_346, detail: 'Every earlier turn' },
 	],
 }
