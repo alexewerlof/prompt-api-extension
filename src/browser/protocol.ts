@@ -32,6 +32,26 @@ export interface FocusPageResult {
 	opened: boolean
 }
 
+/**
+ * One tab the user asked to add, and the gesture that asked for it.
+ *
+ * The two gestures mean different things. "Add to chat" from the context menu is an explicit
+ * request for *this* version of the page, so it always captures. The toolbar button adds the
+ * page on screen too — but when that page is already in the chat, the click is ambiguous, so
+ * the panel asks instead of guessing. The badge says `✓` there for the same reason.
+ */
+export interface PendingPageAdd {
+	tabId: number
+	via: 'toolbar' | 'menu'
+}
+
+/** Whether the page on screen answers a live message, and which document it is. */
+export interface LiveState {
+	live: boolean
+	url?: string
+	title?: string
+}
+
 export type BackgroundRequest =
 	| { type: 'page.pending' }
 	| { type: 'prompt.pending' }
@@ -40,16 +60,24 @@ export type BackgroundRequest =
 	| { type: 'tab.extract'; tabId?: number }
 	| { type: 'tab.selection'; tabId?: number }
 	| { type: 'tab.open'; url: string; newWindow?: boolean }
+	| { type: 'tab.live.install'; tabId?: number; urls?: string[] }
+	| { type: 'tab.live.refresh'; tabId?: number; urls?: string[] }
+	| { type: 'tab.live.state'; url: string }
+	| { type: 'tab.live.read'; url: string }
 	| { type: 'search.query'; text: string; disposition: SearchDisposition; conversationId: string }
 
 export interface RequestResults {
-	'page.pending': { tabIds: number[] }
+	'page.pending': { pages: PendingPageAdd[] }
 	'prompt.pending': { prompt: OmniboxPrompt | null }
 	'page.focus': FocusPageResult
 	'tab.info': TabInfo
 	'tab.extract': import('./extract/inject/types').InjectResult
 	'tab.selection': { text: string }
 	'tab.open': { tabId?: number }
+	'tab.live.install': LiveState
+	'tab.live.refresh': { live: boolean }
+	'tab.live.state': { live: boolean }
+	'tab.live.read': { live: boolean; result?: import('./extract/inject/types').InjectResult }
 	'search.query': SearchResult
 }
 
@@ -57,7 +85,7 @@ export type BackgroundResponse =
 	{ ok: true; value: unknown } | { ok: false; error: { kind: ErrorKind; message: string } }
 
 export type BackgroundEvent =
-	| { type: 'page.add'; tabId: number }
+	| { type: 'page.add'; tabId: number; via: PendingPageAdd['via'] }
 	| { type: 'prompt.add' }
 	| { type: 'selection.add'; text: string; tabId: number; url: string; title: string }
 

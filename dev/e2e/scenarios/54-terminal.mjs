@@ -111,6 +111,7 @@ export async function run(ctx) {
 		'/bin',
 		'/etc',
 		'/home',
+		'/live',
 		'/proc',
 		'/tmp',
 		'/usr',

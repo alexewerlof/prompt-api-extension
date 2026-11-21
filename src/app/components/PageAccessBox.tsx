@@ -1,30 +1,35 @@
 import { TriangleAlert, X } from 'lucide-react'
-import { PAGE_ACCESS_LABELS } from '../../core/page-access'
+
+/** One button the box draws. The label and the emphasis are decided in `core/page-access`. */
+export interface PageAccessAction {
+	label: string
+	primary: boolean
+	onClick: () => void
+}
 
 /**
- * The grant question above the composer: what may be read, and the two ways to answer.
+ * The page-access question above the composer: a sentence, and the actions that answer it.
  *
  * It is a sentence and a row of actions rather than a one-line bar, because the choice it
- * asks for is not one-click: the permanent grant is a site-wide decision the user should
- * read before making, and the one-page route is a different gesture in a different place.
- * The actions therefore sit under the sentence, at its own left edge, instead of floating
- * beside it in a panel this narrow.
+ * asks for is not one-click: a permanent grant is a site-wide decision the user should read
+ * before making, the one-page route is a different gesture in a different place, and a
+ * toolbar click on a page already here asks which version to keep. The actions therefore sit
+ * under the sentence, at its own left edge, instead of floating beside it in a panel this
+ * narrow.
  *
- * Dismissing (the X) is the same decision as Cancel: both go through `cancelPageAccess`,
- * so neither can drift from the other. Continue is the primary action only when the
- * permanent grant is the recommended route, which is the search case alone.
+ * The component lays out buttons and nothing else: which buttons exist, what they say and
+ * which one is primary all come from `describePageAccess`, so the wording has one home.
+ * Dismissing (the X) is the same decision as Cancel, and the caller passes one handler for
+ * both so the two can never drift.
  */
 export function PageAccessBox({
 	message,
-	recommendPermanent,
-	onContinue,
-	onCancel,
+	actions,
+	onDismiss,
 }: {
 	message: string
-	/** Render Continue as the primary button: the permanent grant is what this box wants. */
-	recommendPermanent: boolean
-	onContinue: () => void
-	onCancel: () => void
+	actions: PageAccessAction[]
+	onDismiss: () => void
 }) {
 	return (
 		<div className="page-access">
@@ -32,22 +37,22 @@ export function PageAccessBox({
 			<div className="page-access__body">
 				<p className="page-access__text">{message}</p>
 				<div className="page-access__actions">
-					<button
-						type="button"
-						className={`button button--sm${recommendPermanent ? ' button--primary' : ''}`}
-						onClick={onContinue}
-					>
-						{PAGE_ACCESS_LABELS.continue}
-					</button>
-					<button type="button" className="button button--ghost button--sm" onClick={onCancel}>
-						{PAGE_ACCESS_LABELS.cancel}
-					</button>
+					{actions.map((action) => (
+						<button
+							key={action.label}
+							type="button"
+							className={`button button--sm${action.primary ? ' button--primary' : ' button--ghost'}`}
+							onClick={action.onClick}
+						>
+							{action.label}
+						</button>
+					))}
 				</div>
 			</div>
 			<button
 				type="button"
 				className="button button--ghost button--icon button--sm page-access__close"
-				onClick={onCancel}
+				onClick={onDismiss}
 				title="Dismiss"
 				aria-label="Dismiss the page request"
 			>

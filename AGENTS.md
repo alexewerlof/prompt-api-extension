@@ -103,6 +103,84 @@ with no site permission — the same add the context menu makes, and the same qu
 The open starts inside the gesture, before any `await`, and `openPanelTab()` is the fallback only when the open failed
 _and_ nothing took the nudge, so a panel that is already open is never duplicated.
 
+**On a page the chat already holds, the button asks.** Once the badge says the page is connected (`✓`), a click no
+longer means one thing — the page is here, and the user pressed anyway — so `addTab` opens the box instead of capturing
+(`PageAccessRequest` kind `update`) and the two answers are operations the page menu already has: **Replace** removes
+the pending copy and captures under the freed handle (`nextPageHandle` counts the highest live one, so p1 stays p1),
+**Add a copy** is today's add-again and becomes `p2`. Replace is refused once a turn carries the block, because that
+copy is part of what was sent; the box then offers a new version and says `/live/p1.md` is readable either way. The
+gesture travels with the queued tab (`PendingPageAdd.via`) because a context-menu add is still an explicit request for
+_this_ version and must always capture.
+
+**A capture leaves a script in the page, and the badge says so.** `src/browser/live/` is a second injected function
+(`virtual:lbai-live`, assembled the same way as the extractor) that installs one `runtime.onMessage` listener and stays
+for the life of the document: `live.ping` answers where it is, `live.extract` runs the same extractor a capture runs. It
+is idempotent on a `globalThis` token, reads nothing until asked, and holds no page text between calls. Messaging a
+script we put in the document needs no host permission, which is what makes a second read free. Every add installs it —
+the two gestures in the worker, and `addPage` through `connectLiveBridge` — and it dies with the document, so a
+navigation costs it.
+
+**The badge has two channels, because it answers two questions.** `src/browser/badge.ts` is the whole of it: **colour is
+the script** (green when this document answers, orange when it does not) and **the symbol is the chat** (`✓` when the
+page is in the chat the panel is showing, `+` when a click would add it). That is four states, and a fifth that is
+neither: a page nothing may read at all — a browser page, an extension page, a PDF — has no script to be green-or-orange
+about and no page that could be in a chat, so it carries **no glyph and a disabled button** (`chrome.action.disable`,
+per tab). A dimmed action is the affordance a reader already knows; a badge on a button that cannot be pressed would
+still invite the click, and an empty badge alone is indistinguishable from "not painted yet".
+
+**Disabling is a state, so every paint must state it both ways.** `disable` is per tab and never undoes itself, so
+`paintBadge` calls `enable`/`disable` on every paint — otherwise a tab stays dead after the user navigates somewhere
+readable, which `e2e:ext` asserts in both directions. The one consequence to keep in mind: on an unreadable tab the
+button no longer opens the panel, because a disabled action fires no `action.onClicked`. `addFromToolbar` still keeps
+its restricted-page branch for a tab whose badge was never painted, and the panel is one click away in Chrome's own
+side-panel button on those pages.
+
+One glyph could not do this, and trying cost a reader their trust twice. A single green tick meant "connected", which
+reads as "in the chat" — and on a site the user had allowed it stayed green after they followed a link, so the page was
+readable while the chat held the version they added before. On a client-rendered site the _same document_ survives a
+route change, so the tick was true about the script and still misleading about the page. Colour and symbol are separate
+facts that can disagree, which is the whole point: `+` in green means a click adds a page that will need no permission,
+and `✓` in orange means the chat holds this page but only as a capture.
+
+The symbol is therefore a promise about the click — `+` adds, `✓` asks whether to replace the copy or add another — so
+it comes from the same fact `addTab` uses (`findAttachedPage`), never from a parallel guess.
+
+**Presence is derived; membership is pushed.** `probeBridge` asks the tab, and also checks that the answer names the
+address the tab is on: a listener that outlived its document (a restored page, a prerendered one) must never light a
+green. Membership is the panel's fact, so it travels with every refresh — `refreshTabBadge` sends the chat's addresses,
+and the worker keeps them in `chrome.storage.session` so a badge painted after it slept still knows the symbol. Reading
+the chat's pages into a second list in the worker would be the copy that goes stale; it only remembers what it was told.
+
+`tabs.onActivated` and both ends of a load repaint it, and **a `changeInfo.url` now repaints too** — that is the
+client-rendered case: the document and the script survive a route change, but it is a different page, so membership can
+change where presence cannot. The worker remembers the address it last painted per tab (`paintedFor`, cleared on close)
+so one move costs one paint. After a load, an origin that already holds a permanent grant is re-injected
+(`hasHostAccess`), because that grant exists and asks nothing new; a tab that only ever had `activeTab` goes orange,
+which a real Chromium test asserts in both directions (`e2e:ext`). The panel also repaints on every page add, remove and
+chat switch (`initBadgeMembership` subscribes to `pagesStore`), because those change membership with no tab event behind
+them. Every paint logs one line with the tab, the state and the reason — "the badge was wrong" is otherwise a report
+nobody can reproduce. An update replaces every script the old build left behind, so `onInstalled` and `onStartup`
+repaint every tab rather than trusting a green one.
+
+**One rule decides whether two addresses are one document.** `sameDocument` in `core/page-url.ts` drops the hash and
+trivially trims a trailing slash, and both the panel (`findAttachedPage`, `/live/tab.md`) and the worker import it. They
+used to hold private copies that disagreed, so a page added as `/pricing/` was one document to the chat and two to the
+badge.
+
+**The page as it is now is a file: `/live/<handle>.md`, and `/live/tab.md` for the page on screen.** A block is frozen
+at capture, so "what does it say today?" would otherwise need a second add. `/live` is a read-only mount whose provider
+renders the open chat's pages, and `readText` is where the tab is asked: `readLivePage` goes through the bridge and the
+same `processExtraction`, so the file and the block are two moments of one document. When the tab is gone a page's file
+still reads — the capture, with `live: false` and one line saying why — because a race between a question and a
+navigation must not leave the model with nothing. `tab.md` answers the other question, "the page in front of me": it is
+the tab's own address, not a handle, and it is the only file that exists for a page the chat does not hold. That is why
+following a link no longer costs a grant — the prompt names a file the shell can read instead of leaving `read_page` (a
+new tab, a site prompt) as the only way in. `promptTab` asks `pageIsLive` at Submit and the note gains
+`, reading /live/p1.md` or `, reading /live/tab.md`; a live read beats the same-site hint, because an actual read
+answers better than a suggestion. `describeOpenTabHint` explains both once, in the constant part of the system prompt,
+and `isLivePath` validates a stored note so a replayed turn cannot name a path outside `/live`. This is the whole of
+"re-scrape": one tool call, no grant, no new page — and the tool is `shell`, because a document already has a reader.
+
 **A search is not finished when Chrome opens the tab.** `search_web` cannot read the results until the user grants that
 site, and a tool result that says "the results are in a tab you cannot read" ends the turn — by the time the grant
 arrives the model has given up, which is why the user adds the page and then has to say "try again". So the tool call
@@ -376,6 +454,7 @@ roots carry one meaning each — how long will this still be here:
 /home/user/skills                             your skills, one directory per skill
 /home/user/.config/local-browser-ai           this extension's configuration
 /home/user/.local/share/local-browser-ai      memory/ and pages/ — this extension's data
+/live                                         this chat's pages as they are now, plus tab.md for the page on screen — rendered
 /proc                                         tabs/<id>.json, version, cpuinfo — rendered
 /tmp                                          scratch, forgotten when the browser session ends — session
 /usr/share                                    system.md — the prompt every agent appends to, rendered
@@ -934,6 +1013,16 @@ prompt taken in that window is handed back with `restorePromptFront`) and `queue
 before its turn starts, so a failing answer cannot replay the same entry forever. Removing a queued prompt **replaces**
 the draft and restores its prompt template, so the text stays editable instead of being thrown away.
 
+**A chat switch withdraws whatever was asking about the chat that was on screen.** `newChat` and `openConversation`
+already clear the queue pause (which names a run the user stopped) and the tool-step offer (which names an answer on
+another transcript); the page-access box is the third of those, and it was the one missing — a toolbar click could ask
+"this page is already in this chat as p1, replace it or add a copy?", the user could open a new chat, and the question
+stayed on screen over an empty transcript, offering to act on a `p1` that chat does not hold. Both switches call
+`dismissPageAccess()`, which is `cancelPageAccess` — so the box closes, the address-bar chip goes back and a tool parked
+on the answer is settled, exactly as pressing Cancel would have done. It reaches `bootstrap` through
+`bindPageAccessDismiss` for the same reason `bindTabAttach` exists: `bootstrap` imports `chat`, so `chat` cannot import
+it back. The inline add error is cleared with it, since it describes an action in the chat that is gone.
+
 ## Reopening the panel
 
 Closing the side panel destroys it, so the panel opens on the chat it was showing. The id is written by `commit()` in
@@ -957,6 +1046,38 @@ Restoring is deliberately quiet:
 settings land before the restore, and rendering then would flash the new chat's title and empty transcript before the
 saved one replaced them. `29-restore-chat` is the scenario (transcript, both page rows — the sent one still marked — and
 the next turn carrying both frozen blocks); `21-queue-persist` is the parking one.
+
+## The panel opens without the extension
+
+The panel is a normal web page, and `npm run serve` serves it as one. That is worth keeping because it is the fastest
+feedback loop there is for the transcript, the composer and the shell — no build-and-reload of the extension. What a
+page outside the extension cannot do is see a tab, because a page has no `chrome.runtime.id` and nothing to send a
+request to.
+
+So the boot is **one attempt that ends in `ready` or `failed`**, and neither outcome is a spinner that never stops.
+`bootstrap()` wraps `runBoot()` and catches: a failure sets `bootStatusStore` to `{ state: 'failed', message }` and
+`App.tsx` renders `The panel could not start.` with the message and a **Reload** button. `src/app/main.tsx` still
+`void`s the call, because the rejection is handled where the message can be shown — before this, every boot rejection
+was an unhandled one (`.boot` checkpointed on `loading` forever, reason only in the console).
+
+`hasBackgroundWorker()` (`src/platform/chrome.ts`) is the probe, and it is a **capability**, not a liveness check: MV3
+wakes the worker on the first message, so asking whether it answers would be wrong. It asks whether
+`runtime.sendMessage` exists. Two callers act on it:
+
+- `takePendingPages()` and `takePendingOmniboxPrompt()` answer `[]`/`null` without a worker. Those two are the boot's
+  only requests, and "nothing is queued" is the truth on a page where nothing can be queued — no context menu, no
+  toolbar button, no address-bar keyword. `callBackground` still throws for everything else, because an add, a focus or
+  a `url` read has nothing sensible to do without a worker.
+- `App.tsx` states what is missing rather than failing on the click: one `notice--strip notice--warn` naming page
+  capture, the add button's tooltip (`describeAddTitle`), and the empty state's subtitle — all three from
+  `PAGE_CAPTURE_UNAVAILABLE` in `core/page-access.ts`, the one home for that copy.
+
+Everything else already worked there: settings, memory, chats, the stored filesystem, `/proc` (minus `tabs`), the shell,
+`read_page` of a page the chat already holds, and `remember`/`recall` are the database and the stored tree. `focusPage`
+swallows its failure because the page card's click is `void`ed and a rejected promise would only reach the console;
+`search_web` and `get_selection` already return a message the model can act on. `/tmp` falls back to an in-memory
+session store, so scratch lives for the page load rather than the browser session — the one place where a build without
+a worker does not behave the same, only refuses to crash.
 
 ## The component kit and the gallery
 
@@ -1123,16 +1244,39 @@ both. The wording and the fallback count live in `core/steps.ts`.
   that make the probe unnecessary, which is why it is skipped for https and loopback.
 - **The toolbar button adds the page, it does not toggle the panel.** `openPanelOnActionClick: false` is what lets
   `action.onClicked` fire at all, so the worker **resets** that flag on every start (`ensureToolbarAddsPage`) and the
-  listener does the work: closed panel → open it on the captured page, open panel → just add. Chrome's own X closes the
-  panel; do not reintroduce the toggle. `sidePanel.open()` must be the first call in a gesture handler — never `await`
-  before it, or the gesture is lost — and the tab fallback runs only when the open failed _and_ no panel answered the
-  nudge.
+  listener does the work: closed panel → open it on the captured page, open panel → just add. On a page the chat already
+  holds, "add" becomes the box's question — replace the pending copy or add another — because the badge's tick already
+  says the chat has it. Chrome's own X closes the panel; do not reintroduce the toggle. `sidePanel.open()` must be the
+  first call in a gesture handler — never `await` before it, or the gesture is lost — and the tab fallback runs only
+  when the open failed _and_ no panel answered the nudge.
+- **The badge has two channels and they must not be collapsed into one.** Colour is the script (green = this document
+  answers, orange = it does not); the symbol is the chat (`✓` in this chat, `+` not). `badgeState` takes all three facts
+  (`readable`, `live`, `member`) so no caller can state one and forget another, and the symbol must come from
+  `findAttachedPage` — the same fact the toolbar handler uses — or the glyph and the dialog disagree. Presence is
+  derived from `probeBridge`, which also requires the answer to name the tab's own address; membership is pushed by the
+  panel with every `tab.live.refresh`.
+- **Every add leaves a live bridge, and nothing may rely on it surviving a navigation.** `installLiveBridge`
+  (`src/browser/live/`) is the second injected function, bundled with the extractor it calls; `ensureLiveBridge` runs it
+  from both worker gestures and `connectLiveBridge` from a panel capture. `tabs.sendMessage` to it needs no host
+  permission, so a live read asks the user nothing — but the script dies with the document, so a page is only
+  re-injected after a load when `hasHostAccess` says its origin is already granted.
+- **A `changeInfo.url` without a new document is a route change, and it repaints the badge.** The script survives one,
+  so presence cannot change — but it is a different page, so membership can, and that is exactly the case where a lone
+  tick lied. The worker remembers the address it last painted per tab so a `replaceState` loop costs one paint, not one
+  per call. A `status: 'loading'` still paints orange: a new document is arriving and holds nothing yet.
+- **One document-identity rule.** `sameDocument`/`documentKey` live in `core/page-url.ts` and are imported by both the
+  panel and the worker. A private copy in either place is how `/pricing/` became one document to the chat and two to the
+  badge.
+- **A live read is tool output, never a new page version.** `/live/<handle>.md` is a read-only mount rendered from the
+  tab on read, and the frozen block is what the transcript keeps. Replacing a page that a turn already carries is
+  refused; Add a copy is the only way to a second version from the toolbar.
 - **Extraction runs in the page, and is a module graph assembled at build time.**
   `chrome.scripting.executeScript({ func })` serializes the function with `toString()`, so nothing from module scope
   travels with it — the extraction is therefore authored as focused modules in `src/browser/extract/inject/` and bundled
   by `scripts/extract-source.js` into one function body for the worker (`virtual:lbai-extractor`, declared in
-  `src/types/extractor.d.ts`). Imports _between_ those modules are fine and are the point; a call from the injected
-  function to anything outside that folder is not.
+  `src/types/extractor.d.ts`). The same machinery produces `virtual:lbai-live` from `src/browser/live/`, which imports
+  the extractor so the bridge is self-sufficient. Imports _between_ those modules are fine and are the point; a call
+  from the injected function to anything outside that folder is not.
 - **One database, and no migration.** Everything persistent is a row in `src/state/db/` — chats, their logs, pages,
   queues, settings, memory, the stored filesystem. `chrome.storage.session` keeps only facts whose meaning is a browser
   run. Do not add a second store, and do not add an upgrade branch that keeps an older shape alive: nothing has shipped,

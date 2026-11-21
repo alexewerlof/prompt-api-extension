@@ -62,6 +62,14 @@ const FIXTURE_HTML = `<!doctype html>
 </body>
 </html>`
 
+/**
+ * The fixture, on one loopback address, for tests that need the *same* document twice.
+ *
+ * `port` is exposed so a test can reach it by another name: Chrome resolves the whole of
+ * `.localhost` to loopback, and `http://alias.localhost:PORT` is a different **origin**, so the
+ * staged `http://127.0.0.1/*` grant does not cover it — exactly the state of a site the user
+ * never allowed.
+ */
 function startFixtureServer() {
 	const server = createServer((_request, response) => {
 		response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
@@ -71,6 +79,7 @@ function startFixtureServer() {
 		server.listen(0, '127.0.0.1', () => {
 			const address = server.address()
 			resolveListen({
+				port: address.port,
 				url: `http://127.0.0.1:${address.port}/fixture`,
 				close: () =>
 					new Promise((done) => {
@@ -145,6 +154,8 @@ async function main() {
 	const staged = await stageExtension()
 	extensionDir = staged.dir
 	const fixture = await startFixtureServer()
+	// The same pages, reachable by another loopback name: a different origin with no grant.
+	const ungrantedUrl = `http://ungranted.localhost:${fixture.port}/fixture`
 	const failures = []
 	const pageErrors = []
 
@@ -186,7 +197,7 @@ async function main() {
 			chrome.runtime.sendMessage({ __lbai_rpc__: true, request: { type: 'page.pending' } }),
 		)
 		assert.equal(pending.ok, true)
-		assert.ok(Array.isArray(pending.value.tabIds))
+		assert.ok(Array.isArray(pending.value.pages))
 
 		const invalid = await page.evaluate(() =>
 			chrome.runtime.sendMessage({ __lbai_rpc__: true, request: { type: 'nope' } }),
@@ -239,6 +250,134 @@ async function main() {
 		// Open shadow roots and same-origin frames are flattened into the page content.
 		assert.match(result.html, /shadow-content-text/)
 		assert.match(result.html, /iframe-content-text/)
+
+		// 3a. The live bridge, in the real worker against the real page. Installing it is what a
+		//     capture does; reading through it is what `/live/<handle>.md` does, and it needs no
+		//     permission of its own — messaging a script we put in the document asks for nothing.
+		const installed = await page.evaluate(async (tabId) => {
+			return chrome.runtime.sendMessage({
+				__lbai_rpc__: true,
+				request: { type: 'tab.live.install', tabId },
+			})
+		}, fixtureTabId)
+		assert.equal(installed.ok, true, `installing the bridge failed: ${JSON.stringify(installed)}`)
+		assert.equal(installed.value.live, true, 'the page should accept the bridge')
+
+		const live = await page.evaluate(async (url) => {
+			return chrome.runtime.sendMessage({
+				__lbai_rpc__: true,
+				request: { type: 'tab.live.read', url },
+			})
+		}, fixture.url)
+		assert.equal(live.ok, true)
+		assert.equal(live.value.live, true, 'the tab should answer its own bridge')
+		assert.match(live.value.result.text, /Starter costs/)
+
+		// The badge states two facts in two channels, and this test owns the **colour**: it is the
+		// script, and it is the half that went stale in the report. The symbol is the panel's fact —
+		// this chat holds no page, so a plus is the right symbol, and the panel asserts the other
+		// case through its own surface (scenario 66).
+		const readBadge = (tabId) =>
+			page.evaluate(async (id) => {
+				const [text, rgb] = await Promise.all([
+					chrome.action.getBadgeText({ tabId: id }),
+					chrome.action.getBadgeBackgroundColor({ tabId: id }),
+				])
+				return { text, color: Array.isArray(rgb) ? rgb.slice(0, 3).join(',') : String(rgb) }
+			}, tabId)
+		const GREEN = '30,142,62'
+		const ORANGE = '232,113,10'
+
+		const bridged = await readBadge(fixtureTabId)
+		assert.equal(bridged.color, GREEN, `a page that answers is green: ${JSON.stringify(bridged)}`)
+		assert.equal(bridged.text, '+', 'this chat holds no page, so the symbol is a plus')
+
+		// 3b. A navigation replaces the document, and the bridge dies with it. The tab then holds no
+		//     script and the extension has no grant for the new origin, so the colour has to go
+		//     orange. A green badge there is exactly the lie the report described.
+		await fixtureTab.goto(ungrantedUrl)
+		const settled = await page.evaluate(
+			async ([tabId, deadlineAt]) => {
+				const seen = []
+				while (Date.now() < deadlineAt) {
+					const [text, rgb] = await Promise.all([
+						chrome.action.getBadgeText({ tabId }),
+						chrome.action.getBadgeBackgroundColor({ tabId }),
+					])
+					const color = Array.isArray(rgb) ? rgb.slice(0, 3).join(',') : String(rgb)
+					seen.push(`${text} ${color}`)
+					// Orange is the part that cannot be right until the script is gone.
+					if (color === '232,113,10') return { text, color, seen }
+					await new Promise((done) => setTimeout(done, 100))
+				}
+				return { seen, text: '', color: '' }
+			},
+			[fixtureTabId, Date.now() + 5000],
+		)
+		assert.equal(settled.color, ORANGE, `the badge stayed green: ${JSON.stringify(settled.seen)}`)
+		assert.equal(settled.text, '+', 'a page with no script is a plus')
+
+		// And the page really is unreadable now: the file the chat reads says so instead of
+		// handing back the old text as if it were this page.
+		const stale = await page.evaluate(async (url) => {
+			return chrome.runtime.sendMessage({
+				__lbai_rpc__: true,
+				request: { type: 'tab.live.read', url },
+			})
+		}, fixture.url)
+		assert.equal(stale.ok, true)
+		assert.equal(stale.value.live, false, 'a document that navigated away must not answer for the old address')
+
+		// 3c. The same tab, back on the granted origin: the grant is still there and asks nothing
+		//     new, so the page is connected again without a click — which is the one case where
+		//     green may survive a navigation. This also restores the page the next step reads.
+		await fixtureTab.goto(fixture.url)
+		let reconnected = { text: '', color: '' }
+		for (let attempt = 0; attempt < 50; attempt += 1) {
+			reconnected = await readBadge(fixtureTabId)
+			if (reconnected.color === GREEN) break
+			await new Promise((done) => setTimeout(done, 100))
+		}
+		assert.equal(reconnected.color, GREEN, 'a granted origin should be connected again after a navigation')
+
+		// 3d. A page nothing may read at all: the extension's own Settings page. The button is
+		//     **disabled** there, with no glyph — a dimmed action is the one affordance a reader
+		//     already understands, and a badge on a button that does nothing would still invite the
+		//     click. The tooltip stays, because a dimmed icon that explains nothing is a puzzle.
+		const ownPage = await context.newPage()
+		await ownPage.goto(`chrome-extension://${extensionId}/settings.html`)
+		await ownPage.waitForSelector('.settings', { timeout: 20000 })
+		const ownTabId = await page.evaluate(async (url) => {
+			const tabs = await chrome.tabs.query({})
+			return tabs.find((tab) => tab.url === url)?.id ?? null
+		}, `chrome-extension://${extensionId}/settings.html`)
+		assert.ok(ownTabId, 'the extension page should be a tab')
+		let unreadable = { enabled: true, text: 'x', title: '' }
+		for (let attempt = 0; attempt < 50; attempt += 1) {
+			unreadable = await page.evaluate(async (id) => {
+				return {
+					enabled: await chrome.action.isEnabled(id),
+					text: await chrome.action.getBadgeText({ tabId: id }),
+					title: await chrome.action.getTitle({ tabId: id }),
+				}
+			}, ownTabId)
+			if (!unreadable.enabled) break
+			await new Promise((done) => setTimeout(done, 100))
+		}
+		assert.equal(unreadable.enabled, false, 'an unreadable page must disable the action')
+		assert.equal(unreadable.text, '', 'the disabled button carries no glyph')
+		assert.match(unreadable.title, /cannot read this page/i, 'and still says why')
+		await ownPage.close()
+
+		// 3e. Back to a page it can read: the action has to be live again. `disable` is per tab and
+		//     never undoes itself, so a worker that only ever disabled would leave this tab dead.
+		let readable = false
+		for (let attempt = 0; attempt < 50; attempt += 1) {
+			readable = await page.evaluate((id) => chrome.action.isEnabled(id), fixtureTabId)
+			if (readable) break
+			await new Promise((done) => setTimeout(done, 100))
+		}
+		assert.equal(readable, true, 'a readable page must leave the action enabled')
 
 		// 4a. The Markdown view is an extension page of its own, and it runs the whole chain:
 		//     the worker reads the tab, the page turns it into markdown. Text that only the

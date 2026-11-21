@@ -98,15 +98,20 @@ export function Dialogs() {
 				<Col>
 					<PageAccessBox
 						message="Adding the page this way gives permanent permission to read and change your data on example.com. For a one-off temporary permission, right-click on the page and choose “Add to chat”."
-						recommendPermanent={true}
-						onContinue={() => undefined}
-						onCancel={() => undefined}
+						actions={[
+							{ label: 'Continue', primary: false, onClick: () => undefined },
+							{ label: 'Cancel', primary: false, onClick: () => undefined },
+						]}
+						onDismiss={() => undefined}
 					/>
 					<PageAccessBox
-						message="To read example.com once, right-click the page and choose “Add to chat”, or use the toolbar button. Continue makes it permanent instead."
-						recommendPermanent={false}
-						onContinue={() => undefined}
-						onCancel={() => undefined}
+						message="This page is already in this chat as p1. Replace it with the version on screen, or add that version as a copy beside it?"
+						actions={[
+							{ label: 'Replace', primary: true, onClick: () => undefined },
+							{ label: 'Add a copy', primary: false, onClick: () => undefined },
+							{ label: 'Cancel', primary: false, onClick: () => undefined },
+						]}
+						onDismiss={() => undefined}
 					/>
 				</Col>
 			</Group>

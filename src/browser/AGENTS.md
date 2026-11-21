@@ -4,12 +4,40 @@ The service worker and everything that touches the page: typed RPC, the injectab
 and the built-in tools. Model calls never happen here.
 
 Vocabulary for this area lives in `ontology.yml` under `page` (page, page add, handle, block, tab, extraction,
-representation, accessibility skeleton, outline, section, page tools) and `tools` (built-in tool, tool call, approval,
-auto-approve). `page` and `built-in-tool` are the two most-used entries.
+representation, accessibility skeleton, outline, section, page tools, live bridge, live page, toolbar badge, page
+update) and `tools` (built-in tool, tool call, approval, auto-approve). `page` and `built-in-tool` are the two most-used
+entries.
 
 Local rules:
 
 - A tool is a **built-in tool**. "Browser tool" is not a name for it, even though the directory is `src/browser`.
+- **The injected code is assembled at build time.** `extract/inject/` and `live/` are module graphs that
+  `scripts/extract-source.js` bundles into one self-contained function each (`virtual:lbai-extractor`,
+  `virtual:lbai-live`), because `executeScript({ func })` serializes the function and nothing from module scope travels
+  with it. Imports _between_ the modules of one entry are fine and are the point; a reference to anything outside it is
+  not. `live/` imports the extractor so the bridge is self-sufficient, and the message names in `live/messages.ts` are
+  shared with the worker so the two sides cannot disagree about a flag.
+- **`live/` is a listener, not extraction.** It stays for the life of the document, is idempotent on a `globalThis`
+  token, and reads nothing until `live.ping` or `live.extract` arrives. Do not give it a timer, a cache of page text, or
+  a second message shape.
+- **The badge is derived and two-channelled.** `badge.ts` holds the rule and the five specs; `paintBadge` takes all
+  three facts (`readable`, `live`, `member`) so a call site cannot state one and forget another. Colour is the script,
+  symbol is the chat — never collapse them, and never word a tooltip as if one implied the other. The fifth state is
+  neither: an unreadable page carries no glyph and **disables the action**, because a dimmed button is the affordance a
+  reader already knows and a badge on an unpressable button still invites the click. `paintBadge` states the enabled
+  flag on every paint — `disable` is per tab and never undoes itself — so a tab is re-enabled the moment it is readable
+  again. `probeBridge` asks the tab _and_ requires the answer to name the tab's own address; a listener that outlived
+  its document must never light a green. Membership is pushed by the panel (`tab.live.refresh` carries the chat's URLs,
+  kept in session storage), never guessed here. A `changeInfo.url` with no new document is a route change: it repaints,
+  because membership can change where presence cannot.
+- Extraction returns three things: cleaned HTML, the page's own text and the accessibility skeleton. `representation`
+  records which one won; do not add a fourth.
+- **The RPC throws; the two boot-time drains answer empty.** `callBackground` keeps a missing worker a failure
+  (`AppError('unsupported')`), because an add, a `url` read or a focus has nothing sensible to do without one.
+  `takePendingPages` and `takePendingOmniboxPrompt` are the exception and ask `hasBackgroundWorker()`
+  (`src/platform/chrome.ts`) first: they run during `bootstrap()`, which must never be stopped by a request, and
+  "nothing is queued" is the truth on a page that has no context menu, no toolbar button and no address-bar keyword. Do
+  not widen the exception — a caller that can do without an answer chooses that itself.
 - **The `shell` tool is a thin wrapper; its commands are not here.** `tools.ts` declares the tool and one argument, and
   `ToolContext.runShell` reaches `src/core/fs/bin/`, where each command is a pure function over a `ShellFs` port. Do not
   add a command to this folder, and do not put a command list in the description — it is composed from the registry in

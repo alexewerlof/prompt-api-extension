@@ -29,6 +29,7 @@ import { skillsUnavailableReason } from '../../core/skills'
 import { agentHidingPageTools, hasPageTools } from '../../browser/tools'
 import { estimateTokens } from '../../core/context/tokens'
 import { shouldFilePaste } from '../../core/paste'
+import { describeAddTitle } from '../../core/page-access'
 import { thinkingForModel } from '../../core/settings'
 import { formatTokens } from '../../core/util'
 import { getModelInfo } from '../../providers/catalog'
@@ -56,6 +57,7 @@ export function Composer({
 	conversation,
 	pages,
 	activeTab,
+	captureAvailable,
 	run,
 	context,
 	addPageBusy,
@@ -76,6 +78,8 @@ export function Composer({
 	pages: PageSnapshot[]
 	/** The tab on screen, which the add button would capture. Null when it cannot be read. */
 	activeTab: TabInfo | null
+	/** False on a page loaded outside the extension, where no tab can be captured. */
+	captureAvailable: boolean
 	run: RunState
 	context: ContextSnapshot
 	addPageBusy: boolean
@@ -431,11 +435,7 @@ export function Composer({
 						conversationId={conversation.id}
 						busy={addPageBusy}
 						addDisabled={!activeTab || addPageBusy}
-						addTitle={
-							activeTab
-								? `Add “${activeTab.title}” to this chat`
-								: 'Add the page you are reading to this chat'
-						}
+						addTitle={describeAddTitle(activeTab, captureAvailable)}
 						onAdd={onAddCurrentPage}
 						onOpen={onOpenPage}
 						onRemove={onRemovePage}

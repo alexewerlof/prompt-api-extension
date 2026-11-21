@@ -1,12 +1,22 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { extensionSiteDetailsUrl, openExtensionSiteDetails, openPlatformSettings, platformSettingsUrl } from './chrome'
+import {
+	extensionSiteDetailsUrl,
+	hasBackgroundWorker,
+	openExtensionSiteDetails,
+	openPlatformSettings,
+	platformSettingsUrl,
+} from './chrome'
 
 const EXTENSION_ID = 'pbapheoahbjhbmokcapedhmnblfgiik'
 const EXTENSIONS_URL = `chrome://extensions/?id=${EXTENSION_ID}`
 const SITE_DETAILS_URL = `chrome://settings/content/siteDetails?site=chrome-extension://${EXTENSION_ID}`
 
 type ChromeStub = {
-	runtime: { id: string; getURL: (path: string) => string }
+	runtime: {
+		id: string
+		getURL: (path: string) => string
+		sendMessage?: (message: unknown) => Promise<unknown>
+	}
 	tabs: { create: (properties: { url: string }) => Promise<{ id: number }> }
 }
 
@@ -21,6 +31,25 @@ function stubChrome(): ChromeStub {
 
 afterEach(() => {
 	delete (globalThis as { chrome?: unknown }).chrome
+})
+
+describe('hasBackgroundWorker', () => {
+	it('is false on a plain page, which has no chrome namespace at all', () => {
+		expect(hasBackgroundWorker()).toBe(false)
+	})
+
+	it('is false when the namespace is there but nothing listens', () => {
+		// A browser that is not Chrome still has a `chrome.runtime` on an ordinary page; the panel
+		// must boot there rather than waiting on a request nobody answers.
+		stubChrome()
+		expect(hasBackgroundWorker()).toBe(false)
+	})
+
+	it('is true inside the extension, where the worker can be woken', () => {
+		const chromeApi = stubChrome()
+		chromeApi.runtime.sendMessage = () => Promise.resolve({ ok: true, value: null })
+		expect(hasBackgroundWorker()).toBe(true)
+	})
 })
 
 describe('platformSettingsUrl', () => {

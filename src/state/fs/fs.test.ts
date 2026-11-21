@@ -10,6 +10,7 @@ import {
 	BUILTIN_SKILLS_DIR,
 	chatDirectory,
 	HOME,
+	LIVE_DIR,
 	MEMORY_DIR,
 	PAGE_LIBRARY,
 	SCRATCH,
@@ -103,6 +104,29 @@ async function code(promise: Promise<unknown>): Promise<string> {
 	}
 }
 
+/**
+ * Pretend one page is on screen, for the duration of a test.
+ *
+ * `/live/tab.md` is the page beside the panel, so it is derived from `chrome.tabs` at read
+ * time. This unit environment has no extension, so the two APIs the projection touches are
+ * stood up by hand and removed afterwards — the file must be a function of the browser, not of
+ * a copy someone remembered to update.
+ */
+function stubPageOnScreen(url: string, title: string): { restore: () => void } {
+	const target = globalThis as { chrome?: unknown }
+	const had = 'chrome' in target
+	const tab = { id: 7, windowId: 1, active: true, url, title, favIconUrl: '' }
+	target.chrome = {
+		runtime: { id: 'test', sendMessage: async () => ({ ok: true, value: { live: false } }) },
+		tabs: { query: async () => [tab] },
+	}
+	return {
+		restore: () => {
+			if (had) delete target.chrome
+		},
+	}
+}
+
 beforeEach(async () => {
 	store.reset()
 	await store.resetSession()
@@ -116,7 +140,7 @@ describe('initFilesystem', () => {
 	it('creates the standard tree once and is safe to run again', async () => {
 		await initFilesystem()
 		const roots = (await listPath('/')).map((entry) => entry.name)
-		expect(roots).toEqual(['bin', 'etc', 'home', 'proc', 'tmp', 'usr', 'var'])
+		expect(roots).toEqual(['bin', 'etc', 'home', 'live', 'proc', 'tmp', 'usr', 'var'])
 
 		// `~` is a list of the user's own things: `.config` and `.local` are dot entries and stay
 		// out of it, while `skills` is a document they write and shows. `.agents` is a dot entry
@@ -487,6 +511,59 @@ describe('rendered mounts', () => {
 		setFilesystemContext({ conversationId: CHAT })
 
 		expect(await readText(pageFilePath(pageRecord()))).toContain('# Pricing')
+	})
+
+	it('offers the chat’s pages under /live, and hands back the capture when no tab answers', async () => {
+		await writeChatLog(conversationWith([]))
+		await savePage(pageRecord())
+		setFilesystemContext({ conversationId: CHAT })
+
+		// One file per page, named by its handle, so `p1` is what the model already knows.
+		expect((await listPath(LIVE_DIR)).map((entry) => entry.name)).toEqual(['p1.md'])
+		// Nothing is counted without asking the tab, which is what `/proc` reports too.
+		expect((await statPath(`${LIVE_DIR}/p1.md`)).size).toBe(0)
+
+		// A page outside the extension has no worker to ask, so the capture comes back with
+		// `live: false` rather than with nothing — and a reader can tell which one it has.
+		const text = await readText(`${LIVE_DIR}/p1.md`)
+		expect(text).toContain('live: false')
+		expect(text).toContain('# Pricing')
+
+		// Read-only by construction: the file is a rendering of the tab, so nothing writes it.
+		expect(await code(writeText(`${LIVE_DIR}/p1.md`, 'x', LM_ACCESS))).toBe('EACCES')
+	})
+
+	it('offers the page on screen as tab.md, so a new document needs no add', async () => {
+		await writeChatLog(conversationWith([]))
+		await savePage(pageRecord())
+		setFilesystemContext({ conversationId: CHAT })
+
+		// No `chrome` in this environment, so there is no tab on screen and nothing to name.
+		expect((await listPath(LIVE_DIR)).map((entry) => entry.name)).toEqual(['p1.md'])
+
+		const stub = stubPageOnScreen('https://example.com/system/cpu', 'system.cpu')
+		try {
+			// A page the chat does not hold: the chat's own pages keep their handles, and the
+			// page in front of the user gets the one name that is not a handle.
+			expect((await listPath(LIVE_DIR)).map((entry) => entry.name)).toEqual(['p1.md', 'tab.md'])
+			const text = await readText(`${LIVE_DIR}/tab.md`)
+			expect(text).toContain('url: https://example.com/system/cpu')
+			// No worker answers here, so there is no text to serve — and the file says that
+			// instead of inventing a body.
+			expect(text).toContain('live: false')
+			expect(text).toContain('not connected')
+		} finally {
+			stub.restore()
+		}
+
+		// The page the chat already holds is read at its handle; a second name would invite a
+		// second read of the same document.
+		const held = stubPageOnScreen('https://example.com/pricing', 'Pricing')
+		try {
+			expect((await listPath(LIVE_DIR)).map((entry) => entry.name)).toEqual(['p1.md'])
+		} finally {
+			held.restore()
+		}
 	})
 
 	it('renders memory as one read-only file per live item', async () => {

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatMessage, Conversation, PageSnapshot } from '../core/types'
 import { freezePage } from '../core/context/page-block'
 import { createId } from '../core/util'
@@ -28,6 +28,7 @@ import {
 import { loadChatHeader, writeChatLog } from './db/chats'
 import { clearOpenChatId, readOpenChatId, writeOpenChatId } from './panel-state'
 import { bindPages, pagesStore } from './pages'
+import { bindPageAccessDismiss } from './browser'
 import { bindQueue, enqueuePrompt, queueStore, removeQueuedPrompt } from './queue'
 
 function message(text: string, createdAt: number): ChatMessage {
@@ -48,13 +49,48 @@ function savedChat(title: string, messages: ChatMessage[], updatedAt?: number): 
 	return conversation
 }
 
-describe('openConversation', () => {
+describe('a chat switch', () => {
 	beforeEach(async () => {
 		await flushPersistence()
 		await clearConversations()
 		commit(createConversation(null, createId('chat')))
 	})
 
+	afterEach(() => {
+		// The binding outlives a test, so leave a no-op rather than a spy that keeps counting.
+		bindPageAccessDismiss(async () => {})
+	})
+
+	it('withdraws a page-access question, which names a page of the chat that was on screen', async () => {
+		// "This page is already in this chat as p1. Replace it or add a copy?" is a question about
+		// one chat: after New chat, p1 names a page nobody can see, and Continue would add the page
+		// to the wrong conversation. Left open it is a dialog the user has to dismiss by hand.
+		const dismiss = vi.fn(async () => {})
+		bindPageAccessDismiss(dismiss)
+
+		await newChat()
+
+		expect(dismiss).toHaveBeenCalledTimes(1)
+	})
+
+	it('withdraws it when an older chat is opened too', async () => {
+		const stored = savedChat('Earlier chat', [message('hello', 1_000)])
+		await writeChatLog(stored)
+		const dismiss = vi.fn(async () => {})
+		bindPageAccessDismiss(dismiss)
+
+		await openConversation(stored.id)
+
+		expect(dismiss).toHaveBeenCalledTimes(1)
+	})
+})
+
+describe('openConversation', () => {
+	beforeEach(async () => {
+		await flushPersistence()
+		await clearConversations()
+		commit(createConversation(null, createId('chat')))
+	})
 	it('loads the saved transcript into the panel', async () => {
 		const stored = savedChat('Earlier chat', [message('hello', 1_000)])
 		await writeChatLog(stored)

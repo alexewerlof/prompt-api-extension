@@ -4,6 +4,7 @@ import { isPaste } from '../../core/paste'
 import type { PageSnapshot } from '../../core/types'
 import { stampIso, stampTime, stampTooltip } from '../../core/util'
 import { lastPageAddedStore } from '../../state/pages'
+import { pageAccessStore } from '../../state/bootstrap'
 import { useBarMenu } from '../menu-bar'
 import { useStore } from '../useStore'
 import { MenuButton } from './MenuButton'
@@ -92,6 +93,8 @@ export function PagesMenu({
 	const { open, show, toggle, hover, close: closeBar } = useBarMenu(PAGES_MENU)
 	const [query, setQuery] = useState('')
 	const lastPageAdded = useStore(lastPageAddedStore)
+	/** A question above the composer, which this popover must not sit on top of. */
+	const pageAccess = useStore(pageAccessStore)
 	/**
 	 * The chat the menu was last pointed at. A capture lands in the same tick as a new chat
 	 * (the omnibox adds a page to a chat it just created), so a switch is only a switch when
@@ -121,6 +124,13 @@ export function PagesMenu({
 		closeBar()
 		setQuery('')
 	}, [conversationId, closeBar])
+
+	// A question the user has to answer sits where this popover would cover it. The menu opens
+	// on every add, and a toolbar click on a page already here opens the box in the same tick,
+	// so the two would otherwise land on top of each other.
+	useEffect(() => {
+		if (pageAccess) close()
+	}, [pageAccess, close])
 
 	// A date is only shown for a capture on another day, so this only has to be "now" and is
 	// read once per render — it is not a state change anyone can observe.

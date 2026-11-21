@@ -162,7 +162,18 @@ export function chromeShim(config = {}) {
 	let extraction = config.extraction ?? defaultExtraction
 	/** Extraction per tab id, for scenarios that add more than one page. */
 	const extractionByTab = new Map() // `config.tab` means "the user added this page before the panel opened".
-	let pendingTabs = config.tab ? [config.tab.id ?? 42] : []
+	/** Tabs the user asked to add, and the gesture that asked: `menu` or `toolbar`. */
+	let pendingPages = config.tab ? [{ tabId: config.tab.id ?? 42, via: 'menu' }] : []
+	/**
+	 * Tabs holding the live bridge.
+	 *
+	 * A real page keeps the script until its document is replaced, so a scenario models that by
+	 * adding and removing tab ids: `addPage` connects the tab it adds, and `navigateTab`
+	 * disconnects it, exactly as a navigation does.
+	 */
+	const liveTabs = new Set()
+	/** The badge each tab was last painted with: `{ text, color, title }`. */
+	const badges = new Map()
 	const opened = []
 	const searches = []
 	/**
@@ -227,12 +238,69 @@ export function chromeShim(config = {}) {
 		return created
 	}
 
+	/**
+	 * Whether the action is live for a tab, per tab — `chrome.action.disable` does not undo
+	 * itself, so the worker has to state this on every paint and a scenario can check it did.
+	 */
+	const enabledActions = new Map()
+
+	/**
+	 * The badge the worker would have painted: recorded so a scenario can read it back.
+	 *
+	 * The table is a mirror of `src/browser/badge.ts`. The rule itself is covered by that
+	 * module's unit test, and the real worker by `npm run e2e:ext`; what a scenario needs is the
+	 * facts a click has to reach — text, colour and whether the button is live — not a second
+	 * opinion about the rule. Colour is the script, symbol is the chat, which is why `+` appears
+	 * twice, and an unreadable page has no glyph at all because it has no page to speak of.
+	 */
+	function paintBadge(tabId, { readable = true, live = false, member = false } = {}) {
+		const spec = !readable
+			? {
+					text: '',
+					color: '#5f6368',
+					title: 'Local Browser AI cannot read this page',
+					disabled: true,
+				}
+			: live && member
+				? {
+						text: '✓',
+						color: '#1e8e3e',
+						title: 'In this chat, connected: the chat can read this page as it is now',
+						disabled: false,
+					}
+				: live
+					? {
+							text: '+',
+							color: '#1e8e3e',
+							title: 'Connected, not in this chat: click to add this page',
+							disabled: false,
+						}
+					: member
+						? {
+								text: '✓',
+								color: '#e8710a',
+								title: 'In this chat as the copy you added, but not connected: a click connects this page',
+								disabled: false,
+							}
+						: {
+								text: '+',
+								color: '#e8710a',
+								title: 'Click to add this page to the chat',
+								disabled: false,
+							}
+		badges.set(tabId, spec)
+		enabledActions.set(tabId, !spec.disabled)
+	}
+
+	/** The pages the open chat holds, as the panel last reported them. */
+	let chatPageUrls = []
+
 	async function handleRequest(request) {
 		switch (request.type) {
 			case 'page.pending': {
-				const tabIds = pendingTabs
-				pendingTabs = []
-				return { ok: true, value: { tabIds } }
+				const pages = pendingPages
+				pendingPages = []
+				return { ok: true, value: { pages } }
 			}
 			case 'prompt.pending': {
 				// Same take-once contract as the worker: the entry is gone the moment a panel
@@ -290,6 +358,37 @@ export function chromeShim(config = {}) {
 				})
 				return { ok: true, value: { disposition: request.disposition, tabId: results.id, url: results.url } }
 			}
+			case 'tab.live.install': {
+				const target = tabsById().find((entry) => entry.id === (request.tabId ?? tab.id))
+				if (!target) return { ok: true, value: { live: false } }
+				if (request.urls) chatPageUrls = request.urls
+				liveTabs.add(target.id)
+				paintBadge(target.id, { live: true, member: chatPageUrls.includes(target.url) })
+				return { ok: true, value: { live: true, url: target.url, title: target.title } }
+			}
+			case 'tab.live.state': {
+				const target = tabsById().find((entry) => entry.url === request.url)
+				return { ok: true, value: { live: Boolean(target && liveTabs.has(target.id)) } }
+			}
+			case 'tab.live.refresh': {
+				// What the worker does on a tab event: ask the tab, then paint. The shim records the
+				// paint so a scenario can read the badge it would have produced.
+				if (request.urls) chatPageUrls = request.urls
+				const target =
+					request.tabId === undefined ? tab : tabsById().find((entry) => entry.id === request.tabId)
+				if (!target) return { ok: true, value: { live: false } }
+				const live = liveTabs.has(target.id)
+				paintBadge(target.id, { live, member: chatPageUrls.includes(target.url) })
+				return { ok: true, value: { live } }
+			}
+			case 'tab.live.read': {
+				const target = tabsById().find((entry) => entry.url === request.url)
+				if (!target || !liveTabs.has(target.id)) return { ok: true, value: { live: false } }
+				return {
+					ok: true,
+					value: { live: true, result: extractionByTab.get(target.id) ?? extraction },
+				}
+			}
 			default:
 				return { ok: false, error: { kind: 'invalid-request', message: 'Unknown request' } }
 		}
@@ -315,6 +414,18 @@ export function chromeShim(config = {}) {
 			}
 			resolve(undefined)
 		})
+	}
+
+	/**
+	 * The tab lifecycle events the app listens to.
+	 *
+	 * Declared outside the `chrome` object because a scenario's helpers emit them: `navigateTab`
+	 * has to announce a load the way Chrome does, or the panel's badge would never hear about a
+	 * navigation and a scenario would pass on a badge a real browser would have corrected.
+	 */
+	const tabEvents = {
+		onActivated: inertEvent(),
+		onUpdated: inertEvent(),
 	}
 
 	globalThis.chrome = {
@@ -461,7 +572,33 @@ export function chromeShim(config = {}) {
 			setPanelBehavior: async () => {},
 			open: async () => {},
 		},
-		action: { onClicked: inertEvent() },
+		action: {
+			onClicked: inertEvent(),
+			async enable(tabId) {
+				enabledActions.set(tabId, true)
+			},
+			async disable(tabId) {
+				enabledActions.set(tabId, false)
+			},
+			async isEnabled(tabId) {
+				return enabledActions.get(tabId) ?? true
+			},
+			async setBadgeText({ tabId, text } = {}) {
+				const current = badges.get(tabId) ?? { color: '#5f6368', title: '' }
+				badges.set(tabId, { ...current, text: text ?? '' })
+			},
+			async setBadgeBackgroundColor({ tabId, color } = {}) {
+				const current = badges.get(tabId) ?? { text: '', title: '' }
+				badges.set(tabId, { ...current, color })
+			},
+			async setTitle({ tabId, title } = {}) {
+				const current = badges.get(tabId) ?? { text: '', color: '#5f6368' }
+				badges.set(tabId, { ...current, title: title ?? '' })
+			},
+			async getBadgeText({ tabId } = {}) {
+				return badges.get(tabId)?.text ?? ''
+			},
+		},
 		windows: {
 			create: async () => ({ tabs: [{ id: 999 }] }),
 			async update(id, props) {
@@ -470,7 +607,15 @@ export function chromeShim(config = {}) {
 			},
 		},
 		scripting: {
-			async executeScript() {
+			async executeScript({ func, target } = {}) {
+				// The live bridge installs a listener and answers with the page it is on; the
+				// extractor answers with the page content. A scenario never runs either for real.
+				if (func?.name === 'installLiveBridge') {
+					const id = target?.tabId ?? tab.id
+					liveTabs.add(id)
+					const installed = tabsById().find((entry) => entry.id === id) ?? tab
+					return [{ result: { url: installed.url, title: installed.title } }]
+				}
 				return [{ result: extraction }]
 			},
 		},
@@ -521,10 +666,16 @@ export function chromeShim(config = {}) {
 				return target
 			},
 			async sendMessage(message) {
+				// The live bridge answers its own channel; everything else is a harness event.
+				if (message && typeof message === 'object' && message.__lbai_live__ === true) {
+					const target = tabsById().find((entry) => entry.id === message.tabId) ?? tab
+					if (message.type === 'live.ping') return { url: target.url, title: target.title }
+					return extractionByTab.get(target.id) ?? extraction
+				}
 				return sendMessage(message)
 			},
-			onActivated: inertEvent(),
-			onUpdated: inertEvent(),
+			onActivated: tabEvents.onActivated,
+			onUpdated: tabEvents.onUpdated,
 		},
 	}
 
@@ -584,17 +735,31 @@ export function chromeShim(config = {}) {
 		},
 		/**
 		 * Navigate the tab the panel is attached to, as following a link in it does.
-		 * The panel reads the tab at Submit rather than from an event, so no event is needed.
+		 *
+		 * The panel reads the tab at Submit rather than from an event, so a prompt never depends
+		 * on this. The events are still emitted, because the toolbar badge is painted from them:
+		 * a real browser reports a load starting and finishing, and `keepBridge` is the one case
+		 * where only the address moves — a same-document route change, where the script is still
+		 * there. A scenario that skipped these would assert a badge no browser would produce.
 		 */
-		navigateTab(url, title) {
+		navigateTab(url, title, options = {}) {
 			tab.url = url
 			if (title) tab.title = title
+			if (options.extraction) extractionByTab.set(tab.id, options.extraction)
+			if (options.keepBridge) {
+				// A router moved the address; the document, and the script, survived it.
+				tabEvents.onUpdated.emit(tab.id, { url }, tab)
+				return
+			}
+			liveTabs.delete(tab.id)
+			tabEvents.onUpdated.emit(tab.id, { status: 'loading' }, tab)
+			tabEvents.onUpdated.emit(tab.id, { status: 'complete' }, tab)
 		},
 		setExtraction(next) {
 			extraction = next
 		},
-		/** Simulate "Add this page to chat" from the context menu. */
-		addPage(nextTab = tab.id, nextExtraction) {
+		/** Simulate "Add this page to chat" from the context menu, or the toolbar button. */
+		addPage(nextTab = tab.id, nextExtraction, via = 'menu') {
 			const descriptor = typeof nextTab === 'number' ? { id: nextTab } : nextTab
 			if (!tabsById().some((entry) => entry.id === descriptor.id)) {
 				otherTabs.push({
@@ -607,8 +772,22 @@ export function chromeShim(config = {}) {
 				})
 			}
 			if (nextExtraction) extractionByTab.set(descriptor.id, nextExtraction)
-			if (!pendingTabs.includes(descriptor.id)) pendingTabs.push(descriptor.id)
-			globalThis.__LB_AI_TEST__.emit({ type: 'page.add', tabId: descriptor.id })
+			// Both gestures leave the page connected: `activeTab` is what they spend.
+			liveTabs.add(descriptor.id)
+			pendingPages.push({ tabId: descriptor.id, via })
+			globalThis.__LB_AI_TEST__.emit({ type: 'page.add', tabId: descriptor.id, via })
+		},
+		/** The badge the worker painted on a tab, or `undefined` when it never did. */
+		badge(nextTab = tab.id) {
+			return badges.get(typeof nextTab === 'number' ? nextTab : nextTab.id)
+		},
+		/** Whether the action is live for a tab: the other half of what the badge reports. */
+		badgeEnabled(nextTab = tab.id) {
+			return enabledActions.get(typeof nextTab === 'number' ? nextTab : nextTab.id) ?? true
+		},
+		/** Whether a tab holds a live bridge. */
+		isLive(nextTab = tab.id) {
+			return liveTabs.has(typeof nextTab === 'number' ? nextTab : nextTab.id)
 		},
 		/**
 		 * Simulate a prompt accepted in the address bar on the tab on screen.

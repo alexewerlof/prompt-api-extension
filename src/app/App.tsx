@@ -20,20 +20,42 @@ import {
 	openConversation,
 } from '../state/chat'
 import { addPageBusyStore, addPageErrorStore } from '../state/composer'
-import { addCurrentPage, allowPageAccess, bootStatusStore, cancelPageAccess, pageAccessStore } from '../state/bootstrap'
+import {
+	addCurrentPage,
+	addPageCopy,
+	allowPageAccess,
+	bootStatusStore,
+	cancelPageAccess,
+	pageAccessStore,
+	replacePendingPage,
+} from '../state/bootstrap'
 import { dismissMcpWarning, mcpWarningsStore } from '../state/mcp'
 import { settingsStore } from '../state/settings'
-import { openSettings } from '../platform/chrome'
+import { openSettings, hasBackgroundWorker } from '../platform/chrome'
 import { focusPage, activeTabStore } from '../state/browser'
 import { pagesStore, isPageReference, removePage } from '../state/pages'
 import { hostOf } from '../platform/permissions'
-import { describePageAccess } from '../core/page-access'
+import { describePageAccess, PAGE_CAPTURE_UNAVAILABLE, type PageAccessChoice } from '../core/page-access'
 import { Composer } from './components/Composer'
 import { Header } from './components/Header'
 import { HistoryPanel } from './components/HistoryPanel'
 import { PageAccessBox } from './components/PageAccessBox'
 import { Transcript } from './components/Transcript'
 import { useStore } from './useStore'
+
+/**
+ * Hand one answer of the page-access box to the code that performs it.
+ *
+ * The box draws its own buttons from `describePageAccess`, so the panel's only job is this
+ * dispatch: one place where a label becomes an operation, which is what keeps three kinds of
+ * question from growing three copies of the same wiring.
+ */
+function answerPageAccess(choice: PageAccessChoice): Promise<void> {
+	if (choice === 'replace') return replacePendingPage()
+	if (choice === 'copy') return addPageCopy()
+	if (choice === 'continue') return allowPageAccess()
+	return cancelPageAccess()
+}
 
 export function App() {
 	const bootStatus = useStore(bootStatusStore)
@@ -62,8 +84,31 @@ export function App() {
 	 * copy is the only thing that differs.
 	 */
 	const pageAccessCopy = pageAccess ? describePageAccess(pageAccess, hostOf(pageAccess.url)) : null
+	/**
+	 * Whether the panel can capture a page at all.
+	 *
+	 * False on a page loaded outside the extension, where there is no service worker to ask. The
+	 * chat, the shell, the filesystem and Settings all work there, so the panel states what is
+	 * missing rather than pretending a page add is available and failing on the click.
+	 */
+	const captureAvailable = hasBackgroundWorker()
 
-	if (bootStatus !== 'ready') {
+	if (bootStatus.state === 'failed') {
+		return (
+			<div className="boot">
+				<div className="notice notice--strip notice--bad boot__message">
+					<TriangleAlert size={14} />
+					<span>The panel could not start. {bootStatus.message}</span>
+					<span className="spacer" />
+					<button type="button" className="button button--sm" onClick={() => location.reload()}>
+						Reload
+					</button>
+				</div>
+			</div>
+		)
+	}
+
+	if (bootStatus.state !== 'ready') {
 		return (
 			<div className="boot">
 				<span className="typing">
@@ -93,11 +138,21 @@ export function App() {
 				</div>
 			)}
 
+			{/* Not dismissible: there is nothing to dismiss, and a notice the user can hide would
+			    stop explaining why the add button is off for the rest of the session. */}
+			{!captureAvailable && (
+				<div className="notice notice--strip notice--warn">
+					<TriangleAlert size={14} />
+					<span>{PAGE_CAPTURE_UNAVAILABLE.strip}</span>
+				</div>
+			)}
+
 			<Transcript
 				conversation={conversation}
 				settings={settings}
 				pages={pages}
 				run={run}
+				captureAvailable={captureAvailable}
 				onRegenerate={() => void regenerate()}
 				onOpenPage={(page) => void focusPage(page.tabIdHint, page.url, conversation.id)}
 			/>
@@ -133,9 +188,12 @@ export function App() {
 			{pageAccessCopy && (
 				<PageAccessBox
 					message={pageAccessCopy.message}
-					recommendPermanent={pageAccessCopy.recommendPermanent}
-					onContinue={() => void allowPageAccess()}
-					onCancel={() => void cancelPageAccess()}
+					actions={pageAccessCopy.choices.map((choice) => ({
+						label: choice.label,
+						primary: choice.primary,
+						onClick: () => void answerPageAccess(choice.choice),
+					}))}
+					onDismiss={() => void cancelPageAccess()}
 				/>
 			)}
 
@@ -189,6 +247,7 @@ export function App() {
 				conversation={conversation}
 				pages={pages}
 				activeTab={activeTab}
+				captureAvailable={captureAvailable}
 				run={run}
 				context={context}
 				addPageBusy={addPageBusy}

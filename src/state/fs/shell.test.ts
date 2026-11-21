@@ -111,7 +111,7 @@ describe('runShellCommand', () => {
 
 	it('lists the mounts at the root', async () => {
 		const output = (await runShellCommand('ls /')).output.split('\n')
-		expect(output.slice(1)).toEqual(['bin', 'etc', 'home', 'proc', 'tmp', 'usr', 'var'])
+		expect(output.slice(1)).toEqual(['bin', 'etc', 'home', 'live', 'proc', 'tmp', 'usr', 'var'])
 	})
 
 	it('shows the mode and owner column that says what the model may do', async () => {

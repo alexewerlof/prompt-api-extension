@@ -7,6 +7,12 @@ Page content is only read when you explicitly attach the current tab (from the
 right-click menu, the add button in the panel, or with a question typed in the
 address bar), and it is only sent to the model server you configured yourself.
 
+Attaching a page also leaves a small script in that tab, so a later question can read the
+page as it is at that moment without you attaching it again. The script reads nothing on
+its own, holds no copy of the page between reads, and is gone when the tab navigates or
+closes. Pressing the extension icon on a page shows this as a green tick; a plus means
+the page is not connected.
+
 The web search tool sends its query to your default search engine, exactly as if you
 had typed it into the address bar. It reads the results only after you allow the
 site, and that page is treated like any other page you attach.

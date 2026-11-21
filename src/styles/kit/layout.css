@@ -51,6 +51,14 @@
 	color: var(--fg-muted);
 }
 
+/* A boot that failed says why in the panel's own strip. It keeps a measure of its own, because
+   a line of explanation running the width of the window is not readable, and the icon stays at
+   the first line rather than midway down a message that wrapped. */
+.boot__message {
+	max-width: 46ch;
+	align-items: flex-start;
+}
+
 /* ---------------------------------------------------------------- sections */
 
 .section {

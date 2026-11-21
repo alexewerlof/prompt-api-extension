@@ -13,6 +13,10 @@ Local rules:
   `Widget`/`Panel` suffixes except `Header`, `Transcript`, `HistoryPanel`.
 - Classes are BEM-ish with a block per component: `.composer__menubar`, `.tool__head`, `.meter__segment`. Shared atoms
   are bare blocks: `.menu-item`, `.badge`, `.popover`, `.field`, `.button`, `.checkbox`.
+- **`PageAccessBox` draws buttons; it does not write them.** Which buttons exist, what they say and which one is primary
+  all come from `describePageAccess` in `core/page-access.ts`, and `App.tsx` maps a choice to an operation
+  (`answerPageAccess`). A sentence or a label written in the component is a second copy of the consent copy, and the box
+  has three kinds now — ask for the site, a tool's tab, and a replace-or-copy question — so they would drift.
 - **The composer is a full-bleed stack of four bands, in this order**: the resize line, the menu bar, the prompt band
   (`.composer__box`, `--bg-sunken`) and the meta row. `.composer` itself has `padding: 0` and no border or radius, so
   nothing is inset from the panel's edges; the queue and the error line are the only children that draw a surface of
@@ -119,6 +123,12 @@ Local rules:
   click that raises Chrome's modal. Both kinds are stored in `pageAccessStore` and worded by `describePageAccess` in
   `src/core/page-access.ts`: the panel writes no part of that copy itself, and only a search gets `button--primary` on
   Continue, because only there is the permanent grant the recommended route.
+- **What the panel says where it cannot see a tab comes from the same file.** `PAGE_CAPTURE_UNAVAILABLE` is three
+  sentences — the `notice--strip notice--warn` above the transcript, the add button's tooltip and the empty state's
+  subtitle — and `describeAddTitle(tab, captureAvailable)` chooses the tooltip. `App.tsx` reads `hasBackgroundWorker()`
+  once and passes `captureAvailable` down, because the button is already disabled when no tab can be read and a tooltip
+  saying "the page you are reading" then blames the wrong thing. The strip is never dismissible: there is nothing to
+  dismiss, and hiding it would stop explaining a disabled control for the rest of the session.
 - A page row's stamp is absolute, never relative: the clock time to the second, the date only when the capture is on
   another day (`.page-chip__stamp`, `stampTime`), and the full instant in the `<time>` tooltip (`stampTooltip`). A
   countdown-style label would start lying the moment the menu sat open. Never re-word a stored `capturedAt`; format it

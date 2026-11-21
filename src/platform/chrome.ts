@@ -20,6 +20,21 @@ export function getChrome(): ChromeLike | null {
 	return candidate
 }
 
+/**
+ * Whether there is a service worker to send a request to.
+ *
+ * A **capability**, not a liveness check: MV3 starts the worker on the first message, so an idle
+ * extension still answers. What this rules out is a plain web page, which has no `runtime.id` at
+ * all, and a document loaded outside the extension — the two cases where every `callBackground`
+ * would throw `unsupported` and nothing could ever be queued for the panel to drain.
+ *
+ * The panel therefore boots with or without it: chats, the shell, the filesystem and Settings are
+ * the database and the stored tree, and page capture is the one feature that needs the worker.
+ */
+export function hasBackgroundWorker(): boolean {
+	return typeof getChrome()?.runtime?.sendMessage === 'function'
+}
+
 export function getManifest(): ManifestInfo {
 	const chromeApi = getChrome()
 	if (chromeApi) return chromeApi.runtime.getManifest() as ManifestInfo

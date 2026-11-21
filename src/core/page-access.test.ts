@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { describePageAccess, PAGE_ACCESS_LABELS, type PageAccessRequest } from './page-access'
+import {
+	describeAddTitle,
+	describePageAccess,
+	PAGE_ACCESS_LABELS,
+	PAGE_CAPTURE_UNAVAILABLE,
+	type PageAccessRequest,
+} from './page-access'
 
 const confirm: PageAccessRequest = { kind: 'confirm', tabId: 42, url: 'https://example.com/pricing' }
 const waitingUser: PageAccessRequest = { kind: 'waiting', tabId: 43, url: 'https://docs.example.org/x', chip: false }
@@ -10,6 +16,13 @@ const waitingSearch: PageAccessRequest = {
 	url: 'https://www.google.com/search?q=x',
 	chip: false,
 	source: 'search',
+}
+const update: PageAccessRequest = {
+	kind: 'update',
+	tabId: 45,
+	url: 'https://example.com/pricing',
+	pageHandle: 'p1',
+	canReplace: true,
 }
 
 describe('describePageAccess', () => {
@@ -52,7 +65,48 @@ describe('describePageAccess', () => {
 		expect(copy.message.indexOf('Add to chat')).toBeLessThan(copy.message.indexOf('Continue'))
 	})
 
-	it('names both buttons the panel renders', () => {
-		expect(PAGE_ACCESS_LABELS).toEqual({ continue: 'Continue', cancel: 'Cancel' })
+	it('names the buttons the panel renders', () => {
+		expect(PAGE_ACCESS_LABELS).toEqual({
+			continue: 'Continue',
+			cancel: 'Cancel',
+			replace: 'Replace',
+			copy: 'Add a copy',
+			version: 'Add a new version',
+		})
+	})
+
+	it('asks which version to keep when the toolbar is pressed on a page already here', () => {
+		const copy = describePageAccess(update, 'example.com')
+		expect(copy.message).toContain('p1')
+		expect(copy.choices.map((choice) => choice.choice)).toEqual(['replace', 'copy', 'cancel'])
+		// Replace is what the click most likely meant, so it is the primary action.
+		expect(copy.choices.find((choice) => choice.primary)?.choice).toBe('replace')
+	})
+
+	it('offers only a new version once the page has reached a turn', () => {
+		// Replacing it would rewrite what an earlier turn already sent, which is the one thing
+		// the transcript may never do.
+		const copy = describePageAccess({ ...update, canReplace: false }, 'example.com')
+		expect(copy.choices.map((choice) => choice.choice)).toEqual(['copy', 'cancel'])
+		expect(copy.choices[0]?.label).toBe(PAGE_ACCESS_LABELS.version)
+		expect(copy.message).toContain('/live/p1.md')
+	})
+})
+
+describe('describeAddTitle', () => {
+	it('names the page a click would capture', () => {
+		expect(describeAddTitle({ title: 'Example Pricing' }, true)).toBe('Add “Example Pricing” to this chat')
+	})
+
+	it('keeps the plain sentence when nothing is on screen to name', () => {
+		expect(describeAddTitle(null, true)).toBe('Add the page you are reading to this chat')
+	})
+
+	it('blames the missing capability rather than an empty page when nothing can capture', () => {
+		// With no worker a tab is never tracked, so the button is disabled either way. The old
+		// sentence then read as "you have no page open", which sends the user looking for one.
+		expect(describeAddTitle(null, false)).toBe(PAGE_CAPTURE_UNAVAILABLE.addTitle)
+		expect(describeAddTitle({ title: 'Example Pricing' }, false)).toBe(PAGE_CAPTURE_UNAVAILABLE.addTitle)
+		expect(PAGE_CAPTURE_UNAVAILABLE.addTitle).toMatch(/browser extension/)
 	})
 })

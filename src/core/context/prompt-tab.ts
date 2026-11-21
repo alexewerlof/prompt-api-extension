@@ -11,6 +11,7 @@
  */
 
 import type { PromptTab } from '../types'
+import { isLivePath, livePath, liveTabPath } from '../fs/live'
 
 /** Heading of the static note in the system prompt, beside `## MCP tools`. */
 export const OPEN_TAB_HEADER = '## Open tab'
@@ -42,11 +43,12 @@ function oneLine(value: string, limit: number): string {
 export function renderPromptTab(tab: PromptTab): string {
 	const title = oneLine(tab.title, MAX_TITLE_CHARS) || '(untitled)'
 	const url = oneLine(tab.url, MAX_URL_CHARS)
+	const read = tab.liveFile ? `, reading ${tab.liveFile}` : ''
 	const place = tab.pageHandle
-		? `in this chat as ${tab.pageHandle}`
+		? `in this chat as ${tab.pageHandle}${read}`
 		: tab.siteHandle
 			? `not in this chat; ${tab.siteHandle} is from the same site`
-			: 'not in this chat'
+			: `not in this chat${read}`
 	return `[Open tab: "${title}" ${url} — ${place}]`
 }
 
@@ -66,6 +68,9 @@ export function describeOpenTabHint(options: { toolsEnabled: boolean }): string 
 	if (options.toolsEnabled) {
 		lines.push(
 			'When the line names a handle, that page’s block in the conversation names the file it is read at: `toc -s "## Heading" <path>` for a section, or `toc <path>` for its headings.',
+			// The live file is the reason a page does not have to be added twice: the block is a
+			// capture, and this is the page as it is now.
+			`A line that also says \`reading ${livePath('p1')}\` means the page is connected: that file is its text as it is *now*, read with the shell like any other document. ${liveTabPath()} is the same thing for the page on screen when the chat does not hold it, so use it when the question is about the page in front of the user at this moment.`,
 			'Otherwise you know only its title and URL: `read_page` with that `url` opens the page and asks the user for permission to read it, or ask the user to add the page to the chat.',
 			// The same-site page is related, not the same: reading it instead of the open tab is
 			// the wrong source, which is the failure this sentence exists to prevent.
@@ -90,12 +95,16 @@ export function normalizePromptTab(value: unknown): PromptTab | undefined {
 	const url = record.url.trim()
 	if (!url) return undefined
 	const tab: PromptTab = { title: record.title, url }
+	// A live file is validated, not trusted: a note that named an arbitrary path would be a way
+	// to read anything on the tree with `cat`, and a chat is replayed verbatim for ever.
+	const liveFile = typeof record.liveFile === 'string' && isLivePath(record.liveFile) ? record.liveFile : undefined
 	const handle = handleOf(record.pageHandle)
 	// The exact page wins: a note that names both would offer a related page as the better
 	// source for a page the chat demonstrably holds.
-	if (handle) return { ...tab, pageHandle: handle }
+	if (handle) return liveFile ? { ...tab, pageHandle: handle, liveFile } : { ...tab, pageHandle: handle }
 	const site = handleOf(record.siteHandle)
-	return site ? { ...tab, siteHandle: site } : tab
+	if (site) return { ...tab, siteHandle: site }
+	return liveFile ? { ...tab, liveFile } : tab
 }
 
 /** A handle worth naming, or nothing: `p` alone would read as a page that cannot exist. */

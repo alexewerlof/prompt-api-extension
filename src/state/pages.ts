@@ -1,6 +1,7 @@
 import { Store } from '../core/store'
 import { pageHandle } from '../core/context/page-block'
 import { isPaste } from '../core/paste'
+import { sameDocument } from '../core/page-url'
 import type { PageSnapshot } from '../core/types'
 import { persistChatEvents } from './chat-log'
 import { deletePages } from './database'
@@ -72,29 +73,20 @@ export async function removePage(page: PageSnapshot): Promise<boolean> {
 	return true
 }
 
-/** Two spellings of the same document: the hash never reaches the server, and a
- * trailing slash is optional. */
-function documentKey(url: string): string {
-	try {
-		const parsed = new URL(url)
-		return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}${parsed.search}`
-	} catch {
-		return url
-	}
-}
-
 /**
  * The page of this chat already showing `url`, if any.
  *
  * Only the selection path asks: a quote reuses the page it came from, so selecting five
  * passages on one page adds one page and five quotes. An explicit add ignores this and
  * captures again, which is how a chat ends up holding two versions of one page.
+ *
+ * The comparison is `sameDocument` from `core/page-url.ts` — one rule, shared with the worker,
+ * so a page can never be one document to the chat and two to the toolbar badge.
  */
 export function findAttachedPage(url: string, pages: PageSnapshot[] = pagesStore.get()): PageSnapshot | undefined {
 	if (!url) return undefined
-	const key = documentKey(url)
 	// A paste has no address, so it can never be the page a URL names.
-	return pages.find((page) => !isPaste(page) && documentKey(page.url) === key)
+	return pages.find((page) => !isPaste(page) && sameDocument(page.url, url))
 }
 
 /**

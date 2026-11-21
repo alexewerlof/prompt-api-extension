@@ -62,10 +62,11 @@ export async function run(ctx) {
 		assert.equal(firstTurn.role, 'user')
 		assert.equal(firstTurn.content.match(NOTE)?.[3], 'not in this chat')
 
-		// The page joined between the prompts, so the next note points at its handle.
+		// The page joined between the prompts, so the next note points at its handle — and at the
+		// file it is read at now, because adding it also left the live bridge in the tab.
 		const secondTurn = second.messages.at(-1)
 		assert.equal(secondTurn.role, 'user')
-		assert.equal(secondTurn.content.match(NOTE)?.[3], 'in this chat as p1')
+		assert.equal(secondTurn.content.match(NOTE)?.[3], 'in this chat as p1, reading /live/p1.md')
 
 		// The open tab is a sibling of that page, so the note names it as related instead of
 		// leaving the model to open another tab for what it already has.

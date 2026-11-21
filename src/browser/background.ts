@@ -2,11 +2,16 @@ import { AppError, toAppError } from '../providers/errors'
 import { readPendingOmniboxPrompt, normalizeOmniboxPrompt, OMNIBOX_SUGGESTION } from '../core/omnibox'
 import type { OmniboxPrompt } from '../core/omnibox'
 import { markdownViewPath } from '../core/markdown-view'
-import { delay } from '../core/util'
+import { delay, isHttpUrl } from '../core/util'
+import { documentKey, sameDocument } from '../core/page-url'
 import { planSearch, readSearchTab, SEARCH_TABS_KEY, withSearchTab } from '../core/search'
+import { hasHostAccess } from '../platform/permissions'
 import { ensureInstallStamp, recordSessionStart } from '../state/boot'
 import { CONTEXT_MENU_ITEMS, MENU_ADD, MENU_MARKDOWN } from './menus'
 import { extractPageInPageContext } from 'virtual:lbai-extractor'
+import { installLiveBridge } from 'virtual:lbai-live'
+import { badgeFor, badgeState, type BadgeFacts } from './badge'
+import { liveRequest, type LiveRequest } from './live/messages'
 import type { InjectResult } from './extract/inject/types'
 import {
 	EVENT_FLAG,
@@ -15,6 +20,7 @@ import {
 	type BackgroundRequest,
 	type BackgroundResponse,
 	type FocusPageResult,
+	type PendingPageAdd,
 	type SearchDisposition,
 	type SearchResult,
 	type TabInfo,
@@ -57,33 +63,46 @@ async function ensureToolbarAddsPage(): Promise<void> {
  * Tabs the user asked to add, drained by the panel as it opens. Kept in memory so a
  * panel that loads immediately can take them without racing the storage write, and in
  * session storage so a restarted worker can still answer.
+ *
+ * The gesture travels with the tab: the panel has to know whether the click was the context
+ * menu's "Add to chat" (an explicit add, always captured) or the toolbar button (a click on a
+ * page that may already be in the chat, which asks instead). Both gestures grant `activeTab`,
+ * so both can also leave a live bridge behind.
  */
-let pendingPageTabs: number[] = []
+let pendingPageAdds: PendingPageAdd[] = []
 
-function queuePageTab(tabId: number): void {
-	// Adding the same tab twice is a no-op, not a duplicate page.
-	pendingPageTabs = [...pendingPageTabs.filter((id) => id !== tabId), tabId]
+function queuePageTab(tabId: number, via: PendingPageAdd['via']): void {
+	// Adding the same tab twice is a no-op, not a duplicate page; the later gesture wins,
+	// because it is the one the user most recently meant.
+	pendingPageAdds = [...pendingPageAdds.filter((entry) => entry.tabId !== tabId), { tabId, via }]
 	// Fire and forget: never await before opening the panel.
-	chrome.storage.session.set({ [PENDING_PAGES_KEY]: pendingPageTabs }).catch(() => {
+	chrome.storage.session.set({ [PENDING_PAGES_KEY]: pendingPageAdds }).catch(() => {
 		// `storage.session` is unavailable in some forks; memory still works.
 	})
 }
 
-async function takePendingPageTabs(): Promise<number[]> {
-	const fromMemory = pendingPageTabs
-	pendingPageTabs = []
+async function takePendingPageAdds(): Promise<PendingPageAdd[]> {
+	const fromMemory = pendingPageAdds
+	pendingPageAdds = []
 	if (fromMemory.length > 0) {
 		chrome.storage.session.remove(PENDING_PAGES_KEY).catch(() => {})
 		return fromMemory
 	}
 	try {
 		const stored = await chrome.storage.session.get(PENDING_PAGES_KEY)
-		const tabIds = stored[PENDING_PAGES_KEY]
+		const entries = stored[PENDING_PAGES_KEY]
 		await chrome.storage.session.remove(PENDING_PAGES_KEY)
-		return Array.isArray(tabIds) ? tabIds.filter((id): id is number => typeof id === 'number') : []
+		return Array.isArray(entries) ? entries.filter(isPendingPageAdd) : []
 	} catch {
 		return []
 	}
+}
+
+/** A stored entry from this build or none: the shape is read strictly, never guessed. */
+function isPendingPageAdd(value: unknown): value is PendingPageAdd {
+	if (!value || typeof value !== 'object') return false
+	const entry = value as Partial<PendingPageAdd>
+	return typeof entry.tabId === 'number' && (entry.via === 'toolbar' || entry.via === 'menu')
 }
 
 /**
@@ -170,8 +189,11 @@ function addFromMenu(
 ): void {
 	log('add page requested for tab', tabId)
 	openPanel(windowId)
-	queuePageTab(tabId)
-	void broadcast({ type: 'page.add', tabId })
+	// The page stays connected after the capture, so a later question can read it as it is
+	// then without a second gesture. Best effort: an add whose bridge failed is still an add.
+	void ensureLiveBridge(tabId)
+	queuePageTab(tabId, 'menu')
+	void broadcast({ type: 'page.add', tabId, via: 'menu' })
 	if (selection) void broadcast({ type: 'selection.add', tabId, ...selection })
 }
 
@@ -180,8 +202,13 @@ function addFromMenu(
  *
  * Clicking the action is one of the gestures that grants `activeTab`, so the page is
  * captured exactly as a context-menu add would capture it — no site permission is asked
- * for. A restricted page (an internal one, or a file) has nothing to extract, so there the
- * button only opens the panel, which is still more useful than doing nothing.
+ * for.
+ *
+ * A restricted page (an internal one, a file, a PDF) has nothing to extract, and its badge is
+ * painted as a **disabled** action, so in the steady state this handler never runs there: that
+ * is the point of disabling it. The branch below is the one case where it still can — a tab
+ * whose badge was never painted, so the button is still live — and opening the panel is the
+ * most useful thing left to do.
  *
  * The open has to start inside the gesture, before anything is awaited; the tab is queued
  * and the panel nudged in the same tick, and a fallback tab is opened only when the panel
@@ -204,8 +231,11 @@ function addFromToolbar(tab: chrome.tabs.Tab | undefined): void {
 		},
 	)
 
-	queuePageTab(tab.id)
-	void broadcast({ type: 'page.add', tabId: tab.id }).then((delivered) => {
+	// The click is the gesture that grants `activeTab`, so it is also the moment to leave the
+	// page connected — and the badge turns green for its own reason, which is that it is true.
+	void ensureLiveBridge(tab.id)
+	queuePageTab(tab.id, 'toolbar')
+	void broadcast({ type: 'page.add', tabId: tab.id, via: 'toolbar' }).then((delivered) => {
 		if (delivered) return
 		void opening.then((opened) => {
 			if (!opened) void openPanelTab()
@@ -398,6 +428,254 @@ async function runExtraction(tabId: number | undefined, mode: 'page' | 'selectio
 	}
 }
 
+/* ---------------------------------------------------------------- live bridge */
+
+/**
+ * Whether a tab can hold the live bridge: a real page, not a browser or extension one.
+ *
+ * The same test extraction makes, kept beside it so "can I read this tab" has one answer on
+ * the badge and on the capture. A `file:` page is excluded for the same reason the manifest
+ * never asks for it.
+ */
+function canCarryBridge(url: string | undefined): url is string {
+	return Boolean(url) && isHttpUrl(url) && !RESTRICTED_URL.test(url)
+}
+
+/**
+ * Put the bridge into a tab and report whether it took.
+ *
+ * It needs `activeTab` or a host grant, which every caller already has: a gesture just
+ * happened, or the origin is already allowed. A restricted page and a page that refuses the
+ * injection both answer false, because to a caller they are the same fact.
+ */
+async function ensureLiveBridge(tabId: number): Promise<boolean> {
+	try {
+		const results = await chrome.scripting.executeScript({
+			target: { tabId },
+			func: installLiveBridge,
+		} as unknown as chrome.scripting.ScriptInjection)
+		return Boolean(results[0]?.result)
+	} catch (error) {
+		log('the page did not accept the live bridge', error)
+		return false
+	}
+}
+
+/** A page that answers is a page that is connected; one that does not is one to add again. */
+const LIVE_TIMEOUT_MS = 500
+
+function askLive<T>(message: LiveRequest, tabId: number) {
+	return new Promise<T | undefined>((resolve) => {
+		const timer = setTimeout(() => resolve(undefined), LIVE_TIMEOUT_MS)
+		chrome.tabs.sendMessage(tabId, message).then(
+			(answer: unknown) => {
+				clearTimeout(timer)
+				resolve(answer as T | undefined)
+			},
+			() => {
+				// No receiver at all: the document changed, or the bridge was never installed.
+				clearTimeout(timer)
+				resolve(undefined)
+			},
+		)
+	})
+}
+
+/**
+ * Whether the page in this tab answers, *and* is the document the tab is showing.
+ *
+ * The address check is the part that keeps the badge honest. A tab can hold a document the
+ * bridge answered from a moment ago — a restored page, a prerendered one, a frame that kept a
+ * listener — and a colour that described a different document is exactly the kind of lie a
+ * reader cannot see. So the answer has to name the address the tab is on.
+ */
+async function probeBridge(tabId: number, url: string | undefined): Promise<boolean> {
+	if (!canCarryBridge(url)) return false
+	const answer = await askLive<{ url?: string }>(liveRequest('live.ping'), tabId)
+	return sameDocument(answer?.url, url)
+}
+
+/* ------------------------------------------------------- the chat's page list */
+
+/**
+ * The addresses the open chat holds.
+ *
+ * The panel owns membership — it is the chat — so the worker is told rather than guessing, and
+ * keeps the copy in `chrome.storage.session` so a worker that slept still knows which symbol to
+ * paint. Nothing here decides what a page is; it only remembers the list the panel last sent.
+ */
+const CHAT_PAGES_KEY = 'chatPageUrls'
+let chatPageUrls: string[] = []
+let chatPagesLoaded = false
+
+async function chatPages(): Promise<string[]> {
+	if (chatPagesLoaded) return chatPageUrls
+	chatPagesLoaded = true
+	try {
+		const stored = await chrome.storage.session.get(CHAT_PAGES_KEY)
+		const urls = stored[CHAT_PAGES_KEY]
+		if (Array.isArray(urls)) chatPageUrls = urls.filter((url): url is string => isHttpUrl(url))
+	} catch {
+		// No session store: every page reads as "not in this chat", and a click asks for real.
+	}
+	return chatPageUrls
+}
+
+async function rememberChatPages(urls: string[]): Promise<void> {
+	chatPageUrls = urls.filter((url): url is string => isHttpUrl(url))
+	chatPagesLoaded = true
+	try {
+		await chrome.storage.session.set({ [CHAT_PAGES_KEY]: chatPageUrls })
+	} catch {
+		// The in-memory copy still answers; the stored one only has to survive a worker sleep.
+	}
+}
+
+/** Whether the open chat holds this page. The one place that question is answered here. */
+function inChat(url: string | undefined, urls: string[]): boolean {
+	return urls.some((entry) => sameDocument(entry, url))
+}
+
+/**
+ * Paint the badge for one tab, and say in the log why.
+ *
+ * The facts are passed whole, so a call site cannot state one and forget the other. Nothing is
+ * remembered about *presence*: the tab is the source of truth, and a badge that disagrees with
+ * the page is worse than no badge. The reason travels with the log line because "the badge was
+ * wrong" is otherwise a report nobody can reproduce.
+ *
+ * The action's enabled state is painted here too, and only here: `disable` is per tab and does
+ * not undo itself, so every paint has to state it both ways — otherwise a tab would stay dead
+ * after the user navigated to a page that *can* be read. Keeping it beside the badge is what
+ * makes "what this button says" one decision rather than two that can disagree.
+ */
+async function paintBadge(tabId: number, facts: BadgeFacts, why: string): Promise<void> {
+	const state = badgeState(facts)
+	const spec = badgeFor(state)
+	log('badge', state, `tab ${tabId}`, why)
+	try {
+		// `enable`/`disable` are Chrome 88+; a fork without them still gets the badge.
+		if (spec.disabled) await chrome.action.disable?.(tabId)
+		else await chrome.action.enable?.(tabId)
+		await chrome.action.setBadgeBackgroundColor({ tabId, color: spec.color })
+		await chrome.action.setBadgeText({ tabId, text: spec.text })
+		await chrome.action.setTitle({ tabId, title: spec.title })
+	} catch {
+		// The tab closed between the event and the paint; there is no badge to correct.
+	}
+}
+
+/** Probe the tab, then paint it. The default path for anything that is not a fresh injection. */
+async function refreshBadge(tabId: number, url: string | undefined): Promise<void> {
+	const member = inChat(url, await chatPages())
+	if (!canCarryBridge(url)) {
+		await paintBadge(tabId, { readable: false, live: false, member }, 'a page the extension cannot read')
+		return
+	}
+	const live = await probeBridge(tabId, url)
+	await paintBadge(tabId, { readable: true, live, member }, live ? 'the page answered' : 'the page did not answer')
+}
+
+/**
+ * Every tab, painted for a fresh browser session.
+ *
+ * Presence is unknown until a tab answers, so each is painted orange and the tick or plus on a
+ * granted site is corrected when the tab is next activated. Painting green here would be a
+ * claim nothing had checked yet.
+ */
+async function paintEveryTab(): Promise<void> {
+	const urls = await chatPages()
+	const tabs = await chrome.tabs.query({}).catch(() => [])
+	for (const tab of tabs) {
+		if (tab.id === undefined) continue
+		const readable = canCarryBridge(tab.url)
+		const member = readable && inChat(tab.url, urls)
+		await paintBadge(tab.id, { readable, live: false, member }, 'a fresh browser session')
+	}
+}
+
+/** Tabs the badge was never able to paint from an event: the browser's own start. */
+function paintOnStartup(): void {
+	void paintEveryTab()
+}
+
+/**
+ * A tab came into view: ask it what it is, and paint the answer.
+ *
+ * Asking rather than remembering is the whole design. A badge that was right before the
+ * worker slept is still right afterwards, because the page is what was asked — and a tab
+ * whose document changed is repainted the moment it is looked at.
+ */
+chrome.tabs.onActivated.addListener((info) => {
+	void (async () => {
+		const tab = await chrome.tabs.get(info.tabId).catch(() => undefined)
+		await refreshBadge(info.tabId, tab?.url)
+	})()
+})
+
+/**
+ * The address each tab's badge was painted for, so one route change costs one repaint.
+ *
+ * A history-driven site can rewrite the address several times for one screen — a redirect that
+ * normalises the path, a router that lands on `/index` and then on `/` — and each of those
+ * would otherwise re-probe the page for the same answer.
+ */
+const paintedFor = new Map<number, string | null>()
+
+chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
+	if (change.status === 'loading') {
+		// A new document is arriving: it holds no script yet, whatever the old one answered.
+		void paintBadge(
+			tabId,
+			{ readable: canCarryBridge(tab.url), live: false, member: false },
+			'a new document is loading',
+		)
+		return
+	}
+	if (change.status === 'complete') {
+		void (async () => {
+			const url = tab.url
+			if (!canCarryBridge(url)) {
+				await paintBadge(
+					tabId,
+					{ readable: false, live: false, member: false },
+					'a page the extension cannot read',
+				)
+				return
+			}
+			// The one case re-injection costs the user nothing: a permanent grant is already there,
+			// so a page the chat can read stays connected across a navigation. A tab that only ever
+			// had `activeTab` gives it up on navigation, which is why the badge then says orange.
+			if (await hasHostAccess(url)) {
+				const live = await ensureLiveBridge(tabId)
+				const member = inChat(url, await chatPages())
+				await paintBadge(
+					tabId,
+					{ readable: true, live, member },
+					'this site is granted, so the page was connected again',
+				)
+				return
+			}
+			await refreshBadge(tabId, url)
+		})()
+		return
+	}
+	if (!change.url) return
+	// A route change keeps the document — and the script — but it is a *different page*, so which
+	// chat holds it can change where presence cannot. This is the case that made a tick look
+	// right on a site with no page in the chat: the router moved, the script stayed.
+	void (async () => {
+		const key = documentKey(tab.url)
+		if (paintedFor.get(tabId) === key) return
+		paintedFor.set(tabId, key)
+		await refreshBadge(tabId, tab.url)
+	})()
+})
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+	paintedFor.delete(tabId)
+})
+
 /* ---------------------------------------------------------------- RPC handlers */
 
 /** `chrome.search` is Chrome 87+/Edge only and missing in some forks. */
@@ -516,21 +794,9 @@ async function searchTarget(
 	}
 }
 
-/** Same page, hash included. */
+/** Same page, hash included: the exact address a card was told about. */
 function sameUrl(current: string | undefined, target: string): boolean {
 	return Boolean(current) && current === target
-}
-
-/** Same page, ignoring the fragment, so a card still finds the tab on another anchor. */
-function sameDocument(current: string | undefined, target: string): boolean {
-	if (!current) return false
-	try {
-		const left = new URL(current)
-		const right = new URL(target)
-		return left.origin === right.origin && left.pathname === right.pathname && left.search === right.search
-	} catch {
-		return false
-	}
 }
 
 async function activateTab(tab: chrome.tabs.Tab): Promise<void> {
@@ -580,10 +846,40 @@ async function focusPage(tabId: number | undefined, url: string): Promise<FocusP
 	return { tabId: created.id, opened: true }
 }
 
+/**
+ * The open tab showing `url`, preferring the exact address over the same document.
+ *
+ * A page is read live by address rather than by tab id, because the panel keeps the address
+ * and a tab can be closed and reopened between the capture and the question. The two
+ * comparisons are the ones a card already uses, so "the same page" has one definition here.
+ */
+async function liveTabFor(url: string): Promise<number | undefined> {
+	const tabs = await chrome.tabs.query({}).catch(() => [])
+	const match = tabs.find((tab) => sameUrl(tab.url, url)) ?? tabs.find((tab) => sameDocument(tab.url, url))
+	return match?.id
+}
+
+/**
+ * Read a page as it is now, through the bridge in its tab.
+ *
+ * The answer is the same `InjectResult` a capture gets, because the bridge runs the same
+ * extractor and the panel converts it the same way. Reading is the only thing this does: it
+ * writes nothing, adds no page, and asks for no permission — messaging a script we put in
+ * the document needs none. A page with no bridge is `live: false`, which the caller turns
+ * into the capture plus a line saying why.
+ */
+async function readLive(url: string): Promise<{ live: boolean; result?: InjectResult }> {
+	const tabId = await liveTabFor(url)
+	if (tabId === undefined) return { live: false }
+	const result = await askLive<InjectResult>(liveRequest('live.extract'), tabId)
+	if (!result?.url) return { live: false }
+	return { live: true, result }
+}
+
 async function handleRequest(request: BackgroundRequest): Promise<unknown> {
 	switch (request.type) {
 		case 'page.pending':
-			return { tabIds: await takePendingPageTabs() }
+			return { pages: await takePendingPageAdds() }
 		case 'prompt.pending':
 			return { prompt: await takePendingOmniboxPrompt() }
 		case 'page.focus':
@@ -592,6 +888,44 @@ async function handleRequest(request: BackgroundRequest): Promise<unknown> {
 			return readTabInfo(request.tabId)
 		case 'tab.extract':
 			return runExtraction(request.tabId, 'page')
+		case 'tab.live.install': {
+			const info = await readTabInfo(request.tabId)
+			const live = await ensureLiveBridge(info.id)
+			if (request.urls) await rememberChatPages(request.urls)
+			// The panel asked because it just captured this page, so the badge can be painted
+			// from what the injection returned rather than from a second question.
+			await paintBadge(
+				info.id,
+				{ readable: true, live, member: inChat(info.url, await chatPages()) },
+				live ? 'the capture connected the page' : 'the page refused the bridge',
+			)
+			return { live, url: info.url, title: info.title }
+		}
+		case 'tab.live.refresh': {
+			// The panel asks for this on every tab event and every page add/remove, so the badge
+			// follows the page even if the worker's own event was missed while it was asleep — and
+			// it carries the chat's pages, because membership is the panel's fact to state.
+			if (request.urls) await rememberChatPages(request.urls)
+			const tab =
+				request.tabId === undefined
+					? (await chrome.tabs.query({ active: true, currentWindow: true }))[0]
+					: await chrome.tabs.get(request.tabId).catch(() => undefined)
+			if (tab?.id === undefined) return { live: false }
+			const readable = canCarryBridge(tab.url)
+			const live = readable && (await probeBridge(tab.id, tab.url))
+			await paintBadge(
+				tab.id,
+				{ readable, live, member: inChat(tab.url, await chatPages()) },
+				'the panel refreshed it',
+			)
+			return { live }
+		}
+		case 'tab.live.state': {
+			const tabId = await liveTabFor(request.url)
+			return { live: tabId !== undefined && (await probeBridge(tabId, request.url)) }
+		}
+		case 'tab.live.read':
+			return readLive(request.url)
 		case 'tab.selection': {
 			const result = await runExtraction(request.tabId, 'selection')
 			return { text: result.selection }
@@ -674,6 +1008,9 @@ chrome.runtime.onInstalled.addListener((details) => {
 	void ensureInstallStamp()
 	createMenus()
 	void ensureToolbarAddsPage()
+	// An update replaces every script the previous build left in a page, so the sweep is what
+	// stops a `✓` from outliving the bridge that earned it.
+	paintOnStartup()
 })
 chrome.runtime.onStartup.addListener(() => {
 	log('browser startup')
@@ -681,6 +1018,7 @@ chrome.runtime.onStartup.addListener(() => {
 	void recordSessionStart()
 	createMenus()
 	void ensureToolbarAddsPage()
+	paintOnStartup()
 })
 
 // The action has no `default_popup`, so a click reaches this listener instead. It is

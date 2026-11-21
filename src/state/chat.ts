@@ -38,9 +38,17 @@ import { AppError, toAppError } from '../providers/errors'
 import { buildProviderOptions, createLanguageModel } from '../providers/registry'
 import { ensureProviderReachable } from '../providers/probe'
 import { settingsStore } from './settings'
-import { requestApproval, recordToolTab, attachTabForTool, refreshActiveTab } from './browser'
+import {
+	requestApproval,
+	recordToolTab,
+	attachTabForTool,
+	dismissPageAccess,
+	pageIsLive,
+	refreshActiveTab,
+} from './browser'
 import { runShellCommand } from './fs/shell'
 import { reconcileChatDirectories } from './fs/fs'
+import { livePath, liveTabPath } from '../core/fs/live'
 import { groupConversationTab } from './tab-group'
 import { memoryAccess, memoryStore } from './memory'
 import { buildMcpTools, enabledMcpServers, mcpWarningsStore, type McpToolBundle } from './mcp'
@@ -67,7 +75,7 @@ import {
 	restorePromptFront,
 	takeNextQueuedPrompt,
 } from './queue'
-import { pendingAgentStore, pendingSkillsStore } from './composer'
+import { addPageErrorStore, pendingAgentStore, pendingSkillsStore } from './composer'
 
 /** Drop a pending agent or skills choice, so the chat on screen is what the composer shows. */
 function clearPendingSelection(): void {
@@ -372,6 +380,12 @@ export async function newChat(): Promise<void> {
 	queuePausedStore.set(false)
 	// A cap offer belongs to the answer that hit it, not to a chat opened afterwards.
 	stepLimitStore.set(null)
+	// A page-access question names a page handle of the chat that was on screen — "replace p1,
+	// or add a copy?" — so it is withdrawn with the chat. Cancelling settles anything that was
+	// waiting on the answer, which is what pressing Cancel would have done. An add error is the
+	// same kind of leftover: it says something about an action in the chat that is gone.
+	await dismissPageAccess()
+	addPageErrorStore.set(null)
 	runStore.set({ status: 'idle' })
 	refreshContext()
 }
@@ -406,6 +420,10 @@ export async function openConversation(id: string): Promise<void> {
 		queuePausedStore.set(false)
 		// Same for a cap offer: it names answer on another transcript.
 		stepLimitStore.set(null)
+		// And the same for the page-access box, which names a page handle of the chat being
+		// replaced; its Continue would add the page to the wrong conversation.
+		await dismissPageAccess()
+		addPageErrorStore.set(null)
 		runStore.set({ status: 'idle', ...(adopted.notice ? { error: adopted.notice } : {}) })
 		refreshContext()
 	} finally {
@@ -1181,8 +1199,22 @@ async function promptTab(): Promise<PromptTab | undefined> {
 	if (!tab) return undefined
 	const note: PromptTab = { title: tab.title, url: tab.url }
 	const attached = findAttachedPage(tab.url)
-	if (attached) return { ...note, pageHandle: attached.handle }
+	// Whether the page answers decides what the note can promise. It is asked once here, and
+	// the answer is what makes the difference between "read this file" and "ask the user".
+	const live = await pageIsLive(tab.url)
+	if (attached) {
+		// A page whose tab still answers can be read as it is now, which is what makes a second
+		// add unnecessary: the note names `/live/<handle>.md` and the turn carries one more clause.
+		return live
+			? { ...note, pageHandle: attached.handle, liveFile: livePath(attached.handle) }
+			: { ...note, pageHandle: attached.handle }
+	}
 	const sameSite = findSameSitePage(tab.url)
+	// The page on screen is not in this chat, but it is connected: its current text is a file
+	// too, so the answer does not have to cost a new tab and a permission the user would be
+	// asked for and could refuse. It beats the same-site hint, because an actual read is a
+	// better answer than a suggestion — following a link inside a site lands exactly here.
+	if (live) return { ...note, liveFile: liveTabPath() }
 	return sameSite ? { ...note, siteHandle: sameSite.handle } : note
 }
 

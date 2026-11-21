@@ -86,6 +86,15 @@ export interface PromptTab {
 	/** The handle of the page this chat already holds for that URL, e.g. `p1`. */
 	pageHandle?: string
 	/**
+	 * The live file that holds this page as it is *now*, e.g. `/live/p1.md`.
+	 *
+	 * A page block is frozen at capture; this is how a turn says where today's version is read,
+	 * which is what makes a second add unnecessary. `/live/p1.md` is the page the chat holds,
+	 * `/live/tab.md` is the page on screen when the chat does not hold it. It rides the message
+	 * like the rest of the note, so nothing already sent moves when the page goes stale.
+	 */
+	liveFile?: string
+	/**
 	 * The handle of a page this chat holds from the same site, when this exact page is not in
 	 * it. A related page is often enough to answer, and it is already here — reading it costs
 	 * nothing, while a `url` read opens a tab and asks for a grant.

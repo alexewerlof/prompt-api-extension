@@ -5,16 +5,22 @@ import {
 	extractTab,
 	focusPage as focusPageInBrowser,
 	getTabInfo,
+	installPageBridge,
 	onBackgroundEvent,
+	pageIsLive as pageIsLiveInBrowser,
+	readLiveTab,
+	refreshTabBadge as refreshTabBadgeInBrowser,
 	takePendingOmniboxPrompt,
 	takePendingPages,
 } from '../browser/client'
 import { processExtraction } from '../browser/extract/pipeline'
 import type { TabAttachment } from '../browser/tools'
-import type { TabInfo } from '../browser/protocol'
+import type { PendingPageAdd, TabInfo } from '../browser/protocol'
 import type { TabEntry } from './fs/providers'
+import { isPaste } from '../core/paste'
 import { isHttpUrl } from '../core/util'
 import { getChrome } from '../platform/chrome'
+import { pagesStore } from './pages'
 import { groupConversationTab } from './tab-group'
 
 /**
@@ -128,6 +134,8 @@ export function initActiveTabTracking(): () => void {
 		void refreshActiveTab()
 		// `active` and the tab's `lastAccessed` are both decided by this event.
 		void refreshOpenTabs()
+		// The badge describes the tab on screen, so the surface that switched to it repaints it.
+		void refreshTabBadge()
 	}
 	// A tab keeps its id across a navigation but changes the origin the add button asks
 	// access for, so both the new URL and the end of the load re-read it. The end of the load
@@ -135,7 +143,16 @@ export function initActiveTabTracking(): () => void {
 	// `/proc/tabs` read would still say `loading` for a page that is already readable.
 	const onUpdated = (_tabId: number, info: { url?: string; status?: string }) => {
 		if (info.url || info.status === 'complete') void refreshActiveTab()
-		if (info.status === 'complete') void refreshOpenTabs()
+		if (info.status === 'complete') {
+			void refreshOpenTabs()
+			// A load that just finished is the moment a badge can be out of date.
+			void refreshTabBadge()
+			return
+		}
+		// A route change keeps the document and the script, but it is a different page — so which
+		// chat holds it can change where presence cannot. Asking the worker is what turns that into
+		// a repaint; the worker remembers the address it last painted, so one move costs one paint.
+		if (info.url) void refreshTabBadge()
 	}
 	// The list `/proc/tabs` renders has to follow tabs opening and closing, or a model that
 	// reads it would work from the set that existed when the panel booted.
@@ -143,6 +160,8 @@ export function initActiveTabTracking(): () => void {
 
 	void refreshActiveTab()
 	void refreshOpenTabs()
+	// A panel that opens on a stale tick corrects it before the user reads it.
+	void refreshTabBadge()
 	chromeApi.tabs.onActivated?.addListener(onActivated)
 	chromeApi.tabs.onUpdated?.addListener(onUpdated)
 	chromeApi.tabs.onCreated?.addListener(onTabListChanged)
@@ -190,6 +209,39 @@ export function bindTabAttach(handler: TabAttachHandler): void {
 export function attachTabForTool(tabId: number, signal?: AbortSignal, source?: PageSource): Promise<TabAttachment> {
 	if (!tabAttachHandler) return Promise.resolve({ attached: false, reason: 'The panel is still starting up.' })
 	return tabAttachHandler(tabId, signal, source)
+}
+
+/**
+ * How the page-access question is withdrawn, bound at boot.
+ *
+ * The box asks about a page of *one* chat — "replace p1, or add a copy?" — so a chat switch
+ * makes the question meaningless: `p1` names a page of a conversation the panel is no longer
+ * showing, and the actions would act on it. The same cycle as the tab attach above applies
+ * (`bootstrap` imports `chat`), so the handler is handed over instead of imported.
+ */
+type PageAccessDismissHandler = () => Promise<void>
+
+let pageAccessDismissHandler: PageAccessDismissHandler | null = null
+
+export function bindPageAccessDismiss(handler: PageAccessDismissHandler): void {
+	pageAccessDismissHandler = handler
+}
+
+/**
+ * Withdraw the page-access question, because the chat it was about is gone.
+ *
+ * `cancelPageAccess` does the whole job — closes the box, takes back the address-bar chip and
+ * settles a tool that was parked on the answer — so this is the same decision as pressing
+ * Cancel, which is what the user would have to do by hand otherwise. Never throws: a question
+ * that could not be withdrawn must not stop a chat from opening.
+ */
+export async function dismissPageAccess(): Promise<void> {
+	if (!pageAccessDismissHandler) return
+	try {
+		await pageAccessDismissHandler()
+	} catch (error) {
+		console.warn('[lbai] could not withdraw the page request', error)
+	}
 }
 
 /** How long a tool-opened tab gets to finish loading before it is read anyway. */
@@ -282,8 +334,8 @@ export async function extractPage(
 	return { page, info }
 }
 
-/** Tabs the user added from the context menu while the panel was not listening. */
-export function takePendingPageTabs(): Promise<number[]> {
+/** Tabs the user added from the context menu or the toolbar while the panel was not listening. */
+export function takePendingPageTabs(): Promise<PendingPageAdd[]> {
 	return takePendingPages()
 }
 
@@ -292,21 +344,135 @@ export function takeOmniboxPrompt(attempts?: number): Promise<OmniboxPrompt | nu
 	return takePendingOmniboxPrompt(attempts)
 }
 
+/**
+ * The page on screen, read on demand rather than from `activeTabStore`.
+ *
+ * A live file needs the tab as it is *when the file is read*, and two surfaces ask: the panel,
+ * whose store is already tracking events, and the explorer, which never calls
+ * `initActiveTabTracking` at all. Asking the browser directly is the one answer both can use.
+ */
+export async function currentPageTab(): Promise<TabInfo | null> {
+	const chromeApi = getChrome()
+	if (!chromeApi?.tabs?.query) return null
+	try {
+		const [tab] = await chromeApi.tabs.query({ active: true, lastFocusedWindow: true })
+		return tab ? readableTab(tab) : null
+	} catch {
+		return null
+	}
+}
+
 /** Tab metadata (title, URL, favicon) without extracting the page. */
 export function readTabInfo(tabId?: number): Promise<TabInfo> {
 	return getTabInfo(tabId)
 }
 
 /**
- * Bring the page behind a card back on screen, reopening it when its tab is gone.
+ * Leave the live bridge in a tab, so the page can be read again without another gesture.
+ *
+ * Never throws and never fails an add: the page is in the chat either way, and a page whose
+ * bridge did not take is a page whose answer has to come from another click. The badge of
+ * that tab is painted by the worker as part of the same call.
+ */
+export async function connectLiveBridge(tabId: number): Promise<boolean> {
+	try {
+		return await installPageBridge(tabId, chatPageUrls())
+	} catch (error) {
+		console.warn('[lbai] could not leave the live bridge in the page', error)
+		return false
+	}
+}
+
+/** Whether the page at `url` answers the chat right now. */
+export async function pageIsLive(url: string): Promise<boolean> {
+	try {
+		return await pageIsLiveInBrowser(url)
+	} catch {
+		return false
+	}
+}
+
+/**
+ * Refresh the toolbar badge for the tab on screen.
+ *
+ * Called from the tab events the panel already tracks and whenever the chat's pages change,
+ * because the badge is what a reader consults before pressing the icon — and the panel is the
+ * surface that knows both which tab that is and which pages the chat holds. The list goes
+ * with every call: membership is the panel's fact, and a worker that slept cannot see the open
+ * chat.
+ *
+ * Never throws: a badge that could not be painted is not a reason to break tab tracking.
+ */
+export async function refreshTabBadge(tabId?: number): Promise<void> {
+	try {
+		await refreshTabBadgeInBrowser(tabId, chatPageUrls())
+	} catch (error) {
+		console.warn('[lbai] could not refresh the toolbar badge', error)
+	}
+}
+
+/**
+ * The addresses of the pages in the chat on screen.
+ *
+ * Read from `pagesStore` rather than kept in a second list: a page is removed from the chat by
+ * one action, and a copy of the addresses would be the thing that goes stale. A paste has no
+ * address, so it contributes nothing.
+ */
+function chatPageUrls(): string[] {
+	return pagesStore
+		.get()
+		.filter((page) => !isPaste(page))
+		.map((page) => page.url)
+}
+
+/**
+ * Keep the badge on the chat, not only on the tab.
+ *
+ * Adding, removing and switching the open chat all change which pages the chat holds without
+ * any tab event to hang the repaint on. Subscribing to the store is the one place that catches
+ * all three, which is why it is not scattered through the add and remove paths.
+ */
+export function initBadgeMembership(): () => void {
+	const unsubscribe = pagesStore.subscribe(() => void refreshTabBadge())
+	return unsubscribe
+}
+
+/**
+ * The page at `url` as it is now, or nothing when its tab is gone.
+ *
+ * Converted exactly as a capture is — `processExtraction` is the same call `extractPage`
+ * makes — so the text the model reads at `/live/p1.md` and the text in p1's block are two
+ * moments of one document, not two renderings of it.
+ */
+export async function readLivePage(url: string): Promise<{ page: CapturedPage; readAt: number } | null> {
+	try {
+		const result = await readLiveTab(url)
+		if (!result) return null
+		return { page: processExtraction(result), readAt: Date.now() }
+	} catch (error) {
+		console.warn('[lbai] could not read the page as it is now', error)
+		return null
+	}
+}
+
+/**
+ * Bring the page behind a card back on screen, reopening when its tab is gone.
  *
  * A tab that had to be opened is the extension's, so it joins the chat's tab group; a tab
  * that already showed the page is the user's own and is only brought forward.
+ *
+ * Never rejects: the card's click is `void`ed, and a panel with no service worker to ask would
+ * otherwise report an unhandled rejection for a convenience that cannot be provided anyway.
+ * The page is still readable through the shell, which is what the card is for.
  */
 export async function focusPage(tabId: number | undefined, url: string, conversationId?: string): Promise<void> {
-	const result = await focusPageInBrowser(tabId, url)
-	if (result.opened && result.tabId !== undefined && conversationId) {
-		void groupConversationTab(result.tabId, conversationId)
+	try {
+		const result = await focusPageInBrowser(tabId, url)
+		if (result.opened && result.tabId !== undefined && conversationId) {
+			void groupConversationTab(result.tabId, conversationId)
+		}
+	} catch (error) {
+		console.warn('[lbai] could not bring the page back on screen', error)
 	}
 }
 

@@ -28,6 +28,18 @@ or anything else that serves an OpenAI-compatible API.
   handle (`p1`, then `p2`), leaving the earlier one exactly as it was. Ask _what changed since last week_ and the model
   can compare the two captures — prices, changelogs, release notes, a news article as it develops — because both blocks
   stay in the conversation with the time they were captured.
+- **A page that stays connected.** Adding a page leaves a small script in that tab, and the toolbar icon reports two
+  things in two channels: **the colour is the script** — green when this page can be read as it is now, orange when it
+  cannot — and **the symbol is the chat** — **✓** when the page is in the chat you are looking at, **+** when a click
+  would add it. That is why a green **+** is a page you can read without a permission prompt but have not added, and an
+  orange **✓** is a page you added earlier whose tab has since moved on. On a page nothing can read — a browser setting,
+  an extension page, a PDF — no badge is drawn and the button itself is disabled, so at a glance it is off. Because the
+  page answers, a later question reads it _as it is now_ at a live file — `/live/p1.md` for a page in the chat,
+  `/live/tab.md` for the page on screen when it is not — one shell command, no second add, no new permission, while the
+  frozen block in the transcript stays exactly as it was sent. When the tab has navigated or closed, the file still
+  reads: it hands back the capture and says `live: false`, so the model never answers from a stale page believing it is
+  current. Pressing the button on a page already in the chat asks which version to keep — **Replace** the pending copy,
+  or **Add a copy** beside it.
 - **Page text stays out of the way.** Adding a page captures it once, in full, and puts only a small block in the
   conversation: the page's title, URL, the file it is stored as, its size and outline, with a short handle (`p1`, `p2`)
   the model uses to read the parts it needs. The rest is fetched on demand, so a two-hundred-section page costs about a
@@ -164,6 +176,10 @@ browser tab — `serve` sends `Cache-Control: no-store`, so a reload is enough. 
 
 The side panel is a normal web page, so the e2e harness runs it with a small `chrome.*` shim and a recording fake
 server. See `AGENTS.md` for the architecture and the rules that keep it maintainable.
+
+It also opens as a plain page: `http://localhost:4173/side-panel.html` boots the chat, the shell, the files and a link
+to Settings with no extension installed. Page capture is the one thing missing there — it needs a tab and a service
+worker — and the panel says so above the transcript instead of failing on the click.
 
 ## Licence
 

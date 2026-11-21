@@ -15,7 +15,8 @@ import { FS_GROUP, type FsIdentity } from './types'
  *
  *   /etc        who the accounts are
  *   /home/user  the user's durable data (~)
- *   /proc       live and revocable: the attached tab
+ *   /live       the open chat's pages as they are now, one file per handle
+ *   /proc       live and revocable: the open tabs and the browser's own facts
  *   /tmp        scratch for this browser run, and nothing beyond it
  *   /var/chats  the stored chats, one directory per chat
  *
@@ -31,7 +32,7 @@ export type MountKind = 'real' | 'virtual'
 
 /** The providers a mount can name. Each is implemented in the state layer. */
 export type MountProviderId =
-	'runtime' | 'chats' | 'accounts' | 'commands' | 'pages' | 'memory' | 'skills' | 'agents' | 'system'
+	'runtime' | 'chats' | 'accounts' | 'commands' | 'pages' | 'memory' | 'skills' | 'agents' | 'system' | 'live'
 
 /**
  * Where a mount's rows are kept.
@@ -151,6 +152,19 @@ export const SYSTEM_PROMPT_PATH = `${SYSTEM_SHARE}/${SYSTEM_PROMPT_FILE}`
 
 export const CHAT_ROOT = '/var/chats'
 export const SCRATCH = '/tmp'
+
+/**
+ * The open chat's pages, as they are right now.
+ *
+ * A page block is frozen at capture, because a past turn is never rewritten — so the page as
+ * it is *today* needs a place of its own, or a user has to add the same page again to ask a
+ * question about the version on screen. One file per handle, rendered on read from the tab:
+ * `p1` is `/live/p1.md`, and the shell reads it exactly as it reads a capture.
+ *
+ * It is a mount rather than a tool because reading a document already has a reader. The model
+ * learns the path from the open-tab note and from `mount`, and pays nothing for it.
+ */
+export const LIVE_DIR = '/live'
 
 /**
  * How much scratch may hold, in bytes, across every file in it.
@@ -303,6 +317,17 @@ export const MOUNTS: readonly Mount[] = [
 		denied: 'fail',
 		note: 'Live browser state: tabs, version, cpuinfo. Gone when the browser closes.',
 		fstype: 'proc',
+	},
+	{
+		path: LIVE_DIR,
+		kind: 'virtual',
+		provider: 'live',
+		owner: 'user',
+		group: FS_GROUP,
+		// Read-only by construction: a page is read from its tab, and nothing here is stored.
+		mode: 0o550,
+		denied: 'fail',
+		note: 'This chat’s pages as they are now, and tab.md for the page on screen. `live: false` means it could not be read.',
 	},
 	{
 		path: SCRATCH,

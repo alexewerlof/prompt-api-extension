@@ -12,16 +12,20 @@ import {
 import { addPageBusyStore, addPageErrorStore, quoteSelection, setDraft } from './composer'
 import {
 	activeTabStore,
+	bindPageAccessDismiss,
 	bindTabAttach,
+	connectLiveBridge,
 	extractPage,
 	initActiveTabTracking,
+	initBadgeMembership,
 	initBrowserEvents,
 	readTabInfo,
+	refreshTabBadge,
 	takeOmniboxPrompt,
 	takePendingPageTabs,
 	waitForTabLoad,
 } from './browser'
-import { findAttachedPage, nextPageHandle, pagesStore } from './pages'
+import { findAttachedPage, nextPageHandle, pagesStore, removePage } from './pages'
 import { initSettings, settingsStore } from './settings'
 import { initMemory, memoryStore } from './memory'
 import { initAgents } from './agents'
@@ -38,7 +42,7 @@ import { attachmentRefusal } from '../core/paste'
 import type { PageSource } from '../core/types'
 import type { PageSnapshot } from '../core/types'
 import { agentHidingPageTools, hasPageTools, type TabAttachment } from '../browser/tools'
-import type { TabInfo } from '../browser/protocol'
+import type { PendingPageAdd, TabInfo } from '../browser/protocol'
 import { toAppError } from '../providers/errors'
 import {
 	addHostAccessRequest,
@@ -56,8 +60,15 @@ import {
  * Settings alone cannot gate the first paint any more: the panel reopens on the chat it
  * was showing, and rendering the brand-new chat first would flash its title and empty
  * transcript before the saved one lands. The first paint waits for the whole boot.
+ *
+ * `failed` is why this is a state rather than a boolean. Without it any rejection on the
+ * boot path left the three-dot spinner turning forever, with the reason only in the
+ * console — which is how the panel behaved in a plain web page, where the requests to the
+ * service worker threw.
  */
-export const bootStatusStore = new Store<'loading' | 'ready'>('loading')
+export type BootStatus = { state: 'loading' } | { state: 'ready' } | { state: 'failed'; message: string }
+
+export const bootStatusStore = new Store<BootStatus>({ state: 'loading' })
 
 /**
  * Pages are only useful to a model that can read them on demand: the block carries the
@@ -134,6 +145,9 @@ export async function addPage(tabId?: number, options: AddPageOptions = {}): Pro
 			options.source,
 		)
 		await appendPage(snapshot)
+		// The page stays connected, so a later question can read it as it is then without a
+		// second add. Not awaited and never fatal: the page is in the chat either way.
+		void connectLiveBridge(info.id)
 		return snapshot
 	} catch (error) {
 		addPageErrorStore.set(toAppError(error).message)
@@ -303,7 +317,9 @@ export async function addCurrentPage(): Promise<void> {
  */
 export async function allowPageAccess(): Promise<void> {
 	const pending = pageAccessStore.get()
-	if (!pending) return
+	// An update box is answered by Replace, a copy or Cancel: it asks nothing of Chrome, and a
+	// grant would answer a question nobody asked.
+	if (!pending || pending.kind === 'update') return
 
 	const granted = await requestHostAccess(pending.url)
 	if (pending.kind === 'confirm') {
@@ -444,8 +460,15 @@ function queuePageAdd(tabId: number, options?: AddPageOptions): Promise<PageSnap
 
 /** Add every page the user asked for while the panel was not listening. */
 async function drainPendingPages(): Promise<void> {
-	const tabIds = await takePendingPageTabs()
-	for (const tabId of tabIds) await addQueuedPage(tabId)
+	try {
+		const entries = await takePendingPageTabs()
+		for (const entry of entries) await addQueuedPage(entry)
+	} catch (error) {
+		// The drain is awaited during boot and voided by the event wiring, so it may never reject:
+		// a worker that answers nothing — or not at all — has no pages to add. A capture that
+		// fails reports itself through `addPageErrorStore`.
+		console.warn('[lbai] could not collect the pages queued for this panel', error)
+	}
 }
 
 /**
@@ -458,21 +481,93 @@ async function drainPendingPages(): Promise<void> {
  * same capture. Going straight to `queuePageAdd` there would add the page and leave the
  * tool parked until the run was stopped.
  */
-async function addQueuedPage(tabId: number): Promise<void> {
+async function addQueuedPage(entry: PendingPageAdd): Promise<void> {
 	const pending = pageAccessStore.get()
-	if (pending?.tabId !== tabId) {
-		await queuePageAdd(tabId)
+	// The box is already asking about this tab; a second gesture is not a second question.
+	if (pending?.kind === 'update' && pending.tabId === entry.tabId) return
+	if (pending?.kind === 'confirm' && pending.tabId === entry.tabId) {
+		pageAccessStore.set(null)
+		await queuePageAdd(entry.tabId)
 		return
 	}
+	if (pending?.kind === 'waiting' && pending.tabId === entry.tabId) {
+		pageAccessStore.set(null)
+		await removeHostAccessRequest(entry.tabId)
+		await grantAccess(entry.tabId, pending.source)
+		return
+	}
+	await addTab(entry)
+}
 
+/**
+ * Add the tab — or ask, when the toolbar button was pressed on a page the chat already has.
+ *
+ * A context-menu add is an explicit request for *this* version of the page, so it captures
+ * again and appends a second copy: that is what makes "what changed?" answerable. A toolbar
+ * click is not that explicit — the badge said the page is connected, and the user pressed the
+ * button anyway — so it asks, and the two ordinary answers (replace, or add a copy) are both
+ * operations the page menu already offers.
+ */
+async function addTab(entry: PendingPageAdd): Promise<void> {
+	if (entry.via === 'toolbar') {
+		const existing = await attachedPageFor(entry.tabId)
+		if (existing) {
+			pageAccessStore.set({
+				kind: 'update',
+				tabId: entry.tabId,
+				url: existing.url,
+				pageHandle: existing.handle,
+				canReplace: !existing.messageId,
+			})
+			return
+		}
+	}
+	await queuePageAdd(entry.tabId)
+}
+
+/** The page this chat holds for the tab on screen, if it holds one. */
+async function attachedPageFor(tabId: number): Promise<PageSnapshot | undefined> {
+	try {
+		const info = await readTabInfo(tabId)
+		return findAttachedPage(info.url)
+	} catch {
+		// A tab that cannot be read is one the add will report on; there is nothing to compare.
+		return undefined
+	}
+}
+
+/**
+ * Answer the update box by replacing this chat's copy with the version on screen.
+ *
+ * The block of a page that already reached a turn is part of what was sent, so replacing it
+ * would rewrite history — the box does not offer the choice, and this refuses it as well
+ * rather than trusting the caller. A pending page is simply removed and captured again: the
+ * handle is reused because `nextPageHandle` counts the highest live one, so the page keeps
+ * its name and the log records the removal and the new capture in order.
+ */
+export async function replacePendingPage(): Promise<void> {
+	const pending = pageAccessStore.get()
+	if (pending?.kind !== 'update') return
+	const page = pagesStore.get().find((entry) => entry.handle === pending.pageHandle)
+	if (!page) {
+		pageAccessStore.set(null)
+		return
+	}
+	if (!(await removePage(page))) {
+		// It reached a turn between the question and the answer, so the question changed.
+		pageAccessStore.set({ ...pending, canReplace: false })
+		return
+	}
 	pageAccessStore.set(null)
-	if (pending.kind === 'confirm') {
-		await queuePageAdd(tabId)
-		return
-	}
+	await queuePageAdd(pending.tabId)
+}
 
-	await removeHostAccessRequest(tabId)
-	await grantAccess(tabId, pending.source)
+/** Answer the update box by adding the version on screen beside the copy already here. */
+export async function addPageCopy(): Promise<void> {
+	const pending = pageAccessStore.get()
+	if (pending?.kind !== 'update') return
+	pageAccessStore.set(null)
+	await queuePageAdd(pending.tabId)
 }
 
 /* ------------------------------------------------------------- omnibox prompts */
@@ -481,13 +576,19 @@ async function addQueuedPage(tabId: number): Promise<void> {
  * One omnibox prompt at a time. The worker hands an entry over only once, but a nudge
  * that lands while the boot drain is already taking would still have both waiting on the
  * same entry, so the drains share one chain.
+ *
+ * The promise it returns is already caught, because every caller `void`s it and a rejection
+ * nobody holds is reported as an unhandled one. That also covers the chain's own value: the
+ * `catch` used to guard the tail only, which left the caller holding the rejecting promise.
  */
 let omniboxChain: Promise<void> = Promise.resolve()
 
 function drainOmniboxPrompt(): Promise<void> {
 	const next = omniboxChain.then(runPendingOmniboxPrompt, runPendingOmniboxPrompt)
-	omniboxChain = next.catch(() => undefined)
-	return next
+	omniboxChain = next.catch((error: unknown) => {
+		console.warn('[lbai] could not collect a prompt accepted in the address bar', error)
+	})
+	return omniboxChain
 }
 
 async function runPendingOmniboxPrompt(): Promise<void> {
@@ -519,7 +620,28 @@ async function startOmniboxChat(prompt: OmniboxPrompt): Promise<void> {
 	void submitPrompt(prompt.text)
 }
 
+/**
+ * Open the panel, and report what happened.
+ *
+ * The whole boot is one attempt: there is no state worth painting from half of it, so a
+ * failure lands on `bootStatusStore` as `failed` and the panel says so instead of turning
+ * three dots forever. `src/app/main.tsx` therefore `void`s this call — the rejection is
+ * handled here, where the message can be shown.
+ */
 export async function bootstrap(): Promise<void> {
+	try {
+		await runBoot()
+		bootStatusStore.set({ state: 'ready' })
+	} catch (error) {
+		const message = toAppError(error).message
+		// A warn, not an error: `chrome://extensions` lists a panel's console errors as defects of
+		// the extension, and the panel now names this failure on its own.
+		console.warn('[lbai] the panel could not start', error)
+		bootStatusStore.set({ state: 'failed', message })
+	}
+}
+
+async function runBoot(): Promise<void> {
 	await initSettings()
 	await initMemory()
 	// The filesystem exists before any chat does: a chat directory is created when the chat is
@@ -535,13 +657,20 @@ export async function bootstrap(): Promise<void> {
 	// A tool that opens a tab (`search_web`, `read_page` with a url) hands it here to be
 	// attached, and waits for the answer so the same run can read the page it found.
 	bindTabAttach(attachToolTab)
+	// The page-access box asks about a page of the chat on screen, so a chat switch withdraws it.
+	// `chat` cannot import this module (it imports the reverse), so the handler is handed over.
+	bindPageAccessDismiss(cancelPageAccess)
 
 	// A prompt accepted in the address bar asks for a new chat, so the chat the panel was
 	// showing is not reopened: it would be replaced a moment later, and a long transcript
 	// is a lot to load just to throw away. One attempt only, so a panel opened any other
 	// way does not pay a retry delay before its first paint; the drain at the end of the
 	// boot covers a prompt that lands a moment later.
-	const omniboxPrompt = await takeOmniboxPrompt(1)
+	//
+	// Tolerated rather than only moved: this handoff exists solely for a prompt typed in the
+	// address bar, and a panel opened where that keyword does not exist has nothing to collect.
+	// A rejected take would otherwise cost the panel the chat it is about to restore.
+	const omniboxPrompt = await takeOmniboxPrompt(1).catch(() => null)
 	if (!omniboxPrompt) {
 		// The panel reopens on the chat it was showing. Restoring before the browser events
 		// are wired keeps a page add from landing in the chat that is about to be replaced;
@@ -571,6 +700,12 @@ export async function bootstrap(): Promise<void> {
 		onPromptAdd: () => void drainOmniboxPrompt(),
 	})
 
+	// The badge's symbol is the chat's membership, so a page joining or leaving the chat — or the
+	// chat itself changing — repaints it. The store is the one place all three pass through.
+	initBadgeMembership()
+	// The restore above filled the store before this subscription existed, so the badge painted
+	// by `initActiveTabTracking` did not know which pages the chat holds. Repaint now that it does.
+	void refreshTabBadge()
 	// A site the user allowed is the answer to a pending add, whichever prompt asked for
 	// it: the chip in the toolbar, or the modal on a browser without one.
 	onHostAccessGranted((origins) => void completePageAccess(origins))
@@ -608,6 +743,4 @@ export async function bootstrap(): Promise<void> {
 	document.addEventListener('visibilitychange', () => {
 		if (document.visibilityState === 'hidden') void flushPersistence()
 	})
-
-	bootStatusStore.set('ready')
 }

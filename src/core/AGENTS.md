@@ -22,6 +22,18 @@ Local rules:
   outline a captured page does, so `toc` and the block cannot disagree about where a section starts. It also exports
   `sectionExtents`, the one answer to "where does a heading's section end", which `toc` and the skill budget both read:
   a size check with its own arithmetic would disagree with the reader about the number the limit is about.
+- `page-url.ts` is the one rule for "is this the same document": `documentKey` drops the hash and trims a trailing
+  slash, and `sameDocument` compares two addresses. The panel and the worker both import it — they had private copies
+  that disagreed, so `/pricing/` was one document to the chat and two to the badge. `documentKey` answers `null` for
+  anything that is not http(s), so two unparseable strings never compare equal; `sameDocument` still matches identical
+  strings, because `chrome.tabs` reports addresses `URL` may reject.
+- `fs/live.ts` is how a page is read _now_: `livePath`/`liveFileName` name a page of the chat under `/live`,
+  `liveTabPath` names the page on screen (`tab.md`), and `renderLiveDocument`/`renderLiveTabDocument` write the
+  frontmatter that says whether the text is the page or the capture (`live: true|false` plus the moment). `isLivePath`
+  is what a stored note is validated against, because a chat is replayed for ever and a note naming an arbitrary path
+  would be a way to `cat` the whole tree. A live read is a file because a page block is frozen — never re-render a block
+  to make it fresher, and never append a page version from a read. `LIVE_DIR` lives in `fs/mounts.ts` with the other
+  roots, like every other mount point.
 - `agents.ts` is an agent as a _narrowing_: `AgentDefinition`, `parseAgentFile` (the `key: value` frontmatter, not
   YAML), `effectiveBuiltInTools` (the user's set **intersected** with the agent's — an agent can only subtract, because
   the user's own settings are the grant) and `agentSteps` (a cap an agent may lower, never raise). `tools` is optional:

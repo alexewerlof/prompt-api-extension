@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { Sparkles } from 'lucide-react'
 import type { AppSettings, Conversation, PageSnapshot } from '../../core/types'
 import { setDraft } from '../../state/composer'
+import { PAGE_CAPTURE_UNAVAILABLE } from '../../core/page-access'
 import { EXAMPLE_PROMPTS } from '../examples'
 import { MessageItem, StreamingStats } from './MessageItem'
 import type { RunState } from '../../state/chat'
@@ -10,6 +11,7 @@ export function Transcript({
 	conversation,
 	settings,
 	pages,
+	captureAvailable,
 	run,
 	onRegenerate,
 	onOpenPage,
@@ -17,6 +19,8 @@ export function Transcript({
 	conversation: Conversation
 	settings: AppSettings
 	pages: PageSnapshot[]
+	/** False on a page loaded outside the extension, where no page can be added. */
+	captureAvailable: boolean
 	run: RunState
 	onRegenerate: () => void
 	onOpenPage: (page: PageSnapshot) => void
@@ -42,7 +46,7 @@ export function Transcript({
 	return (
 		<div ref={scrollerRef} className="transcript" onScroll={handleScroll}>
 			{conversation.messages.length === 0 ? (
-				<EmptyState hasPages={pages.length > 0} />
+				<EmptyState hasPages={pages.length > 0} captureAvailable={captureAvailable} />
 			) : (
 				conversation.messages.map((message, index) => (
 					<MessageItem
@@ -79,7 +83,7 @@ export function Transcript({
 	)
 }
 
-function EmptyState({ hasPages }: { hasPages: boolean }) {
+function EmptyState({ hasPages, captureAvailable }: { hasPages: boolean; captureAvailable: boolean }) {
 	return (
 		<div className="empty">
 			<div className="empty__mark">
@@ -89,7 +93,9 @@ function EmptyState({ hasPages }: { hasPages: boolean }) {
 			<p className="empty__subtitle">
 				{hasPages
 					? 'The pages are in your context. Ask anything, or pick a starting point.'
-					: 'Right-click any page and choose “Add to chat”, press Add page above the prompt, or use the toolbar button. Then ask. You can also just chat.'}
+					: captureAvailable
+						? 'Right-click any page and choose “Add to chat”, press Add page above the prompt, or use the toolbar button. Then ask. You can also just chat.'
+						: PAGE_CAPTURE_UNAVAILABLE.empty}
 			</p>
 
 			<div className="empty__examples">

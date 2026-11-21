@@ -14,6 +14,32 @@ describe('renderPromptTab', () => {
 		)
 	})
 
+	it('names the live file when the page is connected', () => {
+		// One clause more, and the model knows today's page is a file it can read: that is what
+		// makes a second add unnecessary.
+		expect(
+			renderPromptTab({
+				title: 'Pricing',
+				url: 'https://example.com/pricing',
+				pageHandle: 'p2',
+				liveFile: '/live/p2.md',
+			}),
+		).toBe('[Open tab: "Pricing" https://example.com/pricing — in this chat as p2, reading /live/p2.md]')
+	})
+
+	it('names the page on screen when it is connected but not in the chat', () => {
+		// Following a link inside a site lands here: the chat holds the earlier page, and the one
+		// in front of the user is readable now — so the note points at the file instead of leaving
+		// `read_page` (a new tab and a permission) as the only way in.
+		expect(
+			renderPromptTab({
+				title: 'system.cpu',
+				url: 'https://example.com/cpu',
+				liveFile: '/live/tab.md',
+			}),
+		).toBe('[Open tab: "system.cpu" https://example.com/cpu — not in this chat, reading /live/tab.md]')
+	})
+
 	it('names a page from the same site as related, not as the page itself', () => {
 		expect(renderPromptTab({ title: 'Pricing', url: 'https://example.com/pricing', siteHandle: 'p1' })).toBe(
 			'[Open tab: "Pricing" https://example.com/pricing — not in this chat; p1 is from the same site]',
@@ -114,6 +140,27 @@ describe('normalizePromptTab', () => {
 	it('drops a same-site handle when the exact page is named', () => {
 		expect(
 			normalizePromptTab({ title: 'Pricing', url: 'https://example.com/', pageHandle: 'p1', siteHandle: 'p2' }),
+		).toEqual({ title: 'Pricing', url: 'https://example.com/', pageHandle: 'p1' })
+	})
+
+	it('keeps the live file, and drops one that is not a live path', () => {
+		expect(
+			normalizePromptTab({
+				title: 'Pricing',
+				url: 'https://example.com/',
+				pageHandle: 'p1',
+				liveFile: '/live/p1.md',
+			}),
+		).toEqual({ title: 'Pricing', url: 'https://example.com/', pageHandle: 'p1', liveFile: '/live/p1.md' })
+		// A note is replayed for the rest of the chat, and a path it does not own would be a way
+		// to `cat` anything on the tree.
+		expect(
+			normalizePromptTab({
+				title: 'Pricing',
+				url: 'https://example.com/',
+				pageHandle: 'p1',
+				liveFile: '/etc/passwd',
+			}),
 		).toEqual({ title: 'Pricing', url: 'https://example.com/', pageHandle: 'p1' })
 	})
 })

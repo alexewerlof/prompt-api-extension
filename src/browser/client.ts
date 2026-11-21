@@ -1,7 +1,14 @@
 import { AppError, toAppError } from '../providers/errors'
-import { getChrome } from '../platform/chrome'
+import { getChrome, hasBackgroundWorker } from '../platform/chrome'
 import type { OmniboxPrompt } from '../core/omnibox'
-import { EVENT_FLAG, RPC_FLAG, type BackgroundRequest, type FocusPageResult, type TabInfo } from './protocol'
+import {
+	EVENT_FLAG,
+	RPC_FLAG,
+	type BackgroundRequest,
+	type FocusPageResult,
+	type PendingPageAdd,
+	type TabInfo,
+} from './protocol'
 
 const TIMEOUT_MS = 20_000
 
@@ -10,6 +17,10 @@ const TIMEOUT_MS = 20_000
  *
  * Unlike the previous `MessageClient`, failures keep their `AppError.kind` and the call
  * times out instead of hanging forever when the service worker is gone.
+ *
+ * A missing worker stays a failure here, because an action that needs one — opening a tab,
+ * capturing a page, focusing a page — has nothing sensible to do without it. Only the two
+ * boot-time drains answer `[]`/`null` instead, and they ask `hasBackgroundWorker()` themselves.
  */
 export async function callBackground(request: BackgroundRequest): Promise<unknown> {
 	const chromeApi = getChrome()
@@ -63,11 +74,17 @@ function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promi
  *
  * The background answers from memory, but a panel opened by a fresh worker can start
  * before the menu handler has finished, so give it a few short retries.
+ *
+ * With no worker there is nothing to hand over and nothing to retry: a plain page has no
+ * context menu and no toolbar button, so "no tabs queued" is the truth rather than a
+ * failure. The drain is awaited during boot, and throwing there would cost the panel a
+ * chat it could otherwise open.
  */
-export async function takePendingPages(attempts = 3, delayMs = 120): Promise<number[]> {
+export async function takePendingPages(attempts = 3, delayMs = 120): Promise<PendingPageAdd[]> {
+	if (!hasBackgroundWorker()) return []
 	for (let attempt = 0; attempt < attempts; attempt += 1) {
-		const value = (await callBackground({ type: 'page.pending' })) as { tabIds: number[] }
-		if (value.tabIds.length > 0) return value.tabIds
+		const value = (await callBackground({ type: 'page.pending' })) as { pages: PendingPageAdd[] }
+		if (value.pages.length > 0) return value.pages
 		if (attempt < attempts - 1) {
 			await new Promise((resolve) => setTimeout(resolve, delayMs))
 		}
@@ -82,8 +99,12 @@ export async function takePendingPages(attempts = 3, delayMs = 120): Promise<num
  * can reach this point a few milliseconds before the worker has stored the entry. A
  * panel that was already open gets an event instead, which is only a nudge — whichever
  * path lands first takes the entry and the other finds it gone.
+ *
+ * Empty without a worker, for the same reason as `takePendingPages`: there is no address
+ * bar keyword to type, and this call sits on the boot path.
  */
 export async function takePendingOmniboxPrompt(attempts = 3, delayMs = 120): Promise<OmniboxPrompt | null> {
+	if (!hasBackgroundWorker()) return null
 	for (let attempt = 0; attempt < attempts; attempt += 1) {
 		const value = (await callBackground({ type: 'prompt.pending' })) as { prompt: OmniboxPrompt | null }
 		if (value.prompt) return value.prompt
@@ -134,6 +155,53 @@ export async function searchWeb(
 		disposition,
 		conversationId,
 	})) as import('./protocol').SearchResult
+}
+
+/**
+ * Put the live bridge into a tab, so the page can be read again without another gesture.
+ *
+ * Called after a capture: the add already had the grant, and the page it captured is the one
+ * the user will ask about next. A failure is not an add failure — the page is in the chat
+ * either way, and a page that could not be bridged is a page that needs another click.
+ */
+export async function installPageBridge(tabId: number, urls?: string[]): Promise<boolean> {
+	if (!hasBackgroundWorker()) return false
+	const state = (await callBackground({ type: 'tab.live.install', tabId, urls })) as { live: boolean }
+	return state.live
+}
+
+/** Whether the page at `url` answers a live message right now. */
+export async function pageIsLive(url: string): Promise<boolean> {
+	if (!hasBackgroundWorker()) return false
+	const state = (await callBackground({ type: 'tab.live.state', url })) as { live: boolean }
+	return state.live
+}
+
+/**
+ * Ask the worker to re-read one tab's badge — the tab on screen when `tabId` is omitted.
+ *
+ * `urls` is the chat the panel is showing. Membership is the panel's fact, so it is stated
+ * with every request rather than inferred by a worker that cannot see the open chat; the
+ * worker keeps the list so a badge painted after it slept still knows which symbol to use.
+ *
+ * The panel calls this on the tab events it already tracks and whenever its page list changes.
+ * Two surfaces reacting to the same event sounds redundant, but they answer different
+ * questions: the worker owns the badge, and the panel owns "which page am I on".
+ */
+export async function refreshTabBadge(tabId?: number, urls?: string[]): Promise<boolean> {
+	if (!hasBackgroundWorker()) return false
+	const state = (await callBackground({ type: 'tab.live.refresh', tabId, urls })) as { live: boolean }
+	return state.live
+}
+
+/** Read the page at `url` as it is now, through the bridge its tab holds. */
+export async function readLiveTab(url: string): Promise<import('./extract/inject/types').InjectResult | null> {
+	if (!hasBackgroundWorker()) return null
+	const answer = (await callBackground({ type: 'tab.live.read', url })) as {
+		live: boolean
+		result?: import('./extract/inject/types').InjectResult
+	}
+	return answer.live ? (answer.result ?? null) : null
 }
 
 /** Subscribe to background events (page adds, context-menu selections). */

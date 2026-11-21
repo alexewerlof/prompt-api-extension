@@ -8,9 +8,10 @@ const root = fileURLToPath(new URL('.', import.meta.url))
  * The MV3 service worker is built on its own so it stays small (no React, no AI SDK)
  * and is emitted as a single ESM file that `manifest.background.service_worker` can point at.
  *
- * `extractorPlugin` supplies `virtual:lbai-extractor`: the extraction is authored as modules
- * and assembled into one self-contained function here, because `executeScript({ func })`
- * serializes the function and a module-scope helper would not travel with it.
+ * `extractorPlugin` supplies `virtual:lbai-extractor` and `virtual:lbai-live`: both are
+ * authored as modules and assembled into one self-contained function each, because
+ * `executeScript({ func })` serializes the function and a module-scope helper would not
+ * travel with it.
  */
 export default defineConfig({
 	root,
