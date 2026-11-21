@@ -189,6 +189,22 @@ describe('ModelName', () => {
 		])
 	})
 
+	it('tells two kinds of nothing apart: no provider is an error, a missed search is not', () => {
+		const none = openPicker([])
+		// Nothing can answer at all, so this is a failure with the place to fix it, drawn as a box.
+		expect(none.container.querySelector('.notice--bad')?.textContent).toBe('No models. Add a provider in Settings.')
+		expect(none.container.querySelector('.notice--box')).not.toBeNull()
+		cleanup()
+
+		const { container } = openPicker([provider({ models: ['gemma-4-12B-it'] })])
+		fireEvent.change(container.querySelector('.popover__header input') as HTMLElement, {
+			target: { value: 'zzz' },
+		})
+		// A search that found nothing keeps the quiet line every picker uses.
+		expect(container.querySelector('.popover__empty')?.textContent).toBe('No models match.')
+		expect(container.querySelector('.notice--box')).toBeNull()
+	})
+
 	it('marks a provider reached over plain HTTP, and only the one off this machine', () => {
 		const { container } = openPicker([
 			provider({ id: 'lan', label: 'Mac mini server', baseURL: 'http://mac-mini.localdomain:8080/v1' }),

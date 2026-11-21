@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUp, BookMarked, ListOrdered, Play, Square, Trash2, TriangleAlert, X } from 'lucide-react'
+import { ArrowUp, BookMarked, ListOrdered, Play, Square, Trash2 } from 'lucide-react'
 import type {
 	AppSettings,
 	Conversation,
@@ -39,6 +39,7 @@ import { getModelInfo } from '../../providers/catalog'
 import { clampSize, resizeLimits, sizeForChrome } from '../resize'
 import { usePaneResize } from '../use-pane-resize'
 import { ContextMeter } from './ContextMeter'
+import { Notice } from './Notice'
 import { NoticeText } from './NoticeText'
 import { PagesMenu } from './PagesMenu'
 import { PromptTemplateMenu, SkillsMenu, ToolsMenu } from './ComposerMenus'
@@ -384,41 +385,17 @@ export function Composer({
 				{...separatorProps}
 			/>
 			{addPageRow && (
-				<div className="composer__error">
-					<TriangleAlert size={14} />
-					<span>
-						<NoticeText parts={addPageRow} />
-					</span>
-					<span className="spacer" />
-					<button
-						type="button"
-						className="button button--ghost button--icon button--sm"
-						onClick={dismissAddPageProblem}
-						title="Dismiss"
-					>
-						<X size={13} />
-					</button>
-				</div>
+				<Notice shape="inline" tone="bad" className="composer__error" onDismiss={dismissAddPageProblem}>
+					<NoticeText parts={addPageRow} />
+				</Notice>
 			)}
 
 			{/* Why a large paste stayed in the prompt. A paste that became a file says nothing:
 			    the Pages menu opens on its new row, the same signal an added page gives. */}
 			{pasteRow && (
-				<div className="notice notice--strip notice--warn">
-					<TriangleAlert size={14} />
-					<span>
-						<NoticeText parts={pasteRow} />
-					</span>
-					<span className="spacer" />
-					<button
-						type="button"
-						className="button button--ghost button--icon button--sm"
-						onClick={dismissPasteProblem}
-						title="Dismiss"
-					>
-						<X size={13} />
-					</button>
-				</div>
+				<Notice shape="strip" tone="warn" onDismiss={dismissPasteProblem}>
+					<NoticeText parts={pasteRow} />
+				</Notice>
 			)}
 
 			{queue.length > 0 && (

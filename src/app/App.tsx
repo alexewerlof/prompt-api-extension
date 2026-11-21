@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react'
-import { TriangleAlert, X } from 'lucide-react'
 import {
 	cancelStepLimit,
 	clearRunError,
@@ -39,6 +38,7 @@ import { describePageAccess, PAGE_CAPTURE_UNAVAILABLE, type PageAccessChoice } f
 import { Composer } from './components/Composer'
 import { Header } from './components/Header'
 import { HistoryPanel } from './components/HistoryPanel'
+import { Notice } from './components/Notice'
 import { PageAccessBox } from './components/PageAccessBox'
 import { Transcript } from './components/Transcript'
 import { useStore } from './useStore'
@@ -95,14 +95,18 @@ export function App() {
 	if (bootStatus.state === 'failed') {
 		return (
 			<div className="boot">
-				<div className="notice notice--strip notice--bad boot__message">
-					<TriangleAlert size={14} />
-					<span>The panel could not start. {bootStatus.message}</span>
-					<span className="spacer" />
-					<button type="button" className="button button--sm" onClick={() => location.reload()}>
-						Reload
-					</button>
-				</div>
+				<Notice
+					shape="strip"
+					tone="bad"
+					className="boot__message"
+					actions={
+						<button type="button" className="button button--sm" onClick={() => location.reload()}>
+							Reload
+						</button>
+					}
+				>
+					The panel could not start. {bootStatus.message}
+				</Notice>
 			</div>
 		)
 	}
@@ -126,24 +130,31 @@ export function App() {
 		<div className="page app">
 			<Header conversation={conversation} onNew={() => void newChat()} onHistory={() => setHistoryOpen(true)} />
 
+			{/* Nothing runs without a provider, so the gap is a failure rather than a hint. */}
 			{noModel && (
-				<div className="notice notice--strip">
-					<TriangleAlert size={14} />
-					<span>No model is configured yet. Add a provider to get started.</span>
-					<span className="spacer" />
-					<button type="button" className="button button--sm" onClick={() => void openSettings('providers')}>
-						Set up a model
-					</button>
-				</div>
+				<Notice
+					shape="strip"
+					tone="bad"
+					actions={
+						<button
+							type="button"
+							className="button button--sm"
+							onClick={() => void openSettings('providers')}
+						>
+							Set up a model
+						</button>
+					}
+				>
+					No model is configured yet. Add a provider to get started.
+				</Notice>
 			)}
 
 			{/* Not dismissible: there is nothing to dismiss, and a notice the user can hide would
 			    stop explaining why the add button is off for the rest of the session. */}
 			{!captureAvailable && (
-				<div className="notice notice--strip notice--warn">
-					<TriangleAlert size={14} />
-					<span>{PAGE_CAPTURE_UNAVAILABLE.strip}</span>
-				</div>
+				<Notice shape="strip" tone="warn">
+					{PAGE_CAPTURE_UNAVAILABLE.strip}
+				</Notice>
 			)}
 
 			<Transcript
@@ -157,31 +168,25 @@ export function App() {
 			/>
 
 			{run.error && (
-				<div className="notice notice--strip notice--bad">
-					<TriangleAlert size={14} />
-					<span>
-						{run.error.message}
-						{run.error.kind === 'permission' && (
-							<em> Right-click the page, choose “Add to chat”, then try again.</em>
-						)}
-					</span>
-					<span className="spacer" />
-					{/* A retry re-runs the answer, so it is only offered when the failure could have been
-					    transient. A chat whose model was removed has nothing to retry: Dismiss is the move. */}
-					{run.error.retryable && (
-						<button type="button" className="button button--sm" onClick={() => void regenerate()}>
-							Retry
-						</button>
+				<Notice
+					shape="strip"
+					tone="bad"
+					onDismiss={clearRunError}
+					actions={
+						// A retry re-runs the answer, so it is only offered when the failure could have been
+						// transient. A chat whose model was removed has nothing to retry: Dismiss is the move.
+						run.error.retryable && (
+							<button type="button" className="button button--sm" onClick={() => void regenerate()}>
+								Retry
+							</button>
+						)
+					}
+				>
+					{run.error.message}
+					{run.error.kind === 'permission' && (
+						<em> Right-click the page, choose “Add to chat”, then try again.</em>
 					)}
-					<button
-						type="button"
-						className="button button--ghost button--icon button--sm"
-						onClick={clearRunError}
-						title="Dismiss"
-					>
-						<X size={13} />
-					</button>
-				</div>
+				</Notice>
 			)}
 
 			{pageAccessCopy && (
@@ -197,48 +202,41 @@ export function App() {
 			)}
 
 			{stepLimit && (
-				<div className="notice notice--strip notice--warn">
-					<TriangleAlert size={14} />
-					<span>
-						Reached the limit of{' '}
-						<button
-							type="button"
-							className="notice__link"
-							onClick={() => void openSettings('general')}
-							title="Change the tool-step limit in Settings"
-						>
-							{stepLimit.limit}
-						</button>{' '}
-						tool steps for this answer.
-					</span>
-					<span className="spacer" />
+				<Notice
+					shape="strip"
+					tone="warn"
+					actions={
+						<>
+							<button
+								type="button"
+								className="button button--primary button--sm"
+								onClick={() => void continueRun()}
+							>
+								Continue
+							</button>
+							<button type="button" className="button button--ghost button--sm" onClick={cancelStepLimit}>
+								Cancel
+							</button>
+						</>
+					}
+				>
+					Reached the limit of{' '}
 					<button
 						type="button"
-						className="button button--primary button--sm"
-						onClick={() => void continueRun()}
+						className="notice__link"
+						onClick={() => void openSettings('general')}
+						title="Change the tool-step limit in Settings"
 					>
-						Continue
-					</button>
-					<button type="button" className="button button--ghost button--sm" onClick={cancelStepLimit}>
-						Cancel
-					</button>
-				</div>
+						{stepLimit.limit}
+					</button>{' '}
+					tool steps for this answer.
+				</Notice>
 			)}
 
 			{mcpWarnings.map((warning) => (
-				<div key={warning.id} className="notice notice--strip notice--warn">
-					<TriangleAlert size={14} />
-					<span>{warning.message}</span>
-					<span className="spacer" />
-					<button
-						type="button"
-						className="button button--ghost button--icon button--sm"
-						onClick={() => dismissMcpWarning(warning.id)}
-						title="Dismiss"
-					>
-						<X size={13} />
-					</button>
-				</div>
+				<Notice key={warning.id} shape="strip" tone="warn" onDismiss={() => dismissMcpWarning(warning.id)}>
+					{warning.message}
+				</Notice>
 			))}
 
 			<Composer

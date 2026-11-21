@@ -12,6 +12,7 @@ import {
 } from '../core/tool-selection'
 import type { McpCatalogEntry } from '../state/mcp'
 import { Checkbox } from '../app/components/Checkbox'
+import { Notice } from '../app/components/Notice'
 import { SettingsCard } from './SettingsCard'
 import { ToolRow } from './ToolRow'
 
@@ -103,7 +104,7 @@ export function McpServerCard({
 			}
 			className="mcp-server"
 		>
-			{entry?.error && <div className="notice notice--bad">{entry.error}</div>}
+			{entry?.error && <Notice tone="bad">{entry.error}</Notice>}
 
 			{tools.length > 0 ? (
 				<div className="rows">

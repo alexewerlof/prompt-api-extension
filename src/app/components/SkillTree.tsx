@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import { selectionState, setIdInList, type SelectionState } from '../../core/selection'
 import { skillsByOrigin, type SkillMeta } from '../../core/skills'
 import { Checkbox } from './Checkbox'
+import { Notice } from './Notice'
 import { SettingsButton } from './SettingsButton'
 
 /**
@@ -49,7 +50,13 @@ export function SkillTree({
 					<span className="popover__group-label">Skills</span>
 					<SettingsButton section="skills" label="Manage skills" onClose={onClose} />
 				</div>
-				<p className="popover__empty">{disabledReason}</p>
+				{/* A skill is a file nothing could open, so the catalogue is skipped — the feature is
+				    off, the chat is not. */}
+				<div className="popover__list">
+					<Notice shape="box" tone="warn">
+						{disabledReason}
+					</Notice>
+				</div>
 			</>
 		)
 	}

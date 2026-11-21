@@ -11,6 +11,15 @@ Local rules:
 
 - Component name is the concept: `Composer`, `PagesMenu`, `PromptTemplateMenu`, `ToolCallCard`, `ContextMeter`. No
   `Widget`/`Panel` suffixes except `Header`, `Transcript`, `HistoryPanel`.
+- **Every message is one `Notice`.** `src/app/components/Notice.tsx` is the only place a `.notice` class list is written
+  — banner, error line, settings result, menu advisory alike — so a tone and its glyph cannot disagree and a look change
+  lands everywhere. The tone says what it means (`bad` = the app cannot do this until the user acts, `warn` = a feature
+  is off but the chat works, `info` = a fact), and the shape says where it lives (`strip`, `inline`, `box` in a menu,
+  `undo`, or none for a card row). A menu whose content is empty because nothing is configured is a `box`: “No MCP
+  servers yet.” is information, “No models. Add a provider in Settings.” is a failure, and a search that found nothing
+  stays the quiet `.popover__empty` line. `.page-access` is its own atom — a question with a row of actions rather than
+  a message — and the composer's refusal row is an inline notice carrying `className="composer__error"`, which only
+  positions it and sets its smaller size.
 - Classes are BEM-ish with a block per component: `.composer__menubar`, `.tool__head`, `.meter__segment`. Shared atoms
   are bare blocks: `.menu-item`, `.badge`, `.popover`, `.field`, `.button`, `.checkbox`.
 - **`PageAccessBox` draws buttons; it does not write them.** Which buttons exist, what they say and which one is primary

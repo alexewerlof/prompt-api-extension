@@ -6,6 +6,7 @@ import { skillBudgetReport, type SkillMeta } from '../core/skills'
 import { USER_ACCESS } from '../core/fs/mode'
 import { openFiles } from '../platform/chrome'
 import { useStore } from '../app/useStore'
+import { Notice } from '../app/components/Notice'
 import { refreshSkills, skillsStore } from '../state/skills'
 import { makeDirectory, readText, removePath, writeText } from '../state/fs/fs'
 import { TextField } from './fields'
@@ -194,9 +195,9 @@ function SkillRow({ skill, text }: { skill: SkillMeta; text?: string }) {
 				</div>
 				<span className="row-item__desc">{skill.description}</span>
 				{report?.findings.map((finding) => (
-					<p key={finding.field} className="notice notice--inline notice--warn">
+					<Notice key={finding.field} shape="inline" tone="warn">
 						{finding.message}
-					</p>
+					</Notice>
 				))}
 				{error && <p className="field__error">{error}</p>}
 			</div>

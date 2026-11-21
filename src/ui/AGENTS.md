@@ -59,7 +59,7 @@ both are still sticky, because that is the chrome they exist to show.
   touch `.ui__*` chrome, and `src/styles/kit.test.ts` fails if it repaints anything else. A catalogue that paints its
   own copy of a button is a catalogue that lies after the first change.
 - **Real components where props are enough.** `MessageItem`, `ToolCallCard`, `StepsGroup`, `ContextMeter`, `PageCard`,
-  `PagesMenu`, `MenuButton`/`Popover`, `PageAccessBox`, `Markdown`, `SettingsCard`, `ToolRow`,
+  `PagesMenu`, `MenuButton`/`Popover`, `PageAccessBox`, `Notice`, `Markdown`, `SettingsCard`, `ToolRow`,
   `Field`/`TextField`/`SelectField`/`SwitchField` and `Checkbox` render directly, fed by `fixtures.ts`. The menu bar is
   the panel's real order — `Pages`, `Templates`, `Tools`, `Skills`, `Thinking` — so a new item is a change here too. The
   two names in the meta row are kit markup in the composer shell (`composer__agent`, `composer__model`), because their

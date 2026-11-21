@@ -8,6 +8,7 @@ import { toAppError } from '../providers/errors'
 import { extractTab, getTabInfo, openUrl } from '../browser/client'
 import { processExtraction } from '../browser/extract/pipeline'
 import { Markdown } from '../app/components/Markdown'
+import { Notice } from '../app/components/Notice'
 import { useStore } from '../app/useStore'
 import { settingsStore } from '../state/settings'
 
@@ -219,9 +220,9 @@ export function MarkdownView({ tabId }: { tabId: number | undefined }) {
 			</div>
 
 			{page.truncated ? (
-				<p className="notice notice--inline markdown-view__notice">
+				<Notice shape="inline" tone="warn" className="markdown-view__notice">
 					The page was larger than the extraction limit, so this capture is cut short.
-				</p>
+				</Notice>
 			) : null}
 
 			<div className="markdown-view__content" onClick={handleContentClick}>

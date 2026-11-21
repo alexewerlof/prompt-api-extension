@@ -8,6 +8,7 @@ import { ROOT } from '../core/fs/path'
 import type { FsStat } from '../core/fs/types'
 import { formatBytes } from '../core/util'
 import { listPath, removePath } from '../state/fs/fs'
+import { Notice } from '../app/components/Notice'
 import { EntryIcon } from './EntryIcon'
 
 interface ListingProps {
@@ -132,9 +133,9 @@ export function FileListing({ path, revision, selected, sort, onSort, onOpen, on
 	return (
 		<>
 			{actionError && (
-				<p className="notice notice--inline notice--bad" role="alert">
+				<Notice shape="inline" tone="bad" role="alert">
 					{actionError}
-				</p>
+				</Notice>
 			)}
 			{/* The table is flow content inside its own scroller: a table given the pane's height
 			    distributes the slack across its rows, which would leave one file per screen. */}

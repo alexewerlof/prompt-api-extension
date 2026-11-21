@@ -66,6 +66,18 @@ describe('ToolTree', () => {
 		expect(container.querySelectorAll('.set-tree__row')).toHaveLength(0)
 	})
 
+	it('states that no server exists in an info box, not as a stray line', () => {
+		const { container } = renderTree(settingsWith())
+
+		// Nothing is broken without a remote server, so the tone is information: it is the
+		// shape and the glyph that stop the sentence reading as an error.
+		const notice = container.querySelector('.notice')
+		expect(notice?.classList.contains('notice--box')).toBe(true)
+		expect(notice?.classList.contains('notice--info')).toBe(true)
+		expect(notice?.querySelector('.notice__icon')).not.toBeNull()
+		expect(notice?.textContent).toBe('No MCP servers yet.')
+	})
+
 	it('shows a partial built-in set and expands into one row per tool', () => {
 		const { container } = renderTree(settingsWith({ enabled: ['read_page'] }))
 

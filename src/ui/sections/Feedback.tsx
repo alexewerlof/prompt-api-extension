@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { FileText, TriangleAlert, X } from 'lucide-react'
+import { FileText } from 'lucide-react'
 import { ContextMeter } from '../../app/components/ContextMeter'
+import { Notice } from '../../app/components/Notice'
 import { Col, Grid, Group, Row, Section } from '../showcase'
 import { contextSnapshot } from '../fixtures'
 
 /**
- * Feedback: the one message strip in its three shapes and four tones, the progress line, the
- * context meter and the working dots.
+ * Feedback: the one notice in its four shapes and four tones, the progress line, the context
+ * meter and the working dots.
  */
 export function Feedback() {
 	const [busy, setBusy] = useState(false)
@@ -17,79 +18,101 @@ export function Feedback() {
 			title="Feedback"
 			note={
 				<>
-					A notice is a tone plus a shape: a row inside a card, a strip above a region, or a line above a
-					list. The panel's banners, Settings' notices and the file explorer's error line are this one atom —{' '}
-					<code className="inline-code">styles/kit/feedback.css</code>.
+					A notice is a tone plus a shape: a row inside a card, a strip above a region, a line above a list,
+					or a box inside a menu. The panel's banners, Settings' notices, the file explorer's error line and a
+					menu's “nothing here yet” box are this one atom —{' '}
+					<code className="inline-code">styles/kit/feedback.css</code>, drawn by{' '}
+					<code className="inline-code">Notice.tsx</code>.
 				</>
 			}
 		>
-			<Group title="Notice tones" classes=".notice · --good · --bad · --warn">
+			<Group title="Notice tones" classes=".notice · --info · --good · --warn · --bad">
 				<Col>
-					<p className="notice">A plain notice, as it sits inside a card.</p>
-					<p className="notice notice--good">Saved. The provider answered with 12 models.</p>
-					<p className="notice notice--bad">Could not reach the server. Check the address and try again.</p>
-					<p className="notice notice--warn">Plain HTTP sends the key in clear text on this network.</p>
+					<Notice>Nothing is wrong: the built-in tools are the only tool set there is.</Notice>
+					<Notice tone="good">Saved. The provider answered with 12 models.</Notice>
+					<Notice tone="warn">Plain HTTP sends the key in clear text on this network.</Notice>
+					<Notice tone="bad">Could not reach the server. Check the address and try again.</Notice>
 				</Col>
 			</Group>
 
 			<Group title="Notice strip" classes=".notice--strip (the panel's banner)">
 				<Col>
-					<div className="notice notice--strip">
-						<TriangleAlert size={14} />
-						<span>No model is configured yet. Add a provider to get started.</span>
-						<span className="spacer" />
-						<button type="button" className="button button--sm">
-							Set up a model
-						</button>
-					</div>
-					<div className="notice notice--strip notice--bad">
-						<TriangleAlert size={14} />
-						<span>
-							The server refused the request.
-							<em> Right-click the page, choose “Add to chat”, then try again.</em>
-						</span>
-						<span className="spacer" />
-						<button type="button" className="button button--sm">
-							Retry
-						</button>
-						<button
-							type="button"
-							className="button button--ghost button--icon button--sm"
-							aria-label="Dismiss"
-						>
-							<X size={13} />
-						</button>
-					</div>
-					<div className="notice notice--strip notice--warn">
-						<TriangleAlert size={14} />
-						<span>
-							Reached the limit of{' '}
-							<button type="button" className="notice__link">
-								4
-							</button>{' '}
-							tool steps for this answer.
-						</span>
-						<span className="spacer" />
-						<button type="button" className="button button--primary button--sm">
-							Continue
-						</button>
-						<button type="button" className="button button--ghost button--sm">
-							Cancel
-						</button>
-					</div>
+					<Notice
+						shape="strip"
+						tone="bad"
+						actions={
+							<button type="button" className="button button--sm">
+								Set up a model
+							</button>
+						}
+					>
+						No model is configured yet. Add a provider to get started.
+					</Notice>
+					<Notice
+						shape="strip"
+						tone="bad"
+						onDismiss={() => undefined}
+						actions={
+							<button type="button" className="button button--sm">
+								Retry
+							</button>
+						}
+					>
+						The server refused the request.
+						<em> Right-click the page, choose “Add to chat”, then try again.</em>
+					</Notice>
+					<Notice
+						shape="strip"
+						tone="warn"
+						actions={
+							<>
+								<button type="button" className="button button--primary button--sm">
+									Continue
+								</button>
+								<button type="button" className="button button--ghost button--sm">
+									Cancel
+								</button>
+							</>
+						}
+					>
+						Reached the limit of{' '}
+						<button type="button" className="notice__link">
+							4
+						</button>{' '}
+						tool steps for this answer.
+					</Notice>
+				</Col>
+			</Group>
+
+			<Group title="Notice box" classes=".notice--box (an advisory inside a menu)">
+				<Col>
+					<Notice shape="box" tone="info">
+						No MCP servers yet.
+					</Notice>
+					<Notice shape="box" tone="warn">
+						The shell is off, so the model could not read a skill. Enable it in Settings → Tools.
+					</Notice>
+					<Notice shape="box" tone="bad">
+						No models. Add a provider in Settings.
+					</Notice>
 				</Col>
 			</Group>
 
 			<Group title="Notice inline and undo" classes=".notice--inline · .notice--undo">
 				<Col>
-					<p className="notice notice--inline notice--bad">EACCES: permission denied, delete '/etc/passwd'</p>
-					<div className="notice notice--undo">
-						<span>Deleted “Sandboxed tools”.</span>
-						<span className="spacer" />
-						<button type="button" className="button button--sm">
-							Undo
-						</button>
-					</div>
+					<Notice shape="inline" tone="bad">
+						EACCES: permission denied, delete &apos;/etc/passwd&apos;
+					</Notice>
+					<Notice
+						shape="undo"
+						actions={
+							<button type="button" className="button button--sm">
+								Undo
+							</button>
+						}
+					>
+						Deleted “Sandboxed tools”.
+					</Notice>
 				</Col>
 			</Group>
 

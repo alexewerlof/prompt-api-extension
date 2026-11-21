@@ -1111,14 +1111,24 @@ its shapes and tones, progress, meter, typing, empty state), `data.css` (`.table
 surface file imports `kit/index.css` once and adds **only where its own regions go** — it may position an atom, never
 paint one.
 
-Three things used to exist two or three times and are now one: the message strip (`.banner` in the panel, `.notice` in
-Settings, `.files__error`, `.markdown-view__notice` → `.notice` with `--strip`/`--inline`/`--good`/`--bad`/`--warn`),
-the column of rows (`.settings__nav-item`, `.tree__row`, `.set-tree__row` → `.nav-row` + `--rail`/`--tree`), and the
-table (`.listing`, `.models-table` → `.table` + `--sticky`/`--fixed`). Also folded into the kit: `.segmented` (was
-`.markdown-view__switch`), `.hover-action` (was `.history__delete` and `.models-table__remove`), `.empty-text`, `.boot`,
-`.breadcrumb`, `.separator`, and the `[aria-invalid]` input border that `settings.css` used to carry. `settings.css` no
-longer re-declares `.card`, `.field` or the `.settings .input` override that `base.css` already had — base.css is now
-reset and primitives only.
+Three things used to exist two or three times and are now one: the message (`.banner` in the panel, `.notice` in
+Settings, `.files__error`, `.markdown-view__notice` → `.notice` with `--strip`/`--inline`/`--box`/`--undo` and
+`--info`/`--good`/`--bad`/`--warn`, drawn only by `Notice.tsx`), the column of rows (`.settings__nav-item`,
+`.tree__row`, `.set-tree__row` → `.nav-row` + `--rail`/`--tree`), and the table (`.listing`, `.models-table` →
+`.table` + `--sticky`/`--fixed`). Also folded into the kit: `.segmented` (was `.markdown-view__switch`), `.hover-action`
+(was `.history__delete` and `.models-table__remove`), `.empty-text`, `.boot`, `.breadcrumb`, `.separator`, and the
+`[aria-invalid]` input border that `settings.css` used to carry. `settings.css` no longer re-declares `.card`, `.field`
+or the `.settings .input` override that `base.css` already had — base.css is now reset and primitives only.
+
+**One notice, drawn by one component.** `src/app/components/Notice.tsx` is the only place a `.notice` is written: a tone
+(`info`/`good`/`warn`/`bad`, each with its own glyph) and a shape (`strip` above a region, `inline` above a list in a
+pane, `box` inside a menu, `undo` for a reversible action, and no shape for a row in a card), plus the `actions` that
+answer it and an optional dismiss. **The tone follows how badly the gap hurts**: `bad` is something the app cannot do
+until the user acts (no provider, a refused request), `warn` is something switched off or cut short that leaves the chat
+usable (no shell, a truncated capture), and `info` is a fact that is simply the case — a menu with no MCP servers is
+`info`, not an error. Never hand-write the class list: `notice--strip` at a call site is how a glyph and a tone came to
+disagree, and how one banner drifted from the other five. A surface may position a notice and add its own class for that
+placement, and nothing else.
 
 **`src/styles/kit.test.ts` is the guard**, and it has no exceptions: a class may have its own rule (`.card { … }`) in
 one file; a surface may not repaint an atom; `src/ui/ui.css` may only style `.ui__*`. When it fails, the fix is to move

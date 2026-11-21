@@ -6,6 +6,7 @@ import { MAX_SEARCH_MATCHES, MAX_SEARCH_PATHS } from '../core/fs/search'
 import type { FsStat } from '../core/fs/types'
 import { formatBytes } from '../core/util'
 import { searchFileTree, type FileSearchOutcome } from '../state/fs/search'
+import { Notice } from '../app/components/Notice'
 import { EntryIcon } from './EntryIcon'
 
 /**
@@ -118,19 +119,19 @@ export function FileSearchResults({ root, term, revision, selected, onOpen }: Se
 			{outcome && (truncated || outcome.truncatedPaths || unreadable > 0) && (
 				<>
 					{truncated && (
-						<p className="notice notice--inline notice--warn" role="status">
+						<Notice shape="inline" tone="warn" role="status">
 							Stopped after {MAX_SEARCH_MATCHES} matches. Search a narrower folder, or add a wildcard.
-						</p>
+						</Notice>
 					)}
 					{outcome.truncatedPaths && (
-						<p className="notice notice--inline notice--warn" role="status">
+						<Notice shape="inline" tone="warn" role="status">
 							Stopped after {MAX_SEARCH_PATHS} paths. Search a narrower folder.
-						</p>
+						</Notice>
 					)}
 					{unreadable > 0 && (
-						<p className="notice notice--inline notice--warn" role="status">
+						<Notice shape="inline" tone="warn" role="status">
 							Skipped {unreadable} {unreadable === 1 ? 'folder' : 'folders'} it could not read.
-						</p>
+						</Notice>
 					)}
 				</>
 			)}

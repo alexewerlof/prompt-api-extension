@@ -9,6 +9,7 @@ import { mcpCatalogStore, type McpCatalogEntry } from '../../state/mcp'
 import { useBarMenu } from '../menu-bar'
 import { useStore } from '../useStore'
 import { MenuButton } from './MenuButton'
+import { Notice } from './Notice'
 import { Popover } from './Popover'
 import { SettingsButton } from './SettingsButton'
 import { SkillTree } from './SkillTree'
@@ -124,7 +125,11 @@ export function ToolsMenu({
 			}
 		>
 			{disabledReason ? (
-				<p className="popover__empty">{disabledReason}</p>
+				<div className="popover__list">
+					<Notice shape="box" tone="warn">
+						{disabledReason}
+					</Notice>
+				</div>
 			) : (
 				<ToolTree settings={settings} onChange={onChange} onClose={menu.close} />
 			)}

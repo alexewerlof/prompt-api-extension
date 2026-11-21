@@ -9,6 +9,7 @@ import { discoverModels } from '../providers/discovery'
 import { toAppError } from '../providers/errors'
 import { hasHostAccess, hostOf, requestHostAccess } from '../platform/permissions'
 import { updateSettings } from '../state/settings'
+import { Notice } from '../app/components/Notice'
 import { Field, TextField } from './fields'
 import { ProviderModelTable } from './ProviderModelTable'
 import { SettingsCard } from './SettingsCard'
@@ -385,9 +386,9 @@ function ProviderEditor({
 			</div>
 
 			{error && (
-				<div className="notice notice--bad" role="alert">
+				<Notice tone="bad" role="alert">
 					{error}
-				</div>
+				</Notice>
 			)}
 
 			<div className="row" style={{ gap: 'var(--space-3)' }}>

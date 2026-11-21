@@ -6,6 +6,7 @@ import { headersToRows, isHttpUrl, rowsToHeaders } from '../core/mcp'
 import { hostOf, requestHostAccess } from '../platform/permissions'
 import { syncOriginStripping } from '../platform/net-rules'
 import { refreshMcpServer } from '../state/mcp'
+import { Notice } from '../app/components/Notice'
 import { SwitchField, TextField } from './fields'
 
 /** A header pair plus a stable id, so removing a row cannot shuffle the others. */
@@ -248,7 +249,7 @@ export function McpServerEditor({
 			/>
 
 			{message && (
-				<div className={`notice ${message.ok ? 'notice--good' : 'notice--bad'}`}>
+				<Notice tone={message.ok ? 'good' : 'bad'}>
 					{message.text}
 					{offerStripOrigin && (
 						<div className="row" style={{ gap: 'var(--space-3)' }}>
@@ -268,7 +269,7 @@ export function McpServerEditor({
 							</button>
 						</div>
 					)}
-				</div>
+				</Notice>
 			)}
 
 			<div className="row" style={{ gap: 'var(--space-3)' }}>

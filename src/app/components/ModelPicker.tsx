@@ -14,6 +14,7 @@ import { formatTokens } from '../../core/util'
 import { useBarMenu } from '../menu-bar'
 import { ModalityIcon, MODALITY_ICONS } from './ModalityIcon'
 import { MenuButton } from './MenuButton'
+import { Notice } from './Notice'
 import { Popover } from './Popover'
 import { SettingsButton } from './SettingsButton'
 
@@ -143,7 +144,16 @@ function ModelMenu({
 				<SettingsButton section="providers" label="Manage model providers" onClose={onClose} />
 			</div>
 			<div className="popover__list">
-				{groups.length === 0 && <p className="popover__empty">No models. Add a provider in Settings.</p>}
+				{/* Two different nothings: a search that found no model keeps the quiet line every
+				    picker uses, while a provider list that is empty means nothing can answer at all. */}
+				{groups.length === 0 &&
+					(settings.providers.length === 0 ? (
+						<Notice shape="box" tone="bad">
+							No models. Add a provider in Settings.
+						</Notice>
+					) : (
+						<p className="popover__empty">No models match.</p>
+					))}
 				{groups.map(({ provider, insecure, models }) => (
 					<div key={provider.id} className="popover__group">
 						<div className="popover__group-label">

@@ -15,6 +15,7 @@ import {
 	Trash2,
 } from 'lucide-react'
 import { SettingsCard } from '../../settings/SettingsCard'
+import { Notice } from '../../app/components/Notice'
 import { Col, Grid, Group, Section } from '../showcase'
 
 /**
@@ -522,7 +523,7 @@ export function Containers() {
 								</button>
 							</div>
 						</div>
-						<div className="notice notice--good">Connected. The server offers 4 tools.</div>
+						<Notice tone="good">Connected. The server offers 4 tools.</Notice>
 						<div className="row">
 							<button type="button" className="button button--sm">
 								Save server

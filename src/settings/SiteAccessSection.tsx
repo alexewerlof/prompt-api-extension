@@ -10,6 +10,7 @@ import {
 	supportsOriginListing,
 } from '../platform/permissions'
 import { SettingsCard } from './SettingsCard'
+import { Notice } from '../app/components/Notice'
 
 /** What the browser has answered so far: a read is in flight, a list, or a refusal. */
 type OriginListing = { state: 'loading' } | { state: 'ready'; origins: string[] } | { state: 'failed' }
@@ -71,7 +72,7 @@ export function SiteAccessSection({ settings }: { settings: AppSettings }) {
 	if (!supported) {
 		return (
 			<div className="section">
-				<div className="notice">{HOST_ACCESS_COPY.unavailable}</div>
+				<Notice>{HOST_ACCESS_COPY.unavailable}</Notice>
 			</div>
 		)
 	}
@@ -87,7 +88,7 @@ export function SiteAccessSection({ settings }: { settings: AppSettings }) {
 				{listing.state === 'loading' ? (
 					<p className="section__intro">{HOST_ACCESS_COPY.loading}</p>
 				) : listing.state === 'failed' ? (
-					<div className="notice notice--bad">{HOST_ACCESS_COPY.readFailed}</div>
+					<Notice tone="bad">{HOST_ACCESS_COPY.readFailed}</Notice>
 				) : origins.length === 0 ? (
 					<p className="empty-text">{HOST_ACCESS_COPY.empty}</p>
 				) : (
@@ -153,7 +154,7 @@ export function SiteAccessSection({ settings }: { settings: AppSettings }) {
 				)}
 			</SettingsCard>
 
-			{notice && <div className={`notice ${notice.ok ? 'notice--good' : 'notice--bad'}`}>{notice.text}</div>}
+			{notice && <Notice tone={notice.ok ? 'good' : 'bad'}>{notice.text}</Notice>}
 		</div>
 	)
 }

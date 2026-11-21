@@ -773,20 +773,12 @@
 }
 
 /* The transient rows sit above the menu bar, and they are the only part of the composer that
-   keeps a surface of its own: they are messages, not part of the prompt. Centred like the kit's
-   notice strip, because the row now ends in a dismiss button and a message that wraps would
-   otherwise leave the glyph and the X hanging off its first line. */
+   keeps a surface of its own: they are messages, not part of the prompt. The look is the kit's
+   inline notice; this rule only says where the row sits and that it is a step smaller than a
+   pane's, because it competes with the prompt rather than with a list. */
 .composer__error {
-	display: flex;
-	flex: none;
-	gap: var(--space-3);
-	align-items: center;
 	margin: var(--space-2) var(--space-4) 0;
-	padding: var(--space-2) var(--space-3);
-	border-radius: var(--radius-sm);
 	font-size: var(--text-xs);
-	color: var(--danger-fg);
-	background: var(--danger-soft);
 }
 
 /* Prompts accepted while the agent is busy, shown above the input. */

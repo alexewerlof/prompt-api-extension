@@ -1,4 +1,5 @@
 import { FileText, MessageCircleMore, Search, Trash2, X } from 'lucide-react'
+import { Notice } from '../../app/components/Notice'
 import { PageAccessBox } from '../../app/components/PageAccessBox'
 import { Col, Group, Section } from '../showcase'
 
@@ -168,20 +169,18 @@ export function Dialogs() {
 
 			<Group title="Composer error row" classes=".composer__error · .notice__link">
 				<Col>
-					<div className="composer__error">The model is not loaded in the server yet.</div>
+					<Notice shape="inline" tone="bad" className="composer__error">
+						The model is not loaded in the server yet.
+					</Notice>
 					{/* A refusal links the one place that fixes it, so the gallery has to show the row
 					    ending in a link and a dismiss rather than only the bare sentence. */}
-					<div className="composer__error">
+					<Notice shape="inline" tone="bad" className="composer__error" onDismiss={() => undefined}>
 						Add a provider in{' '}
 						<button type="button" className="notice__link">
 							Settings
 						</button>{' '}
 						before adding a page.
-						<span className="spacer" />
-						<button type="button" className="button button--ghost button--icon button--sm">
-							<X size={13} />
-						</button>
-					</div>
+					</Notice>
 				</Col>
 			</Group>
 		</Section>

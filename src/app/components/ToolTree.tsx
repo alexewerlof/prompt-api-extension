@@ -15,6 +15,7 @@ import { setIdInList } from '../../core/selection'
 import { mcpCatalogStore, refreshMcpServers, type McpCatalogEntry } from '../../state/mcp'
 import { useStore } from '../useStore'
 import { Checkbox } from './Checkbox'
+import { Notice } from './Notice'
 import { SettingsButton } from './SettingsButton'
 
 /** The built-in set is one node of the tree; a server node is keyed by its server id. */
@@ -170,7 +171,13 @@ export function ToolTree({
 						)
 					})}
 				</ul>
-				{servers.length === 0 && <p className="popover__empty">No MCP servers yet.</p>}
+				{/* Nothing is broken here: the chat works without a remote tool server, so the line is a
+				    fact about this menu rather than a warning. */}
+				{servers.length === 0 && (
+					<Notice shape="box" tone="info">
+						No MCP servers yet.
+					</Notice>
+				)}
 			</div>
 		</>
 	)
