@@ -446,10 +446,11 @@ is why `reviveStored` is gone. `flushChatLog()` is the only wait, and it exists 
 **Every projection is a view of that database, read per listing.** `providers.ts` renders `/var/chats/<segment>`
 (`history.jsonl`, `transcript.md`, `summary.md`, `pages/<host>/<path>.md`, `pastes/<file>`) and the page library. Memory
 is **not** a projection: a note is a file the model wrote, and `~/memory` stores it. The chat _directories_ are real —
-they are the model's working directory, they have a mode, and `reconcileChatDirectories` keeps one per header and drops
-one whose chat is gone — but nothing inside them is written: a captured page is a `pages` row, and
-`pages/example.com/pricing-…md` is that row rendered as a document. That is the fix for the bug that started this: a
-panel and an explorer open at once cannot disagree, because neither holds a copy.
+they are the model's working directory, they have a mode, and `ensureChatDirectory` creates one when a chat gets its
+number while `reconcileChatDirectories` keeps one per header and drops one whose chat is gone — but nothing inside them
+is written: a captured page is a `pages` row, and `pages/example.com/pricing-…md` is that row rendered as a document.
+That is the fix for the bug that started this: a panel and an explorer open at once cannot disagree, because neither
+holds a copy.
 
 **A mount is a row.** `findMount` picks the most specific prefix; the row decides the mount point's mode, whether its
 contents are stored (`real`) or rendered (`provider`), and what a denied write does (`denied: 'fail' | 'ask'`). The
@@ -600,9 +601,11 @@ any transaction can run, so the panel's first chat carries `PENDING_CHAT_ID` unt
 before the first paint and before anything can be written to it. `chatSegment` still drops a `chat_` prefix, because a
 chat an earlier build stored has a `chat_<uuid>` id and keeping the path shape identical means never having two kinds of
 chat directory. That number is also the one thing the user can look up from the panel: the title's tooltip is
-`Title · 7`, because the id is internal and the title is what they hover, and nothing else in the panel shows it. The
-directory is created by `reconcileChatDirectories` (once per stored chat, and removed when the chat is gone) rather than
-by a rename.
+`Title · 7`, because the id is internal and the title is what they hover, and nothing else in the panel shows it.
+`ensureChatDirectory` creates the directory at the two moments a chat gets its number — `newChat` and `ensureChatId` —
+because boot's `reconcileChatDirectories` only sees chats that were already stored then, and it drops the directory of a
+chat that is gone. Without the two calls a chat made after boot answered `ls -l .` with `No such file or directory`,
+which a model reads as "the directory is empty" rather than "this chat has no directory" (`70-chat-shell`).
 
 **Modes describe the model, not the user.** `user` (the panel and Settings) is root and skips every check, because a
 mode must never be able to lock the user out of their own data. `lm` is the model, in group `agents`; a sub-agent will
@@ -653,9 +656,16 @@ refuses a write. A file is a **record** (summary, usage, “not a separate progr
 The command set is deliberately small, and the missing parts are the feature: no redirection, variables, backticks,
 escapes, network, installed programs or `cd`. The parser refuses each **by name**
 (`redirection is not supported; this shell is read-only`), because a refusal a model can act on costs one step and a
-generic syntax error costs three. `grep` matches literal text and `find -name` reads `*` and `?` itself, because a
-`RegExp` cannot be interrupted and one pathological pattern would freeze the panel; `*` is literal everywhere else, and
-a character class is refused by name with the two wildcards to use instead.
+generic syntax error costs three. The option layer follows the same rule where the parser cannot name the request:
+`grep -A`/`-B` answer with `use -C N`, and `find -exec`/`-ok` with the pipeline that does the job, because the option
+parser only ever sees one letter (`invalid option -- 'e'`). The line between the two rules is _what the flag asks for_:
+a flag that asks for what the command already does is **tolerated** — `grep -r`, `-R` and `--recursive` are ignored,
+since a directory already recurses — while a flag that asks for a different behaviour is refused by name with the
+command that has it. Refusing `-r` cost a small model three of four steps and its answer. `grep` matches literal text
+and `find -name` reads `*` and `?` itself, because a `RegExp` cannot be interrupted and one pathological pattern would
+freeze the panel; `*` is literal everywhere else, and a character class is refused by name with the two wildcards to use
+instead. A path that could not be read is **named** before it is counted (`grep: cannot open 'x': Permission denied`),
+because a bare count read as "this command cannot search" rather than "one directory was denied".
 
 **A pipeline is a first-class shape, and its two halves are different things.**
 `find . -name '*.md' | grep pricing | head -n 5` is one pipeline: stages joined by `|`, each handed the previous stage's
@@ -681,12 +691,14 @@ context to `statPath`/`listPath`/`readText` as `LM_ACCESS`. Commands therefore t
 `~`, `..` clamped at the root — in one place.
 
 Two rules follow from the harness. **The described command list is a built constant and nowhere else**: composed from
-the registry's own `usage` lines, with no working directory and no file count in it — put either there and every turn
-rewrites the prefix and throws away the provider's cache. And **the result echoes `<cwd>$ <pipeline>` once per
-pipeline**, clipped at the end with a marker naming the narrower commands, because the working directory belongs in the
-tail of the request, not in the system prompt; one echo for the whole pipeline, because one exit status belongs to it.
-The same run also comes back as `pipelines` — the pipeline and its output, without the echo — so a surface that draws a
-prompt of its own never has to take the model's string apart.
+the registry's own `usage` lines, with no working directory **value** and no file count in it — put either there and
+every turn rewrites the prefix and throws away the provider's cache. The _rule_ is allowed and is what makes "search all
+my files" answerable: the paths sentence says the working directory is this chat's own folder and that `~` and `/` reach
+the rest. And **the result echoes `<cwd>$ <pipeline>` once per pipeline**, clipped at the end with a marker naming the
+narrower commands, because the working directory belongs in the tail of the request, not in the system prompt; one echo
+for the whole pipeline, because one exit status belongs to it. The same run also comes back as `pipelines` — the
+pipeline and its output, without the echo — so a surface that draws a prompt of its own never has to take the model's
+string apart.
 
 **The tool result is the shell's text, not an object.** `shellResultText` (`src/core/fs/shell/output.ts`) returns
 `output` as the string the provider puts in the `tool` message, with a non-zero status appended as one `exit N` line —
@@ -708,17 +720,17 @@ the next one means. The head names the full path and a chevron folds the body aw
 and a drag from the collapsed head opens it.
 
 **Nothing on the tree writes yet — and it does not need to.** `initFilesystem` runs from `bootstrap()` and creates the
-standard tree; `reconcileChatDirectories` keeps one directory per stored chat; `bind.ts` keeps the working directory and
-the tab list current. A chat's contents are not written at all: `transcript.md`, `history.jsonl`,
-`pages/<host>/<path>.md` and `pastes/<file>` are rendered from the database on every listing. `~/memory` is the one
-place a model writes to directly (`remember`), and the tree creates `~/system.md` at boot. The write tools that replace
-the remaining structured ones are the next step. **Prompt templates are a UI concept and stay out of the tree.** A
-template is inserted into the composer, and the model receives its text as the prompt it was sent. A copy in the tree
-once invited it to "read the templates" and quote one back instead of answering, so there is none; the only place a
-template exists is `settings.promptTemplates`. That is also what makes Reset possible: `templateDrifted` compares the
-stored copy with the one **this build** ships, so Settings shows a `changed` badge and a Reset only when the texts
-really differ — a version that changed nothing shows nothing — and a Reset restores the packaged copy rather than
-whatever the store happens to hold.
+standard tree; `ensureChatDirectory` creates a chat's directory when it gets its number and `reconcileChatDirectories`
+keeps one directory per stored chat; `bind.ts` keeps the working directory and the tab list current. A chat's contents
+are not written at all: `transcript.md`, `history.jsonl`, `pages/<host>/<path>.md` and `pastes/<file>` are rendered from
+the database on every listing. `~/memory` is the one place a model writes to directly (`remember`), and the tree creates
+`~/system.md` at boot. The write tools that replace the remaining structured ones are the next step. **Prompt templates
+are a UI concept and stay out of the tree.** A template is inserted into the composer, and the model receives its text
+as the prompt it was sent. A copy in the tree once invited it to "read the templates" and quote one back instead of
+answering, so there is none; the only place a template exists is `settings.promptTemplates`. That is also what makes
+Reset possible: `templateDrifted` compares the stored copy with the one **this build** ships, so Settings shows a
+`changed` badge and a Reset only when the texts really differ — a version that changed nothing shows nothing — and a
+Reset restores the packaged copy rather than whatever the store happens to hold.
 
 **The file explorer is how the tree is verified.** `files.html` + `src/files/` is a page of its own (one tab, like
 Settings: `openFiles`), reached from the **Files** row at the foot of the Settings rail and from Settings → General →

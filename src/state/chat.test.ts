@@ -30,6 +30,9 @@ import { clearOpenChatId, readOpenChatId, writeOpenChatId } from './panel-state'
 import { bindPages, pagesStore } from './pages'
 import { bindPageAccessDismiss } from './browser'
 import { bindQueue, enqueuePrompt, queueStore, removeQueuedPrompt } from './queue'
+import { statPath } from './fs/fs'
+import { chatDirectory } from '../core/fs/mounts'
+import { USER_ACCESS } from '../core/fs/mode'
 
 function message(text: string, createdAt: number): ChatMessage {
 	return {
@@ -417,5 +420,30 @@ describe('chat ids', () => {
 
 		await ensureChatId()
 		expect(conversationStore.get().id).toBe(named)
+	})
+
+	/**
+	 * A chat's number is also the name of its directory, and that directory is the shell's working
+	 * directory. Boot reconciles the chats that were already stored, which says nothing about the
+	 * one created a moment ago — and without it `ls -l .` answers "No such file or directory",
+	 * which a model reads as "the directory is empty".
+	 */
+	async function directoryOf(id: string) {
+		return statPath(chatDirectory(id), USER_ACCESS)
+	}
+
+	it('gives a new chat the directory the shell works in', async () => {
+		await newChat()
+
+		const stat = await directoryOf(conversationStore.get().id)
+		expect(stat.type).toBe('dir')
+	})
+
+	it('gives the chat the panel opened on the same directory', async () => {
+		commit(createConversation(null, PENDING_CHAT_ID))
+		await ensureChatId()
+
+		const stat = await directoryOf(conversationStore.get().id)
+		expect(stat.type).toBe('dir')
 	})
 })

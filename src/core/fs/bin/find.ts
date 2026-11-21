@@ -8,6 +8,17 @@ import type { DentType } from '../types'
 
 const USAGE = 'find [path ...] [-name pattern] [-maxdepth N] [-type f|d]'
 
+/**
+ * The action predicates, matched in the spellings a model reaches for by habit.
+ *
+ * Refused by name for the same reason `grep` refuses `-A`: the option parser reports the first
+ * letter of the cluster, so `-exec` arrives as `invalid option -- 'e'`, which names the letter
+ * rather than the request and gives a model nothing to do next. Measured on a small model, that
+ * refusal produced two more calls (`-exec … +`, then `-exec … \;`) before it gave up entirely.
+ * The sentence names the pipe, which is the shape that does this job in this shell.
+ */
+const EXEC_PREDICATE = /^-exec(?:dir)?$|^-ok(?:dir)?$/
+
 interface Filters {
 	pattern?: string
 	maxDepth: number
@@ -31,6 +42,15 @@ export const find: CommandEntry = {
 	usage: USAGE,
 	summary: 'search the tree by name; -name takes * and ?',
 	run: async (argv, ctx) => {
+		const exec = argv.slice(1).find((arg) => EXEC_PREDICATE.test(arg))
+		if (exec) {
+			return usageError(
+				'find',
+				`${exec} cannot run commands here; pipe into grep instead: find . -name '*.md' | grep -n text`,
+				USAGE,
+			)
+		}
+
 		const parsed = parseArgs(argv.slice(1), { values: ['name', 'maxdepth', 'type'] })
 		if (!parsed.ok) return usageError('find', parsed.error, USAGE)
 

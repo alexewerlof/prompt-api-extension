@@ -201,7 +201,11 @@ export const defaultSettings = (): AppSettings => ({
 		compactionThreshold: 0.75,
 		keepRecentTurns: 4,
 		outputReserveRatio: 0.2,
-		maxToolSteps: 4,
+		// Four is one wrong flag plus the real call plus the answer, which leaves no room for the
+		// retry a small model actually makes — measured, a `grep -r` refused as an unknown option
+		// spent three steps and ended at the cap with no answer at all. Six covers the detour,
+		// and an agent may still ask for fewer (`agentSteps` clamps, never raises).
+		maxToolSteps: 6,
 	},
 	tools: {
 		enabled: [...READ_ONLY_TOOL_IDS, ...ACTION_TOOL_IDS],

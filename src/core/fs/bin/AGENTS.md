@@ -23,6 +23,17 @@ export const ls: CommandEntry = {
 - **Never refuse in the wrong words.** A bad option is `usageError(command, reason, USAGE)`, which prints the usage
   line; an input that was not given is one sentence naming what to pass (`noInput`/`noStdin` in `../shell/input.ts`). A
   refusal the model can act on costs one step; a generic parse error costs three.
+- **Refuse a guess by its own name, before `parseArgs` sees it.** The option parser reports the first letter of a
+  cluster, so `-exec` arrives as `invalid option -- 'e'` and a long option as `invalid option -- '-'` — neither names
+  the request. `grep` therefore matches `-A`/`-B` with `CONTEXT_ALIAS` and answers "use `-C N`", and `find` matches the
+  `-exec`/`-ok` family with `EXEC_PREDICATE` and answers with the pipeline that does the job. Both run on
+  `argv.slice(1)` **before** `parseArgs`; a check after it can only ever see one letter.
+- **A flag that means what the command already does is accepted, not refused.** `grep -r`, `-R` and `--recursive` read
+  as "search this directory", which is what `grep` does without being asked, so `r`/`R` are switches nothing reads and
+  the long spelling is dropped before parsing (`withoutRecursiveFlags`). Measured on a small model, refusing `-r` as an
+  unknown option cost three of four steps — "invalid option" reads as "this shell cannot search a directory" — and the
+  model gave up rather than dropping the flag. The line is: a flag that asks for the default is tolerated; a flag that
+  asks for a different behaviour is refused **by name**, with the command that has it.
 - **Return `CommandOutput`, not a string.** `output(text)`, `failure(text)` (status 1) and `misuse(text)` (status 2) are
   the three shapes in `../shell/output.ts`; `streamed(text, { stdout, notes, status })` is the fourth, for a command
   whose data and whose diagnostics are not the same text.
@@ -84,6 +95,13 @@ cannot be interrupted, so a pathological pattern would hang the panel.
 typed, and only `find -name` reads them — through the linear matcher in `../search.ts`, never a `RegExp`. A character
 class (`[ab]`) is still refused by name, with the two wildcards to use instead. So a command that takes a path must
 _not_ invent glob support; `ls '*.md'` is a file name, not a pattern.
+
+**A path a walk could not read is named, then counted.** `grep: skipped 1 path it could not read` names neither the path
+nor the reason, and a model reading it concluded the command could not search at all rather than that one directory was
+denied — so `grep` prints the first three failures in the same `grep: cannot open 'path': reason` shape `ls` uses
+(`describeFsError`) and counts the rest. `find` can only count them, because `searchTree` reports a total rather than
+the paths; give it the paths if that ever matters. Either way the total is stated, because a search that quietly stopped
+must never read as complete.
 
 **A recursive walk lives in `../search.ts`, not in a command.** `find` and the file explorer's search box are one
 recursion with two matchers: `searchTree` takes `stat`/`list` as a port, bounds the work (`MAX_SEARCH_MATCHES`,

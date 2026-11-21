@@ -1,3 +1,4 @@
+import { describeFsError } from '../errors'
 import { parseArgs, parseCount } from '../shell/args'
 import { noInput, noStdin, STDIN_NAME } from '../shell/input'
 import { joinLines, splitLines } from '../shell/lines'
@@ -22,6 +23,14 @@ const MAX_MATCHES = 200
 const matchCap = `grep: stopped after ${MAX_MATCHES} matches; narrow the search`
 
 /**
+ * How many unreadable paths are named before the rest are only counted.
+ *
+ * A named failure costs a line and answers the question; a hundred would fill the clip with the
+ * same sentence. Three is enough to show the shape of a failure and still leave room for hits.
+ */
+const NAMED_SKIPS = 3
+
+/**
  * GNU's context options, which this `grep` does not take, matched in the spellings a model reaches
  * for by habit.
  *
@@ -30,6 +39,24 @@ const matchCap = `grep: stopped after ${MAX_MATCHES} matches; narrow the search`
  * option" costs it a second call to find out what was wrong.
  */
 const CONTEXT_ALIAS = /^--?(?:[AB]\d*|(?:after|before)-context(?:=.*)?)$/
+
+/**
+ * The recursive flag, which a model writes by habit and which this `grep` always does anyway.
+ *
+ * A directory already recurses (see the summary), so `-r` asks for the search that would have
+ * happened without it. Accepting it is worth more than naming it in a refusal: measured on a small
+ * model, `grep -r` refused as an unknown option cost three of four steps, because "invalid option"
+ * reads as "this shell cannot search a directory" and the next two calls go looking for another
+ * way. `r` and `R` are therefore switches nothing reads, and the long spelling is dropped before
+ * the parser sees it — a long option would otherwise be reported as `invalid option -- '-'`, which
+ * names nothing at all.
+ */
+const RECURSIVE_LONG = /^--recursive(?:=.*)?$/
+
+/** Drop the long spellings, so `parseArgs` never reports a `-` that stands for a real request. */
+function withoutRecursiveFlags(args: string[]): string[] {
+	return args.filter((arg) => !RECURSIVE_LONG.test(arg))
+}
 
 /**
  * `grep` — a literal substring search over files, directories and the pipe above it.
@@ -59,7 +86,7 @@ export const grep: CommandEntry = {
 			return usageError('grep', `-A and -B are not supported; use -C N for N lines around a match`, USAGE)
 		}
 
-		const parsed = parseArgs(argv.slice(1), { switches: 'in', values: ['C'] })
+		const parsed = parseArgs(withoutRecursiveFlags(argv.slice(1)), { switches: 'inrR', values: ['C'] })
 		if (!parsed.ok) return usageError('grep', parsed.error, USAGE)
 
 		const [needle, ...paths] = parsed.args.operands
@@ -88,7 +115,22 @@ export const grep: CommandEntry = {
 		let chars = 0
 		let matches = 0
 		let unreadable = 0
+		/** The first few paths the walk could not read, named; `unreadable` counts every one. */
+		const skipped: string[] = []
 		const notes: string[] = []
+
+		/**
+		 * Record a path the walk could not read.
+		 *
+		 * A count alone was misleading in the way that matters: `grep: skipped 1 path it could not
+		 * read` names neither the path nor the reason, and a model reading it concluded the command
+		 * could not search at all. The first few failures are printed in the same
+		 * `command: cannot open 'path': reason` shape `ls` uses, so the answer names what to fix.
+		 */
+		const skip = (display: string, error: unknown) => {
+			unreadable += 1
+			if (skipped.length < NAMED_SKIPS) skipped.push(describeFsError('grep', display, error))
+		}
 
 		/**
 		 * Search one text. `display` is the path to prefix, or `undefined` for the pipe, where a
@@ -162,8 +204,8 @@ export const grep: CommandEntry = {
 			let text: string
 			try {
 				text = await ctx.fs.read(path)
-			} catch {
-				unreadable += 1
+			} catch (error) {
+				skip(display, error)
 				return
 			}
 			files += 1
@@ -179,8 +221,8 @@ export const grep: CommandEntry = {
 			let stat
 			try {
 				stat = await ctx.fs.stat(path)
-			} catch {
-				unreadable += 1
+			} catch (error) {
+				skip(display, error)
 				return
 			}
 			// One search per inode: a symlink to a file already read is the same file, and a
@@ -196,8 +238,8 @@ export const grep: CommandEntry = {
 			let entries
 			try {
 				entries = await ctx.fs.list(path)
-			} catch {
-				unreadable += 1
+			} catch (error) {
+				skip(display, error)
 				return
 			}
 			for (const entry of entries) {
@@ -221,7 +263,10 @@ export const grep: CommandEntry = {
 			await walk(root, root, 1)
 		}
 
-		const tail = unreadable > 0 ? [`grep: skipped ${plural(unreadable, 'path')} it could not read`] : []
+		// Named first, then counted: a tree with a hundred denials cannot fill the clip with the
+		// same sentence, and the total is still stated so a partial search never looks complete.
+		const rest = unreadable - skipped.length
+		const tail = rest > 0 ? [...skipped, `grep: ${plural(rest, 'more path')} could not be read`] : skipped
 		const diagnostics = [...notes, ...tail]
 		const where = roots.length > 0 ? roots.join(' ') : STDIN_NAME
 

@@ -140,4 +140,21 @@ describe('find', () => {
 		expect(result.status).toBe(2)
 		expect(result.text).toContain('usage: find')
 	})
+
+	it('refuses -exec by name, and names the pipe that does the job', async () => {
+		// The parser can only report the first letter of the cluster (`invalid option -- 'e'`),
+		// which a model read as an unknown option and retried twice before giving up.
+		const result = await find.run(['find', '.', '-type', 'f', '-exec', 'grep', '-n', 'x', '{}', '+'], ctx)
+		expect(result.status).toBe(2)
+		expect(result.text).toContain('-exec cannot run commands here')
+		expect(result.text).toContain("find . -name '*.md' | grep -n text")
+	})
+
+	it('refuses the other action predicates the same way', async () => {
+		for (const predicate of ['-execdir', '-ok', '-okdir']) {
+			const result = await find.run(['find', '.', predicate, 'ls', '{}', ';'], ctx)
+			expect(result.status).toBe(2)
+			expect(result.text).toContain(`${predicate} cannot run commands here`)
+		}
+	})
 })

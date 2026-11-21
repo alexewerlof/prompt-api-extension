@@ -36,12 +36,12 @@ describe('grep', () => {
 		expect((await run('grep 1x2 version.txt')).text).toBe('version.txt:v1x2 released')
 	})
 
-	it('skips a file it may not read, and says how many it skipped', async () => {
+	it('skips a file it may not read, naming it rather than counting it', async () => {
 		const result = await run('grep alpha Documents', {
 			'/home/user/Documents/a.md': 'alpha\n',
 			'/home/user/Documents/secret.md': { text: 'alpha hidden', mode: 0o600 },
 		})
-		expect(result.text).toBe('Documents/a.md:alpha\ngrep: skipped 1 path it could not read')
+		expect(result.text).toBe("Documents/a.md:alpha\ngrep: cannot open 'Documents/secret.md': Permission denied")
 	})
 
 	it('reports no matches with status 1 instead of printing nothing', async () => {
@@ -58,7 +58,21 @@ describe('grep', () => {
 	it('reports a path that does not exist as skipped rather than throwing', async () => {
 		const result = await run('grep alpha nowhere')
 		expect(result.status).toBe(1)
-		expect(result.text).toBe('grep: no matches for "alpha" in nowhere\ngrep: skipped 1 path it could not read')
+		expect(result.text).toBe(
+			'grep: no matches for "alpha" in nowhere\ngrep: cannot open \'nowhere\': No such file or directory',
+		)
+	})
+
+	it('accepts the recursive flag, because a directory already recurses', async () => {
+		// A model writes `-r` by habit. Refusing it read as "this shell cannot search a directory"
+		// and cost three steps looking for another way, so every spelling is the search it asked for.
+		const found = 'Documents/a.md:alpha\nDocuments/nested/c.md:deep alpha'
+		expect((await run('grep -r alpha Documents')).text).toBe(found)
+		expect((await run('grep -R alpha Documents')).text).toBe(found)
+		expect((await run('grep -rn alpha Documents')).text).toBe(
+			'Documents/a.md:1:alpha\nDocuments/nested/c.md:1:deep alpha',
+		)
+		expect((await run('grep --recursive alpha Documents')).text).toBe(found)
 	})
 
 	it('names a hit under the path as it was typed', async () => {

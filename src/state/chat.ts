@@ -47,7 +47,7 @@ import {
 	refreshActiveTab,
 } from './browser'
 import { runShellCommand } from './fs/shell'
-import { reconcileChatDirectories, readText } from './fs/fs'
+import { ensureChatDirectory, reconcileChatDirectories, readText } from './fs/fs'
 import { rememberNote } from './fs/memory'
 import { livePath, liveTabPath } from '../core/fs/live'
 import { USER_SYSTEM_PROMPT_PATH } from '../core/fs/mounts'
@@ -348,9 +348,14 @@ export function refreshContext(): void {
 export async function ensureChatId(): Promise<void> {
 	const conversation = conversationStore.get()
 	if (conversation.id !== PENDING_CHAT_ID) return
-	conversationStore.set({ ...conversation, id: await allocateChatId() })
+	const id = await allocateChatId()
+	conversationStore.set({ ...conversation, id })
 	// The queue was bound to the placeholder at load time; nothing can be in it yet.
-	bindQueue(conversationStore.get().id)
+	bindQueue(id)
+	// The number is also the name of the chat's place in the tree, which is the shell's working
+	// directory. Boot reconciles the directories of chats that already existed; this is the one
+	// that did not exist until a moment ago.
+	await ensureChatDirectory(id)
 }
 
 /**
@@ -366,6 +371,11 @@ export async function newChat(): Promise<void> {
 	const previous = conversationStore.get()
 	const conversation = createConversation(previous.model ?? settings.defaultModel, id)
 	commit(conversation)
+	// The chat's directory is its place in the tree and the shell's working directory, and boot's
+	// reconcile only visits chats that were already stored then. Without this a chat made after
+	// boot answers `ls -l .` with "No such file or directory" — a failure the model reads as
+	// "the directory is empty".
+	await ensureChatDirectory(id)
 	// A new chat starts from the base prompt and the built-in skills, not from what the last
 	// one had been switched to.
 	clearPendingSelection()
