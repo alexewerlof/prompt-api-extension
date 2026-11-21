@@ -256,7 +256,7 @@ export function Containers() {
 									</div>
 								</div>
 								<span className="row-item__control" title="Run without asking">
-									<span className="row-item__caption">Auto-approve</span>
+									<span className="row-item__caption">Auto</span>
 									<button
 										type="button"
 										role="switch"
@@ -279,7 +279,7 @@ export function Containers() {
 									</div>
 								</div>
 								<span className="row-item__control" title="Run without asking">
-									<span className="row-item__caption">Auto-approve</span>
+									<span className="row-item__caption">Auto</span>
 									<button
 										type="button"
 										role="switch"

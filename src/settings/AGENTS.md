@@ -102,7 +102,7 @@ Local rules:
 - **Tools is one section, and a tool set is the unit.** The built-in tools are the first card, then one card per MCP
   server, all built from `ToolRow` — so a built-in tool and an MCP tool have the same checkbox, badges, description and
   auto-approve switch. Availability is a **checkbox** (`Checkbox` in `src/app/components/Checkbox.tsx`, shared with the
-  composer tree); auto-approve is the `Switch` on the trailing edge with the caption `Auto-approve` and the tooltip
+  composer tree); auto-approve is the `Switch` on the trailing edge with the caption `Auto` and the tooltip
   `Run without asking`; a whole set is a tri-state checkbox (`indeterminate`), never a switch.
 - All selection maths lives in `src/core/tool-selection.ts` — `builtInSelection`, `setBuiltInEnabled`,
   `mcpServerSelection`, `setMcpServerEnabled`, `setMcpToolAutoApprove` and friends. Do not re-derive a group state in a

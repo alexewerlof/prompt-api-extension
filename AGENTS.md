@@ -1521,9 +1521,9 @@ it is the only `archiver` caller and `scripts/` is not typechecked.
   Settings → Tools is one page (`ToolsSection`): the built-in set is the first node, each server is another, and a
   built-in tool and an MCP tool render the same row. All selection maths is `src/core/tool-selection.ts`, which both
   surfaces import — never re-derive a group's all/some/none state in a component. Availability is a `Checkbox` (a
-  tri-state one for a whole set); auto-approve is a `Switch` captioned `Auto-approve` with the tooltip
-  `Run without asking`. Per-server approval is `McpServerSettings.autoApprove` (all tools, wins over the list) plus
-  `autoApproveTools` (the tools of a partly approved server).
+  tri-state one for a whole set); auto-approve is a `Switch` captioned `Auto` with the tooltip `Run without asking`.
+  Per-server approval is `McpServerSettings.autoApprove` (all tools, wins over the list) plus `autoApproveTools` (the
+  tools of a partly approved server).
 - **Hitting the tool-step cap is a question, not an ending.** `stopWhen: stepCountIs(maxToolSteps)` stops the loop while
   the model still wants tools; the run then finishes with tool cards and no answer, which is indistinguishable from a
   hang. `finishReason === 'tool-calls'` is that signal, so `runTurn` sets `stepLimitStore` and the panel shows a banner

@@ -7,7 +7,7 @@ import { Switch } from './fields'
  * uses, and the switch on the trailing edge runs it without asking. Both live on the same
  * row so a built-in tool and an MCP tool read exactly alike.
  *
- * The caption says only "Auto-approve"; the tooltip and the accessible name carry the full
+ * The caption says only "Auto"; the tooltip and the accessible name carry the full
  * "Run without asking", which is the ontology's wording for the behaviour.
  */
 export function ToolRow({
@@ -47,7 +47,7 @@ export function ToolRow({
 				</div>
 			</div>
 			<span className="row-item__control" title="Run without asking">
-				<span className="row-item__caption">Auto-approve</span>
+				<span className="row-item__caption">Auto</span>
 				<Switch
 					label={`Run ${label} without asking`}
 					title="Run without asking"
