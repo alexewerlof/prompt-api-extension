@@ -60,28 +60,24 @@ describe('badgeFor', () => {
 		}
 	})
 
-	it('disables the button exactly where there is nothing to add, and nowhere else', () => {
-		// A glyph could say "nothing here" too, but the button would still look pressable, and a
-		// control that invites a click it will not receive is worse than one that looks off.
-		// The other direction matters as much: a tab must be re-enabled, because `disable` is per
-		// tab and does not undo itself when the user navigates somewhere readable.
-		expect(BADGE_UNREADABLE.disabled).toBe(true)
-		for (const spec of [BADGE_LIVE, BADGE_ELSEWHERE, BADGE_CAPTURE, BADGE_MISSING]) {
-			expect(spec.disabled).toBe(false)
-		}
-	})
-
-	it('carries no glyph on the disabled state, because every glyph means there is a page', () => {
-		expect(BADGE_UNREADABLE.text).toBe('')
+	it('draws the unreadable state as a grey dash, not as an empty badge', () => {
+		// An empty badge is indistinguishable from "not painted yet", so the one tab the extension
+		// can never read looked like one it had not got round to. The dash is also neither symbol,
+		// so it cannot be read as an add or as a tick.
+		expect(BADGE_UNREADABLE.text).toBe('–')
+		expect([BADGE_LIVE.text, BADGE_ELSEWHERE.text]).not.toContain(BADGE_UNREADABLE.text)
+		// Grey, so it is not one of the two script colours either.
+		expect(BADGE_UNREADABLE.color).not.toBe(BADGE_LIVE.color)
+		expect(BADGE_UNREADABLE.color).not.toBe(BADGE_MISSING.color)
 	})
 
 	it('still explains itself in the tooltip', () => {
-		// A dimmed icon that says nothing is a puzzle; the tooltip is where "why" fits.
+		// The glyph says "nothing here"; only the tooltip can say why.
 		expect(BADGE_UNREADABLE.title).toMatch(/cannot read this page/i)
 	})
 
-	it('uses only the two symbols and the empty state', () => {
-		// Two channels means two vocabularies; a third glyph would make the symbol ambiguous again.
+	it('uses only the two symbols and the dash', () => {
+		// Two channels means two vocabularies; a third symbol would make the glyph ambiguous again.
 		const texts = [BADGE_LIVE, BADGE_ELSEWHERE, BADGE_CAPTURE, BADGE_MISSING].map((spec) => spec.text)
 		expect(new Set(texts)).toEqual(new Set(['✓', '+']))
 	})

@@ -33,13 +33,13 @@ or anything else that serves an OpenAI-compatible API.
   cannot — and **the symbol is the chat** — **✓** when the page is in the chat you are looking at, **+** when a click
   would add it. That is why a green **+** is a page you can read without a permission prompt but have not added, and an
   orange **✓** is a page you added earlier whose tab has since moved on. On a page nothing can read — a browser setting,
-  an extension page, a PDF — no badge is drawn and the button itself is disabled, so at a glance it is off. Because the
-  page answers, a later question reads it _as it is now_ at a live file — `/live/p1.md` for a page in the chat,
-  `/live/tab.md` for the page on screen when it is not — one shell command, no second add, no new permission, while the
-  frozen block in the transcript stays exactly as it was sent. When the tab has navigated or closed, the file still
-  reads: it hands back the capture and says `live: false`, so the model never answers from a stale page believing it is
-  current. Pressing the button on a page already in the chat asks which version to keep — **Replace** the pending copy,
-  or **Add a copy** beside it.
+  an extension page, a PDF — the badge is a grey dash, and the button still opens the panel. Because the page answers, a
+  later question reads it _as it is now_ at a live file — `/live/p1.md` for a page in the chat, `/live/tab.md` for the
+  page on screen when it is not — one shell command, no second add, no new permission, while the frozen block in the
+  transcript stays exactly as it was sent. When the tab has navigated or closed, the file still reads: it hands back the
+  capture and says `live: false`, so the model never answers from a stale page believing it is current. Pressing the
+  button on a page already in the chat asks which version to keep — **Replace** the pending copy, or **Add a copy**
+  beside it.
 - **Page text stays out of the way.** Adding a page captures it once, in full, and puts only a small block in the
   conversation: the page's title, URL, the file it is stored as, its size and outline, with a short handle (`p1`, `p2`)
   the model uses to read the parts it needs. The rest is fetched on demand, so a two-hundred-section page costs about a

@@ -169,9 +169,6 @@ export async function run(ctx) {
 		const gone = await page.evaluate(() => window.__LB_AI_TEST__.badge())
 		assert.equal(gone?.text, '+')
 		assert.equal(gone?.color, '#e8710a')
-		// Every page so far is one the extension can read, so the button stays pressable; the
-		// disabled state belongs to browser and extension pages alone.
-		assert.equal(await page.evaluate(() => window.__LB_AI_TEST__.badgeEnabled()), true)
 	} finally {
 		await server.close()
 	}

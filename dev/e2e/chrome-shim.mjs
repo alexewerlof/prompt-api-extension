@@ -255,57 +255,33 @@ export function chromeShim(config = {}) {
 	}
 
 	/**
-	 * Whether the action is live for a tab, per tab — `chrome.action.disable` does not undo
-	 * itself, so the worker has to state this on every paint and a scenario can check it did.
-	 */
-	const enabledActions = new Map()
-
-	/**
 	 * The badge the worker would have painted: recorded so a scenario can read it back.
 	 *
 	 * The table is a mirror of `src/browser/badge.ts`. The rule itself is covered by that
 	 * module's unit test, and the real worker by `npm run e2e:ext`; what a scenario needs is the
-	 * facts a click has to reach — text, colour and whether the button is live — not a second
-	 * opinion about the rule. Colour is the script, symbol is the chat, which is why `+` appears
-	 * twice, and an unreadable page has no glyph at all because it has no page to speak of.
+	 * facts a click has to reach — text and colour — not a second opinion about the rule. Colour
+	 * is the script, symbol is the chat, which is why `+` appears twice; an unreadable page is a
+	 * grey dash, which is neither, and its button stays live.
 	 */
 	function paintBadge(tabId, { readable = true, live = false, member = false } = {}) {
 		const spec = !readable
-			? {
-					text: '',
-					color: '#5f6368',
-					title: 'Local Browser AI cannot read this page',
-					disabled: true,
-				}
+			? { text: '–', color: '#5f6368', title: 'Local Browser AI cannot read this page' }
 			: live && member
 				? {
 						text: '✓',
 						color: '#1e8e3e',
 						title: 'In this chat, connected: the chat can read this page as it is now',
-						disabled: false,
 					}
 				: live
-					? {
-							text: '+',
-							color: '#1e8e3e',
-							title: 'Connected, not in this chat: click to add this page',
-							disabled: false,
-						}
+					? { text: '+', color: '#1e8e3e', title: 'Connected, not in this chat: click to add this page' }
 					: member
 						? {
 								text: '✓',
 								color: '#e8710a',
 								title: 'In this chat as the copy you added, but not connected: a click connects this page',
-								disabled: false,
 							}
-						: {
-								text: '+',
-								color: '#e8710a',
-								title: 'Click to add this page to the chat',
-								disabled: false,
-							}
+						: { text: '+', color: '#e8710a', title: 'Click to add this page to the chat' }
 		badges.set(tabId, spec)
-		enabledActions.set(tabId, !spec.disabled)
 	}
 
 	/** The pages the open chat holds, as the panel last reported them. */
@@ -598,15 +574,6 @@ export function chromeShim(config = {}) {
 		},
 		action: {
 			onClicked: inertEvent(),
-			async enable(tabId) {
-				enabledActions.set(tabId, true)
-			},
-			async disable(tabId) {
-				enabledActions.set(tabId, false)
-			},
-			async isEnabled(tabId) {
-				return enabledActions.get(tabId) ?? true
-			},
 			async setBadgeText({ tabId, text } = {}) {
 				const current = badges.get(tabId) ?? { color: '#5f6368', title: '' }
 				badges.set(tabId, { ...current, text: text ?? '' })
@@ -808,10 +775,6 @@ export function chromeShim(config = {}) {
 		/** The badge the worker painted on a tab, or `undefined` when it never did. */
 		badge(nextTab = tab.id) {
 			return badges.get(typeof nextTab === 'number' ? nextTab : nextTab.id)
-		},
-		/** Whether the action is live for a tab: the other half of what the badge reports. */
-		badgeEnabled(nextTab = tab.id) {
-			return enabledActions.get(typeof nextTab === 'number' ? nextTab : nextTab.id) ?? true
 		},
 		/** Whether a tab holds a live bridge. */
 		isLive(nextTab = tab.id) {

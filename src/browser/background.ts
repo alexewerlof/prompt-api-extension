@@ -204,11 +204,10 @@ function addFromMenu(
  * captured exactly as a context-menu add would capture it — no site permission is asked
  * for.
  *
- * A restricted page (an internal one, a file, a PDF) has nothing to extract, and its badge is
- * painted as a **disabled** action, so in the steady state this handler never runs there: that
- * is the point of disabling it. The branch below is the one case where it still can — a tab
- * whose badge was never painted, so the button is still live — and opening the panel is the
- * most useful thing left to do.
+ * A restricted page (an internal one, a file, a PDF) has nothing to extract, so there the
+ * button only opens the panel. That is deliberate and is why the action is never disabled:
+ * the badge on such a page is a grey dash, and this click is the dependable way into the
+ * panel from a page the extension cannot read.
  *
  * The open has to start inside the gesture, before anything is awaited; the tab is queued
  * and the panel nudged in the same tick, and a fallback tab is opened only when the panel
@@ -540,23 +539,19 @@ function inChat(url: string | undefined, urls: string[]): boolean {
  * Paint the badge for one tab, and say in the log why.
  *
  * The facts are passed whole, so a call site cannot state one and forget the other. Nothing is
- * remembered about *presence*: the tab is the source of truth, and a badge that disagrees with
- * the page is worse than no badge. The reason travels with the log line because "the badge was
- * wrong" is otherwise a report nobody can reproduce.
+ * remembered: the tab is the source of truth, and a badge that disagrees with the page is worse
+ * than no badge. The reason travels with the log line because "the badge was wrong" is otherwise
+ * a report nobody can reproduce.
  *
- * The action's enabled state is painted here too, and only here: `disable` is per tab and does
- * not undo itself, so every paint has to state it both ways — otherwise a tab would stay dead
- * after the user navigated to a page that *can* be read. Keeping it beside the badge is what
- * makes "what this button says" one decision rather than two that can disagree.
+ * The action itself is never disabled. `chrome.action.disable` would grey the icon, but it also
+ * stops `action.onClicked` — and on an unreadable page that click is the dependable way to open
+ * the panel. A grey dash says "nothing to add here" without taking the way in away.
  */
 async function paintBadge(tabId: number, facts: BadgeFacts, why: string): Promise<void> {
 	const state = badgeState(facts)
 	const spec = badgeFor(state)
 	log('badge', state, `tab ${tabId}`, why)
 	try {
-		// `enable`/`disable` are Chrome 88+; a fork without them still gets the badge.
-		if (spec.disabled) await chrome.action.disable?.(tabId)
-		else await chrome.action.enable?.(tabId)
 		await chrome.action.setBadgeBackgroundColor({ tabId, color: spec.color })
 		await chrome.action.setBadgeText({ tabId, text: spec.text })
 		await chrome.action.setTitle({ tabId, title: spec.title })

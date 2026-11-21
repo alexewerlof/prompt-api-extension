@@ -18,11 +18,13 @@
  * must agree, which is why the symbol comes from the same fact the click handler uses.
  *
  * A fifth state is neither: a page nothing may read at all — a browser page, an extension page,
- * a PDF — has no script to be green-or-orange about and no page that could be in a chat. It
- * shows no badge at all and **disables the button** (`chrome.action.disable`), which is the one
- * affordance a reader already knows: a dimmed action means there is nothing to do here. It is
- * deliberately not a glyph, because every glyph on this button is about a page the extension
- * can act on.
+ * a PDF — has no script to be green-or-orange about and no page that could be in a chat. It is a
+ * grey dash, and the button stays live.
+ *
+ * Disabling the action was tried and reverted. A dimmed button is the clearer affordance, but
+ * `action.disable` also stops `action.onClicked`, and that click is how the panel opens on those
+ * pages — the extension's own button is the dependable way in, and trade a dimmed icon for a dead
+ * one. A dash says "nothing to add here" without taking that away.
  *
  * Presence is *derived*, never stored: `chrome.action` keeps a badge per tab and Chrome clears
  * it when the tab closes, so the worker asks the page whether it answers and paints the answer.
@@ -47,15 +49,6 @@ export interface BadgeSpec {
 	color: string
 	/** The tooltip, which is also what a screen reader announces for the button. */
 	title: string
-	/**
-	 * Whether the action itself is disabled for this tab.
-	 *
-	 * `chrome.action.disable` greys the icon and stops `action.onClicked` from firing, which is
-	 * exactly what "nothing here can be added" means. A glyph could say it too, but the button
-	 * would still look pressable — and a control that invites a click it will not receive is
-	 * worse than one that looks switched off.
-	 */
-	disabled: boolean
 }
 
 /** Green, and a plus: the page answers, and a click adds it to this chat. */
@@ -63,7 +56,6 @@ export const BADGE_ELSEWHERE: BadgeSpec = {
 	text: '+',
 	color: '#1e8e3e',
 	title: 'Connected, not in this chat: click to add this page',
-	disabled: false,
 }
 
 /**
@@ -78,7 +70,6 @@ export const BADGE_LIVE: BadgeSpec = {
 	text: '✓',
 	color: '#1e8e3e',
 	title: 'In this chat, connected: the chat can read this page as it is now',
-	disabled: false,
 }
 
 /**
@@ -91,7 +82,6 @@ export const BADGE_CAPTURE: BadgeSpec = {
 	text: '✓',
 	color: '#e8710a',
 	title: 'In this chat as the copy you added, but not connected: a click connects this page',
-	disabled: false,
 }
 
 /** Orange, and a plus: a click on this tab adds the page. */
@@ -99,21 +89,19 @@ export const BADGE_MISSING: BadgeSpec = {
 	text: '+',
 	color: '#e8710a',
 	title: 'Click to add this page to the chat',
-	disabled: false,
 }
 
 /**
- * No badge, and a disabled button: there is nothing here to add.
+ * Grey, and a dash: there is nothing here to add — a browser page, an extension page, a PDF.
  *
- * A browser page, an extension page, a PDF. The tooltip stays, because a dimmed icon that
- * explains nothing is a puzzle; the badge text does not, because every glyph on this button
- * means "there is a page here" and this is the one tab where there is not.
+ * The button stays live, because on these pages a click is the dependable way to open the panel.
+ * A dash is the neutral mark for "no page here": it is not one of the two symbols, and grey is
+ * not one of the two script colours, so it reads as neither an add nor a tick.
  */
 export const BADGE_UNREADABLE: BadgeSpec = {
-	text: '',
+	text: '–',
 	color: '#5f6368',
 	title: 'Local Browser AI cannot read this page',
-	disabled: true,
 }
 
 const SPECS: Record<BridgeBadge, BadgeSpec> = {

@@ -23,13 +23,13 @@ Local rules:
 - **The badge is derived and two-channelled.** `badge.ts` holds the rule and the five specs; `paintBadge` takes all
   three facts (`readable`, `live`, `member`) so a call site cannot state one and forget another. Colour is the script,
   symbol is the chat — never collapse them, and never word a tooltip as if one implied the other. The fifth state is
-  neither: an unreadable page carries no glyph and **disables the action**, because a dimmed button is the affordance a
-  reader already knows and a badge on an unpressable button still invites the click. `paintBadge` states the enabled
-  flag on every paint — `disable` is per tab and never undoes itself — so a tab is re-enabled the moment it is readable
-  again. `probeBridge` asks the tab _and_ requires the answer to name the tab's own address; a listener that outlived
-  its document must never light a green. Membership is pushed by the panel (`tab.live.refresh` carries the chat's URLs,
-  kept in session storage), never guessed here. A `changeInfo.url` with no new document is a route change: it repaints,
-  because membership can change where presence cannot.
+  neither: an unreadable page is a grey dash, which is not one of the two symbols and not one of the two colours. **Do
+  not disable the action** for it — `action.disable` also stops `action.onClicked`, and on exactly those pages that
+  click is how the panel opens. `paintBadge` sets the badge and its tooltip, and nothing else. `probeBridge` asks the
+  tab _and_ requires the answer to name the tab's own address; a listener that outlived its document must never light a
+  green. Membership is pushed by the panel (`tab.live.refresh` carries the chat's URLs, kept in session storage), never
+  guessed here. A `changeInfo.url` with no new document is a route change: it repaints, because membership can change
+  where presence cannot.
 - Extraction returns three things: cleaned HTML, the page's own text and the accessibility skeleton. `representation`
   records which one won; do not add a fourth.
 - **The RPC throws; the two boot-time drains answer empty.** `callBackground` keeps a missing worker a failure

@@ -123,17 +123,13 @@ navigation costs it.
 **The badge has two channels, because it answers two questions.** `src/browser/badge.ts` is the whole of it: **colour is
 the script** (green when this document answers, orange when it does not) and **the symbol is the chat** (`✓` when the
 page is in the chat the panel is showing, `+` when a click would add it). That is four states, and a fifth that is
-neither: a page nothing may read at all — a browser page, an extension page, a PDF — has no script to be green-or-orange
-about and no page that could be in a chat, so it carries **no glyph and a disabled button** (`chrome.action.disable`,
-per tab). A dimmed action is the affordance a reader already knows; a badge on a button that cannot be pressed would
-still invite the click, and an empty badge alone is indistinguishable from "not painted yet".
+neither: a page nothing may read at all — a browser page, an extension page, a PDF — is a **grey dash**, because there
+is no script to be green-or-orange about and no page that could be in a chat.
 
-**Disabling is a state, so every paint must state it both ways.** `disable` is per tab and never undoes itself, so
-`paintBadge` calls `enable`/`disable` on every paint — otherwise a tab stays dead after the user navigates somewhere
-readable, which `e2e:ext` asserts in both directions. The one consequence to keep in mind: on an unreadable tab the
-button no longer opens the panel, because a disabled action fires no `action.onClicked`. `addFromToolbar` still keeps
-its restricted-page branch for a tab whose badge was never painted, and the panel is one click away in Chrome's own
-side-panel button on those pages.
+**The action is never disabled.** `chrome.action.disable` was tried: it greys the icon, which is the clearer affordance,
+but it also stops `action.onClicked` — and on a `chrome://` or `chrome-extension://` page that click is the dependable
+way into the panel, since the extension cannot read the page anyway. A dash says "nothing to add here" without taking
+the way in away, so `addFromToolbar`'s restricted-page branch stays live and opens the panel.
 
 One glyph could not do this, and trying cost a reader their trust twice. A single green tick meant "connected", which
 reads as "in the chat" — and on a site the user had allowed it stayed green after they followed a link, so the page was

@@ -340,10 +340,9 @@ async function main() {
 		}
 		assert.equal(reconnected.color, GREEN, 'a granted origin should be connected again after a navigation')
 
-		// 3d. A page nothing may read at all: the extension's own Settings page. The button is
-		//     **disabled** there, with no glyph — a dimmed action is the one affordance a reader
-		//     already understands, and a badge on a button that does nothing would still invite the
-		//     click. The tooltip stays, because a dimmed icon that explains nothing is a puzzle.
+		// 3d. A page nothing may read at all: the extension's own Settings page. The badge is a grey
+		//     dash and the button stays **live**, because on these pages a click is the dependable
+		//     way into the panel. Disabling the action was tried and reverted for exactly that.
 		const ownPage = await context.newPage()
 		await ownPage.goto(`chrome-extension://${extensionId}/settings.html`)
 		await ownPage.waitForSelector('.settings', { timeout: 20000 })
@@ -361,23 +360,17 @@ async function main() {
 					title: await chrome.action.getTitle({ tabId: id }),
 				}
 			}, ownTabId)
-			if (!unreadable.enabled) break
+			if (unreadable.text === '–') break
 			await new Promise((done) => setTimeout(done, 100))
 		}
-		assert.equal(unreadable.enabled, false, 'an unreadable page must disable the action')
-		assert.equal(unreadable.text, '', 'the disabled button carries no glyph')
+		assert.equal(unreadable.text, '–', `an unreadable page needs a grey dash: ${JSON.stringify(unreadable)}`)
+		assert.equal(unreadable.enabled, true, 'and the button stays live: it is how the panel opens there')
 		assert.match(unreadable.title, /cannot read this page/i, 'and still says why')
 		await ownPage.close()
 
-		// 3e. Back to a page it can read: the action has to be live again. `disable` is per tab and
-		//     never undoes itself, so a worker that only ever disabled would leave this tab dead.
-		let readable = false
-		for (let attempt = 0; attempt < 50; attempt += 1) {
-			readable = await page.evaluate((id) => chrome.action.isEnabled(id), fixtureTabId)
-			if (readable) break
-			await new Promise((done) => setTimeout(done, 100))
-		}
-		assert.equal(readable, true, 'a readable page must leave the action enabled')
+		// 3e. The tab it can read is still live and unmarked by any of this.
+		const readable = await page.evaluate((id) => chrome.action.isEnabled(id), fixtureTabId)
+		assert.equal(readable, true, 'a readable page leaves the action enabled')
 
 		// 4a. The Markdown view is an extension page of its own, and it runs the whole chain:
 		//     the worker reads the tab, the page turns it into markdown. Text that only the
