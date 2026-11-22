@@ -48,7 +48,10 @@ who sees the summary appear should be able to find out why.
   the only explanation.
 - **Cost.** A live meter of the window, broken down by contributor, with the threshold marked,
   plus elapsed time to first token, total duration and output tokens per answer. This is the
-  only honest answer to "why is it slow", so it should be visible without a settings trip.
+  honest answer to "why is it slow", so it should be visible without a settings trip — with one
+  gap: it cannot explain a cache miss caused by another client sharing the server, because
+  nothing in this request knows that other client exists. See `kv-cache.md`, "One cache,
+  several conversations", before concluding that the figures explain the wait.
 
 ## Wording
 

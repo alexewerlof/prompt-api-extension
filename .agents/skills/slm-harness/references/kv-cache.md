@@ -13,12 +13,77 @@ Three details matter more than the marketing:
 - **It is prefix-exact.** One changed token near the front invalidates everything after it.
   Changing the system prompt, reordering sections, adding a contributor in the middle, or
   editing a page block all behave the same way.
-- **It is per-slot.** Servers cache a limited number of conversation prefixes. Switching
-  between two chats can evict the other's cache; that is acceptable and invisible, but it
-  means "reload the panel and ask again" is not free.
+- **It is shared, and concurrency is how it is spent.** A server does not give each client its
+  own cache. See "One cache, several conversations" below: a second chat either shrinks what
+  the first can hold or competes with it for the same memory, so "reload the panel and ask
+  again" is not free while something else is running.
 - **Frontier providers do the same thing differently.** Hosted APIs cache on a prefix of a
   few hundred tokens or more and charge less when it hits. The invariant is identical, so a
   change justified by "the hosted provider handles it" is still a regression locally.
+
+## One cache, several conversations
+
+One KV cache serves every request the server is running. That is the one prompt cost no diff
+can show, and it is why the same turn is fast alone and slow beside another chat. It is also
+the area where local runtimes differ most, and where they keep changing, so learn the shapes
+and then ask the server which one it is running.
+
+- **Split.** One context divided by the parallelism setting: N sequences get `ctx / N` each.
+  The server will not politely refuse a prompt that no longer fits — it truncates, or the
+  request fails — so the window on the model card stops being true, and a higher parallelism
+  value buys concurrency by making every conversation smaller.
+- **Shared pool.** One buffer that all sequences allocate from, with the parallelism setting
+  only capping how many run at once. Nothing is partitioned, so one long request can eat the
+  pool; when it fills, the server frees space by dropping idle sequences, and if that is not
+  enough it may abort one that is still working. A second chat can therefore hurt the first in
+  the middle of its answer, not just at its start.
+- **Offload.** Evicted prefixes parked in host RAM or on disk and restored for the next request
+  that matches. This turns a full reprocess into a partial one plus a copy — cheaper, not free
+  — and it usually dies with the process or the model instance unless persistence is
+  configured. Selection is by recency or by prefix similarity depending on the implementation;
+  either way it is a bet about which conversation comes back.
+- **Multiply.** Some runtimes grow the allocation with the parallelism setting instead of
+  dividing it, so the symptom is memory pressure or eviction rather than truncation. There the
+  question is whether the machine can hold the extra cache at all.
+
+Two consequences survive every version of the above:
+
+- **Aggregate throughput is not per-answer latency.** Continuous batching interleaves sequences
+  in one decode loop. Four chats at once finish sooner *as a group*, and each one is slower than
+  it would be alone. "Run two chats concurrently" is never "each of them is as fast as before".
+- **A miss is charged to whoever is waiting.** Any extra call to the same model — a second
+  conversation, a concurrent side question, a parallel tool loop — competes for the cache the
+  visible answer is using. The prompt queue is not only politeness: it is what keeps one
+  conversation's prefix from being evicted by the next one.
+
+When a turn is slow and the diff does not explain it, check in this order before touching the
+prompt: how many chats or clients the server has; what parallelism it was started with; whether
+any cache sizing or offload option is set; and whether the model was reloaded, which drops every
+cached prefix. Do not conclude "the prompt got bigger" from a slow answer alone, and do not
+conclude "caching is broken" either — read the server's own numbers (cache-read tokens on the
+usage object, or the prompt and timing fields on the completion response) before changing
+anything.
+
+### A snapshot, not a specification
+
+What follows was true of the three common local runtimes in November 2026. It is here so a
+familiar symptom is recognizable, **not** so it can be restated without checking: this area
+changed several times inside a single year, and a default is the first thing to move.
+
+- `llama-server` divided the context by the parallelism setting, then added a unified buffer
+  shared by every slot (with parallelism only capping concurrency) and made that the default,
+  then added host-RAM prompt caching with similarity-based selection and a manual per-slot save
+  to disk. A current build's flags, `/props` or startup log is the only way to know which
+  applies.
+- LM Studio's MLX engine — not `mlx-lm` — added a disk-backed prefix cache: KV state
+  checkpointed at fixed token boundaries into one temporary file, evicted by LRU, restored for
+  the longest surviving prefix, cleared when the model unloads. That is why it buys back a
+  prefix within a session but not across a restart.
+- Ollama's parallel setting grew the context allocation instead of dividing it, so there the
+  cost of concurrency is memory rather than a smaller window.
+
+Read long after that date? Assume the four shapes above and re-derive the flags and defaults
+from the server in front of you.
 
 ## What the harness does to stay inside the prefix
 

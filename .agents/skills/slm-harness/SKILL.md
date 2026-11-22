@@ -48,7 +48,7 @@ is what matters, and it is the shape that all four rules protect.
 
 ## The model on the box
 
-Four properties of a local deployment decide more than any of the costs above, and none of
+Five properties of a local deployment decide more than any of the costs above, and none of
 them is visible in the code:
 
 - **The advertised window is not the usable one.** An id that claims 131k is usually native
@@ -75,6 +75,15 @@ them is visible in the code:
   harness leans on — a page is a file, read it with `toc` — lives in the system prompt, so a
   template that folds it into the first user turn removes it invisibly. When a model
   ignores a page block, check the template before rewriting the prompt.
+- **The cache is shared with every other client.** One KV cache serves every sequence the
+  server is running, so a second conversation is paid for by the first: a parallelism setting
+  either splits one context into N smaller ones or shares a single pool that fills, evicts and
+  eventually aborts work. Offloading evicted prefixes to host RAM or disk softens a miss into a
+  partial prefill rather than removing it. So the window the model card advertises is not what
+  one chat gets, and a turnaround can be slow for reasons no diff shows. Ask the server what it
+  is configured for — its `--help`, its `/props`-style endpoint, or its startup log — instead of
+  assuming a default; the flag names here have been renamed more than once. Shapes, readings and
+  a dated snapshot are in `references/kv-cache.md`.
 
 And one limit that is not about the server: **it counts nothing.** Arithmetic, dates, totals
 and "how many sections" are guesses dressed as answers. That rule is already in the code —
@@ -175,7 +184,9 @@ of notes, a search result set — gets a share of the window and a clip.
 
 **Another model call?** Almost always no. If the goal is to sort, match, split, rank or
 measure text, do it in code. The legitimate additions are a summary at compaction and the
-model's own tool loop.
+model's own tool loop. And never _alongside_ the answer the user is watching: the two share one
+cache, so the extra call is billed to the visible one as prefill, and on a shared-pool server it
+can even cost the visible one its context.
 
 **Content the user can see?** Show actions in prose and their state; hide the harness's own
 bookkeeping. A user does not want to watch token estimation or context assembly, but does
@@ -206,6 +217,7 @@ not a bug to patch ad hoc:
 | Guesses across several pages                              | Require an explicit handle as soon as more than one page is attached; ambiguity is a question, not a heuristic |
 | Loops within a run                                        | Bound the steps per run and let the loop end with what it has; a stopped run is better than a spinning one     |
 | Answers from a summary as if it were the source           | Summaries say they are summaries, and page handles survive compaction so the model can go back                 |
+| Fast alone, slow beside another chat                      | One cache serves every client. Ask how many chats the server has and what parallelism it started with, before rewriting the prompt |
 
 ## Anti-patterns
 
@@ -224,6 +236,9 @@ in the change description or do not do it.
   see which action is happening and where it is blocked.
 - Adding a tool whose result is a handle with no text when the model cannot read the handle.
 - Making a schema stricter without deciding what the model sees when it fails the schema.
+- Fanning out to the same model to save wall time — a second chat, a concurrent side question,
+  a parallel tool loop. Every sequence draws from one KV cache, so the work is not free and the
+  user's own answer pays for it. Queue it, or give it a different model process.
 - Bumping a provider or SDK in isolation: the adapters pin a shared provider runtime, and a
   half-upgraded family silently nests a second copy.
 
@@ -248,7 +263,7 @@ The repo already has the instruments; use them instead of reasoning from first p
 Read the one that matches the change; they hold the depth this file deliberately skips.
 
 - `references/kv-cache.md` — how prefix caching behaves on local servers, what invalidates it,
-  and how to reason about a specific edit.
+  how concurrency spends it, and how to reason about a specific edit.
 - `references/retrieval.md` — BM25, outline construction, section granularity, multi-page
   reads, and why no embeddings.
 - `references/tools-and-mcp.md` — schema budget, clipping, approval, MCP failures, and
