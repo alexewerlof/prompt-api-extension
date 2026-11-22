@@ -1083,10 +1083,12 @@ the next turn carrying both frozen blocks); `21-queue-persist` is the parking on
 
 ## The panel opens without the extension
 
-The panel is a normal web page, and `npm run serve` serves it as one. That is worth keeping because it is the fastest
-feedback loop there is for the transcript, the composer and the shell — no build-and-reload of the extension. What a
-page outside the extension cannot do is see a tab, because a page has no `chrome.runtime.id` and nothing to send a
-request to.
+The panel is a normal web page, and `npm run dev` serves it as one. That is worth keeping because it is the fastest
+feedback loop there is for the transcript, the composer and the shell — no build, no reload, no extension. The same page
+is what `npm run serve` hands out of `dist/`, so the e2e suite and a look at the real build are the built artefact;
+`dev` is Vite's dev server and serves the source with React Fast Refresh, so nothing is written to `dist/` and an
+extension build is `npm run build` / `npm run build:watch`. What a page outside the extension cannot do is see a tab,
+because a page has no `chrome.runtime.id` and nothing to send a request to.
 
 So the boot is **one attempt that ends in `ready` or `failed`**, and neither outcome is a spinner that never stops.
 `bootstrap()` wraps `runBoot()` and catches: a failure sets `bootStatusStore` to `{ state: 'failed', message }` and
@@ -1165,11 +1167,12 @@ case, so a reload opens at the stylesheet's own.
 
 **`ui.html` is the feedback loop.** A deployed-but-unlinked page (`src/ui/`) that renders every kit component and all
 four shells from the real classes, **one section per route** (`ui.html#controls`), with a theme switch and Chrome's five
-text sizes in its bar. `npm run serve` prints its URL; `npm run e2e -- 52` asserts its anatomy once and leaves **one
-screenshot per component group** in `dev/e2e/artifacts` (`52-ui-gallery-controls-05-checkbox.png`), plus the shell in
-both themes. One section per view exists because a single 13,000 px page cannot be photographed, and the group is the
-snapshot unit because Chromium cannot stitch past the window — a taller capture looks complete with a blank tail. The
-rule that keeps it honest: **if the gallery shows it, it lives in the kit** — see `src/ui/AGENTS.md`.
+text sizes in its bar. `npm run dev` prints its URL (and so does `npm run serve`, from a build); `npm run e2e -- 52`
+asserts its anatomy once and leaves **one screenshot per component group** in `dev/e2e/artifacts`
+(`52-ui-gallery-controls-05-checkbox.png`), plus the shell in both themes. One section per view exists because a single
+13,000 px page cannot be photographed, and the group is the snapshot unit because Chromium cannot stitch past the window
+— a taller capture looks complete with a blank tail. The rule that keeps it honest: **if the gallery shows it, it lives
+in the kit** — see `src/ui/AGENTS.md`.
 
 **Appearance belongs to `52-ui-gallery`, behaviour belongs to the page scenario.** The popover's seam with its bar item,
 the prompt band's token, the resize line's cursor and rule, the ring belonging to the prompt alone, and the `ch` measure
@@ -1390,8 +1393,9 @@ both. The wording and the fallback count live in `core/steps.ts`.
 | Task                 | Command                                                           |
 | -------------------- | ----------------------------------------------------------------- |
 | Build                | `npm run build`                                                   |
-| Watch                | `npm run dev`                                                     |
-| Serve the UI as web  | `npm run serve` → http://localhost:4173/ (prints the gallery too) |
+| Watch (extension)    | `npm run build:watch`                                             |
+| Dev server           | `npm run dev` → http://localhost:4173/ with hot reload            |
+| Serve the build      | `npm run serve` → http://localhost:4173/ (prints the gallery too) |
 | Component gallery    | `http://localhost:4173/ui.html`                                   |
 | Browser scenarios    | `npm run e2e` (`-- <filter>` for one)                             |
 | Extension smoke test | `npm run e2e:ext`                                                 |
@@ -1402,6 +1406,15 @@ both. The wording and the fallback count live in `core/steps.ts`.
 | Lint                 | `npm run lint` (fix with `npm run lint:fix`)                      |
 | Format               | `npm run fmt`                                                     |
 | Package zip          | `npm run package`                                                 |
+
+**Choose the loop before the command.** `npm run dev` is for anything the panel, Settings, the explorer, the Markdown
+view or the gallery renders: it serves the source, React Fast Refresh keeps the state, and nothing is built.
+`npm run serve` is for the built artefact — and it is the e2e suite's server, not a convenience beside the dev one:
+`dev/e2e/run.mjs` spawns `scripts/serve.js` with `PORT=0` and reads the port off the printed `Harness server:` banner,
+so the file is a test fixture with a banner contract. It must stay a plain static server, because a page that no longer
+exists has to 404 (a scenario fails on the missing file) while `vite preview` would answer it with `index.html`. Neither
+server runs `src/browser/background.ts`, so a change there is `npm run build` plus a reload in `chrome://extensions`, or
+`npm run e2e:ext`.
 
 The harness serves `dist/` as an ordinary web page and injects `dev/e2e/chrome-shim.mjs`. Scenarios live in
 `dev/e2e/scenarios/` and use `dev/e2e/fake-server.mjs` (an OpenAI-compatible SSE server that records request bodies and

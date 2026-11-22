@@ -2,8 +2,8 @@
 
 A page, `ui.html`, that renders **every shared component from the classes the app uses**, so a change to the kit can be
 seen in a browser instead of in the built extension. It is deployed but unlinked: no manifest key, no button, and
-nothing navigates to it. Reach it by URL — `/ui.html` in the harness (`npm run serve`),
-`chrome-extension://<id>/ui.html` in the pack.
+nothing navigates to it. Reach it by URL — `/ui.html` in the dev server (`npm run dev`, with hot reload) or in the built
+harness (`npm run serve`), `chrome-extension://<id>/ui.html` in the pack.
 
 ## What it is for
 

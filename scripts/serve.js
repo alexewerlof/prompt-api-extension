@@ -2,7 +2,22 @@ import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join, normalize, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { withManifest } from './harness-manifest.js'
 
+/**
+ * `dist/` exactly as the build wrote it — a static server with no build behind it.
+ *
+ * Two jobs, neither of which is the editing loop (that is `npm run dev`, which serves the source
+ * with Fast Refresh and writes nothing):
+ *
+ * - the e2e harness: `dev/e2e/run.mjs` spawns this file with `PORT=0` and learns the port from
+ *   the `Harness server:` banner below, so that line is a contract and not a message;
+ * - a look at the real artefact: hashed assets, the built manifest, the minified bundle.
+ *
+ * It is deliberately not `vite preview`: a page that no longer exists must 404 here, because a
+ * scenario has to fail on the missing file, while a preview server answers it with `index.html`
+ * and the failure surfaces somewhere else.
+ */
 const distDir = fileURLToPath(new URL('../dist/', import.meta.url))
 /**
  * 4173 for a hand-run server; `0` (the test runner's) asks the OS for a free port, so a suite
@@ -31,20 +46,8 @@ function safePath(urlPath) {
 	return resolve(distDir, `.${clean.startsWith('/') ? clean : `/${clean}`}`)
 }
 
-/**
- * Inject the extension manifest so the web harness can answer `chrome.runtime.getManifest()`.
- * Real extension pages get this from the browser.
- */
-function withHarness(html) {
-	let manifest = '{}'
-	try {
-		manifest = readFileSync(join(distDir, 'manifest.json'), 'utf8')
-	} catch {
-		// No build yet; the page will report it.
-	}
-	const tag = `<script>window.__LB_AI_MANIFEST__=${manifest}</script>`
-	return html.includes('</head>') ? html.replace('</head>', `${tag}</head>`) : `${tag}${html}`
-}
+/** The build's own manifest, for the web harness (see `harness-manifest.js`). */
+const manifestFile = join(distDir, 'manifest.json')
 
 const server = createServer((request, response) => {
 	const pathname = request.url ?? '/'
@@ -71,7 +74,7 @@ const server = createServer((request, response) => {
 	})
 
 	if (ext === '.html') {
-		response.end(withHarness(readFileSync(filePath, 'utf8')))
+		response.end(withManifest(readFileSync(filePath, 'utf8'), manifestFile))
 		return
 	}
 	createReadStream(filePath).pipe(response)
@@ -87,8 +90,8 @@ server.listen(requestedPort, '127.0.0.1', () => {
 	const address = server.address()
 	const port = typeof address === 'object' && address ? address.port : requestedPort
 	console.log(`Harness server: http://localhost:${port}/side-panel.html`)
-	// The component gallery: every shell and every kit component on one page, no model and no
-	// state. It is the fast visual loop — nothing to build, nothing to reload in Chrome.
+	// The component gallery, as this build shipped it. The fast visual loop is `npm run dev`,
+	// which serves the same page with hot reload.
 	console.log(`Component gallery: http://localhost:${port}/ui.html`)
 })
 

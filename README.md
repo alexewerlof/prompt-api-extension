@@ -163,8 +163,10 @@ a page that talks it into one write cannot leave instructions behind.
 Requires Node 24.15 or newer: Vitest 5, jsdom 31 and ESLint 10 all drop support below that.
 
 ```shell
-npm run dev        # build in watch mode (writes dist/, listens on nothing)
-npm run serve      # serve dist/ at http://localhost:4173 for manual testing
+npm run dev        # dev server with hot reload at http://localhost:4173
+npm run serve      # serve dist/ at http://localhost:4173, exactly as built
+npm run build      # one production build into dist/
+npm run build:watch # rebuild dist/ on every change, for an extension loaded from dist/
 npm test           # unit tests (Vitest)
 npm run e2e        # browser scenarios against a fake OpenAI-compatible server
 npm run e2e:ext    # load dist/ as a real extension in Chromium
@@ -173,9 +175,18 @@ npm run lint
 npm run fmt
 ```
 
-**`dev` and `serve` are two halves.** `dev` only rebuilds `dist/` on change; `serve` only serves that directory as it
-is. To look at a page while editing, leave both running (`PORT=4186 npm run serve` if 4173 is taken) and reload the
-browser tab — `serve` sends `Cache-Control: no-store`, so a reload is enough. Nothing on the page hot-reloads.
+**`dev` serves the source; `serve` serves the build.** `dev` is Vite's own dev server, so an edit reaches the browser
+without a build and React Fast Refresh keeps the panel's state — it is the loop for the transcript, the composer, the
+shell and the component gallery. `serve` hands out `dist/` as it is, which is what the e2e suite needs (and what to look
+at when the question is about the build rather than the source); it sends `Cache-Control: no-store`, so a reload is
+enough. Both take `PORT` (`PORT=4186 npm run dev` if 4173 is taken). An extension loaded from `dist/` is neither: run
+`npm run build` once, `npm run build:watch` beside it, and reload the extension to pick a change up.
+
+`serve` is not just a second way to see the same page. The e2e runner spawns it with `PORT=0` and reads the bound port
+off its own banner, so it is a test fixture as much as a dev tool; and it is deliberately a plain static server, so a
+page that is missing 404s instead of falling back to `index.html` and letting a scenario fail somewhere unrelated.
+Neither server runs the service worker: a change in `src/browser/background.ts` needs a build and a reload in
+`chrome://extensions`, or `npm run e2e:ext`.
 
 The side panel is a normal web page, so the e2e harness runs it with a small `chrome.*` shim and a recording fake
 server. See `AGENTS.md` for the architecture and the rules that keep it maintainable.

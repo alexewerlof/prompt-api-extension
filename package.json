@@ -6,6 +6,7 @@
 	"type": "module",
 	"scripts": {
 		"build": "node scripts/build.js",
+		"build:watch": "node scripts/build-watch.js",
 		"dev": "node scripts/dev.js",
 		"serve": "node scripts/serve.js",
 		"e2e": "npm run build && node dev/e2e/run.mjs",
