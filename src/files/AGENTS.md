@@ -20,11 +20,11 @@ Local rules:
 - **Everything below a chat is a projection.** `history.jsonl` is the chat's log, `transcript.md` is the fold of it, and
   `pages/<host>/<path>.md` / `pastes/<file>` are page records rendered as documents — all read from the database per
   listing, with nothing written at capture time. The page's directories are implied by the records' paths and rendered
-  on demand (`treeEntries` in `src/state/fs/providers.ts`), so `pages/example.com` exists because a capture there does.
-  Opening a chat, adding a page and opening the explorer therefore cannot disagree; `59-explorer-sync` is that promise
-  as a test. **Bodies are rendered lazily** (`ProviderEntry.read`), so a listing costs a header rather than a fold:
-  `ls -l` reports the log's exact size, a page its record's `totalChars`, and `0` for a file that could only be sized by
-  producing it — what `/proc` reports too.
+  on demand (`treeEntries` in `src/vfs/tree.ts`), so `pages/example.com` exists because a capture there does. Opening a
+  chat, adding a page and opening the explorer therefore cannot disagree; `59-explorer-sync` is that promise as a test.
+  **Bodies are rendered lazily** (`ProviderEntry.read`), so a listing costs a header rather than a fold: `ls -l` reports
+  the log's exact size, a page its record's `totalChars`, and `0` for a file that could only be sized by producing it —
+  what `/proc` reports too.
 - **The tree is a snapshot, so Refresh re-reads it.** `store.reload()` is what makes a second surface catch up, and the
   page calls it on Refresh and whenever the database channel says `chats`, `pages` or `fs` changed. A listing is cheap
   because it is one map; a stale one is expensive because it is wrong.

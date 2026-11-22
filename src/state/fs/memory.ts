@@ -7,8 +7,8 @@ import {
 	normalizeNoteText,
 	noteLength,
 	type RememberResult,
-} from '../../core/memory'
-import { MEMORY_DIR } from '../../core/fs/mounts'
+} from '../../vfs/home/user/memory/note'
+import { MEMORY_DIR } from '../../core/fs/locations'
 import { FsError } from '../../core/fs/errors'
 import { LM_ACCESS } from '../../core/fs/mode'
 import { initFilesystem, listPath, writeText } from './fs'

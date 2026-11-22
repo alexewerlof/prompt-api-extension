@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { testContext } from './bin/testing-context'
+import { testContext } from '../../vfs/bin/testing-context'
 import { matchesNameQuery, matchName, searchTree, type SearchEntry } from './search'
 
 const tree = {

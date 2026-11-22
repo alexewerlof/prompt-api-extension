@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { noInput, noStdin, readInputs, STDIN_NAME } from './input'
-import { testContext } from '../bin/testing-context'
+import { testContext } from '../../../vfs/bin/testing-context'
 
 /**
  * The rule every reader shares, tested once.

@@ -1,5 +1,5 @@
 import type { AppSettings } from '../core/types'
-import { SYSTEM_PROMPT_PATH, USER_SYSTEM_PROMPT_PATH } from '../core/fs/mounts'
+import { SYSTEM_PROMPT_PATH, USER_SYSTEM_PROMPT_PATH } from '../core/fs/locations'
 import { updateSettings } from '../state/settings'
 import { FileLink } from './FileLink'
 import { RangeField } from './fields'

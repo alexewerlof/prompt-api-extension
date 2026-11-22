@@ -16,7 +16,7 @@ import {
 import { processExtraction } from '../browser/extract/pipeline'
 import type { TabAttachment } from '../browser/tools'
 import type { PendingPageAdd, TabInfo } from '../browser/protocol'
-import type { TabEntry } from './fs/providers'
+import type { TabEntry } from './fs/context'
 import { isPaste } from '../core/paste'
 import { isHttpUrl } from '../core/util'
 import { getChrome } from '../platform/chrome'

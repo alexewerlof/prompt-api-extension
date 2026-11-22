@@ -28,8 +28,8 @@ interface Line {
  *
  * A diagnostic surface, not a second product: it runs the same `runShellCommand` the `shell`
  * tool calls, as `lm`, so what it prints is what the model reads — including the refusal of
- * `~/.local/share/local-browser-ai/pages/.incoming`, which a terminal running as the user would
- * have hidden. If a command reads wrong here, it reads wrong for the model.
+ * `~/.local/share/pages/.incoming`, which a terminal running as the user would have hidden. If a
+ * command reads wrong here, it reads wrong for the model.
  *
  * **It is mounted inside the directory it is showing**, which is the whole reason it lives here:
  * the shell has no `cd`, so the user picks a folder with the tree — or with the path in the head

@@ -89,8 +89,8 @@ export function extensionOf(name: string): string | undefined {
 /**
  * A path shortened from its **front**, for the one place where the end of a path matters more
  * than the beginning: a prompt naming where the next command runs. A shell's `PS1` is read at a
- * glance, and `…/local-browser-ai/pages` says where you are while `~/.local/share/local-brow…`
- * says where you have been.
+ * glance, and `…/pages/example.com/x.md` says where you are while `~/.local/share/pag…` says
+ * where you have been.
  *
  * Whole leading segments go first, with a `…` standing in for them; a single segment too long
  * for the room is the only thing cut inside itself.

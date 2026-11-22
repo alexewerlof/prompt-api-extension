@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { USER_ACCESS } from '../../core/fs/mode'
 import { basename } from '../../core/fs/path'
 import { ensureChatDirectory, initFilesystem, makeDirectory, writeText } from './fs'
-import { setFilesystemContext } from './providers'
+import { setFilesystemContext } from './context'
 import { searchFileTree } from './search'
 import * as store from './store'
 

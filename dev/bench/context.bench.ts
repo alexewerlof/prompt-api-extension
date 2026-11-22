@@ -10,7 +10,7 @@ import { freezePage, renderPageBlock } from '../../src/core/context/page-block'
 import { estimateTokens } from '../../src/core/context/tokens'
 import { extractPageInPageContext } from '../../src/browser/extract/inject/index'
 import { processExtraction } from '../../src/browser/extract/pipeline'
-import { builtInSkillText, builtInSkills } from '../../src/builtin'
+import { builtInSkillText, builtInSkills } from '../../src/vfs/usr/share'
 import { describeSkillsBlock, skillBudgetReport, SKILLS_BLOCK_MAX_TOKENS } from '../../src/core/skills'
 
 interface Fixture {

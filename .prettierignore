@@ -9,8 +9,9 @@
 
 # The built-in agents and skills: hand-tuned documents whose line breaks are part of the
 # wording, and whose size is a budget the model pays for on every request. Prettier would
-# reflow both, and a reflow is a change to a prompt — not a formatting one.
-/src/builtin
+# reflow both, and a reflow is a change to a prompt — not a formatting one. The folder is
+# the tree's own `/usr/share`, so the shipped text and its path are the same file.
+/src/vfs/usr/share
 
 # Captured pages: `page.html` is the DOM exactly as it was rendered, and `page.json` records
 # the visibility verdicts taken against it. A formatter would rewrite the markup the capture

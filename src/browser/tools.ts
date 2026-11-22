@@ -6,12 +6,12 @@ import { enabledBuiltInTools } from '../core/settings'
 import { openUrl, getTabSelection, searchWeb } from './client'
 import type { SearchDisposition } from './protocol'
 import { clipToolText, MAX_TOOL_CHARS } from '../core/tool-text'
-import { SHELL_TOOL_DESCRIPTION } from '../core/fs/bin/registry'
+import { SHELL_TOOL_DESCRIPTION } from '../vfs/bin/registry'
 import { shellResultText } from '../core/fs/shell/output'
 import { attachmentPath } from '../core/fs/library'
 import { estimateTokens } from '../core/context/tokens'
 import { isPaste } from '../core/paste'
-import { MEMORY_MAX_CHARS, type RememberResult } from '../core/memory'
+import { MEMORY_MAX_CHARS, type RememberResult } from '../vfs/home/user/memory/note'
 
 export interface ToolContext {
 	/** Pages added to the chat on screen, in the order they were added. */

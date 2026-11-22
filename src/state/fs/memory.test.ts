@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { LM_ACCESS, USER_ACCESS } from '../../core/fs/mode'
-import { HOME, MEMORY_DIR, USER_SYSTEM_PROMPT_PATH } from '../../core/fs/mounts'
-import { MEMORY_MAX_CHARS, MEMORY_MAX_FILES } from '../../core/memory'
+import { HOME, MEMORY_DIR, USER_SYSTEM_PROMPT_PATH } from '../../core/fs/locations'
+import { MEMORY_MAX_CHARS, MEMORY_MAX_FILES } from '../../vfs/home/user/memory/note'
 import { initFilesystem, listPath, pathExists, readText, removePath, statPath, writeText } from './fs'
 import { rememberNote } from './memory'
-import { setFilesystemContext } from './providers'
+import { setFilesystemContext } from './context'
 import { clearChats } from '../db/chats'
 import * as store from './store'
 

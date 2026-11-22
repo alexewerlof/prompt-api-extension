@@ -64,6 +64,33 @@ export default defineConfig(
 	},
 
 	{
+		// `src/vfs` mirrors the tree the model sees, and is the "what does the file say"
+		// layer: a renderer takes plain records and returns strings, so it must not reach a
+		// database, a tab or a browser API. The wiring that does lives in
+		// `src/state/fs/<mount>.ts`. Keeping the arrow one-way is what leaves the service
+		// worker's bundle (`src/browser/tools.ts`) free of renderers and globbed skills.
+		files: ['src/vfs/**/*.ts'],
+		rules: {
+			'no-restricted-imports': [
+				'error',
+				{
+					patterns: [
+						{
+							group: ['**/state', '**/state/**'],
+							message:
+								'src/vfs renders records; the wiring that reads them lives in src/state/fs/<mount>.ts.',
+						},
+						{
+							group: ['**/platform', '**/platform/**'],
+							message: 'src/vfs must not touch chrome.*; pass the fact in as a plain record.',
+						},
+					],
+				},
+			],
+		},
+	},
+
+	{
 		// Type-aware rules only where a tsconfig project exists: `src/` and the root
 		// config files `tsconfig.json` includes. `dev/` and `scripts/` stay syntax-only,
 		// which keeps the run fast and needs no second tsconfig.

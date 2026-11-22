@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { FsError } from '../../core/fs/errors'
 import { USER_ACCESS } from '../../core/fs/mode'
-import { HOME, SCRATCH, SCRATCH_MAX_BYTES } from '../../core/fs/mounts'
+import { HOME, SCRATCH } from '../../core/fs/locations'
+import { SCRATCH_MAX_BYTES } from '../../vfs/tmp/row'
 import { createSessionStore } from '../../platform/storage'
 import {
 	createHardLink,
@@ -13,7 +14,7 @@ import {
 	statPath,
 	writeText,
 } from './fs'
-import { setFilesystemContext } from './providers'
+import { setFilesystemContext } from './context'
 import * as store from './store'
 
 /**

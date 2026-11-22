@@ -13,7 +13,7 @@ import { sectionExtents } from './markdown/sections'
  * whole design: a new capability is a directory in the tree, not a tool schema on every request.
  *
  * Nothing here reads a file. The built-in catalogue is globbed at build time
- * (`src/builtin/index.ts`) and the user's is listed from the filesystem; this module is the pure
+ * (`src/vfs/usr/share/index.ts`) and the user's is listed from the filesystem; this module is the pure
  * part both of them share, so a test can check the shipped skills without a browser.
  */
 

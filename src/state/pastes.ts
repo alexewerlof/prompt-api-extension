@@ -1,6 +1,6 @@
 import { freezePage } from '../core/context/page-block'
 import { pasteFileName } from '../core/fs/library'
-import { PASTE_DIR } from '../core/fs/mounts'
+import { PASTE_DIR } from '../core/fs/locations'
 import { splitIntoSections } from '../core/markdown/sections'
 import { noticeSentence } from '../core/notice'
 import { pasteTitle, pasteTooLarge, shouldFilePaste } from '../core/paste'

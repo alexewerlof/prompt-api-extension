@@ -1,5 +1,5 @@
-import { builtInSkills } from '../builtin'
-import { SKILLS_DIR } from '../core/fs/mounts'
+import { builtInSkills } from '../vfs/usr/share'
+import { SKILLS_DIR } from '../core/fs/locations'
 import { parseSkillFile, type SkillMeta } from '../core/skills'
 import { Store } from '../core/store'
 import { USER_ACCESS } from '../core/fs/mode'
@@ -13,7 +13,7 @@ import { watchDatabase } from './db/bus'
  * as the explorer shows them — there is no second store and no import step. That is what makes
  * "edit the skill in the file explorer" work: the panel reads the file it is looking at.
  *
- * Built-ins are the bundle's (`src/builtin/skills/`), and their paths point at
+ * Built-ins are the bundle's (`src/vfs/usr/share/skills/`), and their paths point at
  * `/usr/share/skills`, the read-only mount that renders the same text.
  */
 export const skillsStore = new Store<SkillMeta[]>(builtInSkills)

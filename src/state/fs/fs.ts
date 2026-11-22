@@ -17,15 +17,10 @@ import {
 	chatDirectory,
 	chatSegment,
 	CHAT_ROOT,
-	findMount,
 	HOME,
-	isMountAncestor,
 	LIVE_DIR,
 	MEMORY_DIR,
-	MOUNTS,
-	mountStorage,
 	PAGE_LIBRARY,
-	ROOT_MOUNT,
 	SCRATCH,
 	SKILLS_DIR,
 	AGENTS_DIR,
@@ -36,12 +31,14 @@ import {
 	USER_SYSTEM_PROMPT_PATH,
 	XDG_CONFIG,
 	XDG_DATA,
-	type Mount,
-} from '../../core/fs/mounts'
+} from '../../core/fs/locations'
+import { findMount, isMountAncestor, MOUNTS, ROOT_MOUNT } from '../../vfs/mounts'
+import { mountStorage, type Mount } from '../../vfs/types'
 import { basename, dirname, normalizePath, pathSegments, resolvePath } from '../../core/fs/path'
 import { FS_GROUP, type Dent, type FsStat, type Inode, type ProviderEntry } from '../../core/fs/types'
 import { createId, now } from '../../core/util'
-import { filesystemContext, providerEntries } from './providers'
+import { providerEntries } from './providers'
+import { filesystemContext } from './context'
 import { notifyDatabase } from '../db/bus'
 import type { BackendId } from './backends'
 import * as store from './store'
@@ -560,8 +557,9 @@ interface TreeEntry {
  * what `/etc` and `/var/chats` are.
  *
  * The user's documents are short paths — `~/Documents`, `~/skills`, `~/.agents` — because the
- * user has to be able to find them; the extension's own data follows XDG under `.config` and
- * `.local/share`, which are dot-directories so `ls ~` stays a list of the user's things.
+ * user has to be able to find them; the system's own data follows XDG under `.config` and
+ * `.local/share`, which are dot-directories so `ls ~` stays a list of the user's things. Neither
+ * carries the extension's name: this tree is the system, not an app installed into one.
  */
 const STANDARD_TREE: readonly TreeEntry[] = [
 	{ path: '/bin', mode: 0o755 },
@@ -569,10 +567,7 @@ const STANDARD_TREE: readonly TreeEntry[] = [
 	{ path: '/home', mode: 0o550 },
 	{ path: HOME },
 	{ path: `${HOME}/Documents` },
-	{ path: `${HOME}/.config`, mode: MODE_DIR },
 	{ path: XDG_CONFIG, mode: MODE_DIR },
-	{ path: `${HOME}/.local`, mode: MODE_DIR },
-	{ path: `${HOME}/.local/share`, mode: MODE_DIR },
 	{ path: XDG_DATA, mode: MODE_DIR },
 	{ path: MEMORY_DIR, mode: MODE_DIR_SHARED },
 	{ path: PAGE_LIBRARY },

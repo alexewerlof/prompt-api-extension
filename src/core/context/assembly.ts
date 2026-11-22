@@ -30,7 +30,7 @@ export interface BuildContextOptions {
 	 * The shared part of the request: the shipped prompt every agent appends to.
 	 *
 	 * Passed in rather than read from `settings`, because it is not a setting — it is the contract
-	 * in `src/builtin/system.md`, rendered at `/usr/share/system.md`. This layer stays free of the
+	 * in `src/vfs/usr/share/system.md`, rendered at `/usr/share/system.md`. This layer stays free of the
 	 * bundle, so the domain is testable without one.
 	 */
 	systemPrompt: string

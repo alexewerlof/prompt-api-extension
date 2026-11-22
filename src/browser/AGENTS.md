@@ -39,9 +39,9 @@ Local rules:
   "nothing is queued" is the truth on a page that has no context menu, no toolbar button and no address-bar keyword. Do
   not widen the exception — a caller that can do without an answer chooses that itself.
 - **The `shell` tool is a thin wrapper; its commands are not here.** `tools.ts` declares the tool and one argument, and
-  `ToolContext.runShell` reaches `src/core/fs/bin/`, where each command is a pure function over a `ShellFs` port. Do not
-  add a command to this folder, and do not put a command list in the description — it is composed from the registry in
-  `core/fs/bin/describe.ts`.
+  `ToolContext.runShell` reaches `src/vfs/bin/`, where each command is a pure function over a `ShellFs` port. Do not add
+  a command to this folder, and do not put a command list in the description — it is composed from the registry in
+  `vfs/bin/describe.ts`.
 - **The shell result is text, not an object.** `shellResultText` (`core/fs/shell/output.ts`) returns the output as the
   string the provider puts in the `tool` message; a non-zero status rides the end as `exit N`, the line the terminal
   shows. An object would be serialized to JSON, escaping every newline in a page, and the command is already the call's

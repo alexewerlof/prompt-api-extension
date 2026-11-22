@@ -94,7 +94,7 @@ describe('isWithinMount', () => {
 })
 
 describe('compactPath', () => {
-	const long = '/home/user/.local/share/local-browser-ai/pages'
+	const long = '/home/user/.local/share/pages/example.com/pricing-20261106-124007.md'
 
 	it('leaves a path that already fits alone', () => {
 		expect(compactPath('/etc', 24)).toBe('/etc')
@@ -102,8 +102,8 @@ describe('compactPath', () => {
 	})
 
 	it('drops whole leading segments, keeping the end where the user is', () => {
-		expect(compactPath(long, 24)).toBe('…/local-browser-ai/pages')
-		expect(compactPath(long, 32)).toBe('…/share/local-browser-ai/pages')
+		expect(compactPath(long, 28)).toBe('…/pricing-20261106-124007.md')
+		expect(compactPath(long, 44)).toBe('…/example.com/pricing-20261106-124007.md')
 	})
 
 	it('never exceeds the room it was given', () => {

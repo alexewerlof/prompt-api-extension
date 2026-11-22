@@ -1,6 +1,6 @@
 import { useStore } from '../app/useStore'
 import { DEFAULT_AGENT_ID } from '../core/agents'
-import { AGENTS_DIR, BUILTIN_AGENTS_DIR } from '../core/fs/mounts'
+import { AGENTS_DIR, BUILTIN_AGENTS_DIR } from '../core/fs/locations'
 import { openFiles } from '../platform/chrome'
 import { agentsStore } from '../state/agents'
 import { FileLink } from './FileLink'

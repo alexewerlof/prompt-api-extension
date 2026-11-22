@@ -187,7 +187,7 @@ export const builtInPromptTemplates: PromptTemplate[] = [
 /**
  * The system prompt is deliberately **not** a setting.
  *
- * It ships as `src/builtin/system.md` and is rendered at `/usr/share/system.md`, because it is a
+ * It ships as `src/vfs/usr/share/system.md` and is rendered at `/usr/share/system.md`, because it is a
  * contract with the code that acts on it — a page is a file, read it with `toc` — rather than a
  * preference. An agent appends its own paragraph to it (`src/core/agents.ts`), and nothing removes
  * a line of it, so a stored copy could only be a stale second answer to what the model is told.

@@ -1,6 +1,6 @@
-import { builtInAgents } from '../builtin'
+import { builtInAgents } from '../vfs/usr/share'
 import { AGENT_FILE_SUFFIX, parseAgentFile, resolveAgent, type AgentDefinition } from '../core/agents'
-import { AGENTS_DIR } from '../core/fs/mounts'
+import { AGENTS_DIR } from '../core/fs/locations'
 import { Store } from '../core/store'
 import { USER_ACCESS } from '../core/fs/mode'
 import { listPath, readText } from './fs/fs'
@@ -10,7 +10,7 @@ import { watchDatabase } from './db/bus'
 /**
  * The agent catalogue: the ones that ship with the extension, then the user's own.
  *
- * Built-ins are the bundle's (`src/builtin/agents/`), so they follow the build and have no
+ * Built-ins are the bundle's (`src/vfs/usr/share/agents/`), so they follow the build and have no
  * stored copy to drift. A custom agent is one markdown file under `~/.agents/`, read here as the
  * user — the panel is the user's own
  * surface, and an agent is configuration rather than something the model needs to reach.

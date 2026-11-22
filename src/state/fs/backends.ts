@@ -1,5 +1,6 @@
 import { FsError } from '../../core/fs/errors'
-import { SCRATCH_MAX_BYTES, type StorageBackend } from '../../core/fs/mounts'
+import type { StorageBackend } from '../../vfs/types'
+import { SCRATCH_MAX_BYTES } from '../../vfs/tmp/row'
 import type { Dent, FsRevision, Inode } from '../../core/fs/types'
 import { createSessionStore } from '../../platform/storage'
 import { panelDatabase } from '../database'

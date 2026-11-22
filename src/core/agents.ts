@@ -21,8 +21,8 @@ import type { AppSettings } from './types'
  * narrower (`DEFAULT_AGENT_ID`). The shared part of the prompt is not an agent's
  * (`/usr/share/system.md`); an agent only ever appends to it.
  *
- * Built-in agents ship as markdown in `src/builtin/agents/`, globbed into the bundle at build
- * time (`src/builtin/index.ts`), so they are edited in the IDE like any other document. Custom
+ * Built-in agents ship as markdown in `src/vfs/usr/share/agents/`, globbed into the bundle at build
+ * time (`src/vfs/usr/share/index.ts`), so they are edited in the IDE like any other document. Custom
  * agents are files under `~/.agents/`.
  */
 
@@ -62,7 +62,7 @@ export const AGENT_FILE_SUFFIX = '.agent.md'
 /**
  * The agent a chat answers with when it names none.
  *
- * It ships as `src/builtin/agents/ask.agent.md`, so the default is an ordinary member of the
+ * It ships as `src/vfs/usr/share/agents/ask.agent.md`, so the default is an ordinary member of the
  * catalogue — a file, a row in the picker and a paragraph of its own — and not a state the code
  * special-cases. A chat stores what it answers with; a chat that never chose, or one stored by a
  * build that had no such file, holds nothing and resolves here.
@@ -75,7 +75,7 @@ const MAX_DESCRIPTION_CHARS = 140
 /**
  * The id a path names: its file name without the suffix.
  *
- * The path is either a repo path (`src/builtin/agents/deep-research.agent.md`) or one from the
+ * The path is either a repo path (`src/vfs/usr/share/agents/deep-research.agent.md`) or one from the
  * glob, which is always `/`-separated. A leading `./` from a custom directory is stripped so the
  * two sources produce the same id.
  */

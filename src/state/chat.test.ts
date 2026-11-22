@@ -31,7 +31,7 @@ import { bindPages, pagesStore } from './pages'
 import { bindPageAccessDismiss } from './browser'
 import { bindQueue, enqueuePrompt, queueStore, removeQueuedPrompt } from './queue'
 import { statPath } from './fs/fs'
-import { chatDirectory } from '../core/fs/mounts'
+import { chatDirectory } from '../core/fs/locations'
 import { USER_ACCESS } from '../core/fs/mode'
 
 function message(text: string, createdAt: number): ChatMessage {

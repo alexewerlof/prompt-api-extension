@@ -265,7 +265,7 @@ export function Controls() {
 			<Group title="Inline code" classes=".inline-code">
 				<Row>
 					<code className="inline-code">src/styles/kit</code>
-					<code className="inline-code">~/.local/share/local-browser-ai/pages</code>
+					<code className="inline-code">~/.local/share/pages</code>
 					<code className="inline-code">read_page</code>
 				</Row>
 			</Group>

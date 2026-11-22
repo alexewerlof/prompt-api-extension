@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { ACCOUNTS } from '../../core/fs/accounts'
-import { COMMAND_NAMES } from '../../core/fs/bin/registry'
+import { ACCOUNTS } from '../../vfs/etc/accounts'
+import { COMMAND_NAMES } from '../../vfs/bin/registry'
 import { FsError } from '../../core/fs/errors'
 import { renderListing } from '../../core/fs/listing'
 import { LM_ACCESS, USER_ACCESS } from '../../core/fs/mode'
@@ -16,7 +16,7 @@ import {
 	SCRATCH,
 	SKILLS_DIR,
 	USER_SYSTEM_PROMPT_PATH,
-} from '../../core/fs/mounts'
+} from '../../core/fs/locations'
 import { pageFilePath } from '../../core/fs/library'
 import type { Conversation, PageSnapshot } from '../../core/types'
 import {
@@ -32,8 +32,8 @@ import {
 	statPath,
 	writeText,
 } from './fs'
-import { setFilesystemContext } from './providers'
-import type { TabEntry } from './providers'
+import { setFilesystemContext } from './context'
+import type { TabEntry } from './context'
 import { clearChats, writeChatLog } from '../db/chats'
 import { savePage } from '../database'
 import * as store from './store'

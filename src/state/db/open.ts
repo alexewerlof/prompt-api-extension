@@ -83,9 +83,11 @@ interface PanelDatabase extends DBSchema {
  * Version 9 is the first that keeps `/tmp` somewhere else: scratch rows written to `inodes` and
  * `dents` by an earlier build are exactly what this rebuild drops, which is why moving the
  * mount needed no pruning code. Version 10 drops the `memory` store, which held every saved
- * note as one document; notes are files in `~/memory` now.
+ * note as one document; notes are files in `~/memory` now. Version 11 rebuilds the tree without
+ * the `local-browser-ai` segments in its XDG paths, so a profile from an earlier build does not
+ * keep an app-shaped `~/.config/local-browser-ai` beside the system's `~/.config`.
  */
-const DB_VERSION = 10
+const DB_VERSION = 11
 
 /** The row id of the settings document: there is exactly one. */
 export const APP_ROW = 'app'

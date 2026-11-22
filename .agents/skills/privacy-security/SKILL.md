@@ -163,7 +163,7 @@ travels with the exact text it is about, and a model reading a page late in a lo
 still sees it beside the content rather than three thousand tokens above it.
 
 The rest of the containment is structural: page text rides a **user** turn as a `page-ref`,
-never the system prompt; the system prompt is a shipped file (`src/builtin/system.md`) that
+never the system prompt; the system prompt is a shipped file (`src/vfs/usr/share/system.md`) that
 no setting and no agent may replace or edit; an agent may only append. `request.sent` in
 the chat log stores the assembled system prompt, so "what was the model told" is a fact
 you can check instead of a claim in a comment.

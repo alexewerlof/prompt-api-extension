@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { USER_ACCESS } from '../core/fs/mode'
 import { ensureChatDirectory, createSymlink, initFilesystem, makeDirectory, writeText } from '../state/fs/fs'
-import { setFilesystemContext } from '../state/fs/providers'
+import { setFilesystemContext } from '../state/fs/context'
 import * as store from '../state/fs/store'
 import { resolveFilesRoute } from './route'
 

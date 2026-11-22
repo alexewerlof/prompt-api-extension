@@ -3,7 +3,7 @@ import { listChatHeaders } from '../db/chats'
 import { readOpenChatId } from '../panel-state'
 import { initFilesystem, reconcileChatDirectories } from './fs'
 import { readRuntimeFacts } from './runtime'
-import { filesystemContext, setFilesystemContext } from './providers'
+import { filesystemContext, setFilesystemContext } from './context'
 
 /**
  * The filesystem's view of the world, for the file explorer.

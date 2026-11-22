@@ -10,7 +10,7 @@ import {
 } from './assembly'
 import { describeOpenTabHint } from './prompt-tab'
 import type { ChatMessage, Conversation, PageSnapshot, PromptTab } from '../types'
-import { builtInSystemPrompt } from '../../builtin'
+import { builtInSystemPrompt } from '../../vfs/usr/share'
 
 /**
  * Every case here sends the real system prompt.

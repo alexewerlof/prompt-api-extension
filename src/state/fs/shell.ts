@@ -1,12 +1,12 @@
-import { runShell } from '../../core/fs/bin'
+import { runShell } from '../../vfs/bin'
 import { localTimeZone } from '../../core/clock'
 import { LM_ACCESS } from '../../core/fs/mode'
-import { HOME } from '../../core/fs/mounts'
+import { HOME } from '../../core/fs/locations'
 import { SYSTEM_NAME } from '../../core/fs/system'
 import type { ShellEnv, ShellResult } from '../../core/fs/shell/types'
 import { MAX_TOOL_CHARS } from '../../core/tool-text'
 import { defaultCwd, listPath, readText, statPath } from './fs'
-import { filesystemContext } from './providers'
+import { filesystemContext } from './context'
 
 /**
  * The account every shell command runs as: `lm`, the model.

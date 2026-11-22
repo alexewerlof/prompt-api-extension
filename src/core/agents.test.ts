@@ -23,7 +23,7 @@ Work from sources, never from memory.
 
 describe('parseAgentFile', () => {
 	it('takes the id from the file name and the rest from the frontmatter', () => {
-		const agent = parseAgentFile('src/builtin/agents/deep-research.agent.md', RESEARCH)
+		const agent = parseAgentFile('src/vfs/usr/share/agents/deep-research.agent.md', RESEARCH)
 		expect(agent.id).toBe('deep-research')
 		expect(agent.name).toBe('Deep research')
 		expect(agent.description).toBe('Searches the web and cites its sources.')

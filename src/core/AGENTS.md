@@ -55,7 +55,7 @@ Local rules:
   (`toolDefinitionTokens` in `src/browser/tools.ts`), because a schema sent on every request is part of the budget and
   the pre-flight compaction check reads that figure. MCP tool schemas are deliberately not counted: they do not exist
   until a server has answered, which is after the check. `system` is the shared prompt, taken as an option
-  (`buildContext({ systemPrompt })`) because it ships as `src/builtin/system.md` and this layer may not import the
+  (`buildContext({ systemPrompt })`) because it ships as `src/vfs/usr/share/system.md` and this layer may not import the
   bundle; `agent` and `skills` are the two parts this layer adds for the features of those names, at fixed positions —
   the agent right after `system`, the skills block after `tab` and before `mcp` — because a new part inserted earlier
   would move every token after it.

@@ -14,8 +14,8 @@ conversations, the context budget, compaction, prompt templates and built-in too
 | Style kit   | `src/styles/kit/`  | The one definition of every shared component: shells, rows, controls, fields, menus, notices, tables.                                |
 | Gallery     | `src/ui/`          | `ui.html`: every kit component and all four shells on one unlinked page, for a visual loop without a build-and-reload cycle.         |
 | Domain      | `src/core/`        | Types, settings schema, token budget, page blocks, context assembly, note naming, compaction, omnibox prompt, filesystem vocabulary. |
-| Built-ins   | `src/builtin/`     | The system prompt, agents and skills that ship with the extension, as markdown files globbed into the bundle at build time.          |
-| Filesystem  | `src/core/fs/`     | Inodes, dents, paths, modes, POSIX errors, `ls -l` listing, frontmatter, the mount table. Pure.                                      |
+| Tree source | `src/vfs/`         | The virtual filesystem mirrored in source: one folder per mount, the mount table, and the shipped markdown under `usr/share/`.       |
+| Filesystem  | `src/core/fs/`     | Inodes, dents, paths, modes, POSIX errors, `ls -l` listing, frontmatter, the shell parser. Pure.                                     |
 | Providers   | `src/providers/`   | The AI SDK adapter, model catalog (context windows, reasoning), discovery, error mapping.                                            |
 | MCP         | `src/state/mcp.ts` | Streamable HTTP client, tool discovery cache, approval-wrapped MCP tools.                                                            |
 | Browser     | `src/browser/`     | Service worker, typed RPC, injectable extraction, HTML→markdown, built-in tools, omnibox entry.                                      |
@@ -35,7 +35,7 @@ Two different things are called a skill in this repository, and the word never m
 - `.agents/skills/` is **development knowledge for a coding agent** — the vendored and hash-locked packages below.
   Nothing in `src/` reads them, and they never ship.
 - A **product skill** is a directory with a `SKILL.md` that the _model_ may follow, under `~/skills` or shipped in
-  `src/builtin/skills/`. See "Agents and skills" below.
+  `src/vfs/usr/share/skills/`. See "Agents and skills" below.
 
 The development ones, one per axis of the problem:
 
@@ -403,17 +403,27 @@ for Unix: an SLM has seen `ls -l`, `No such file or directory` and `drwxr-x---` 
 listing answers "what can I read here and may I write it" in a shape it does not have to be taught. Adding a capability
 then means adding a mount point or a file, not a schema.
 
-Two layers, in that order of dependency:
+Three layers, in that order of dependency:
 
-- `src/core/fs/` is pure: `path.ts` (resolve, `~`, `..` clamped at the root, depth cap), `mode.ts` (triads,
-  `modeString`, the `MODE_*` constants), `errors.ts` (`FsError` with `ENOENT`/`EACCES`/`EISDIR`/`ENOTDIR`/`EEXIST`/
-  `ENOTEMPTY`/`ELOOP`/`EINVAL`/`ENOSPC` and the C library's own wording), `listing.ts` (`ls -l` with GNU's padded
-  columns and an ISO timestamp), `frontmatter.ts` (a `key: value` subset, not YAML — the repo has no YAML parser),
-  `mounts.ts` (the table below).
-- `src/state/fs/` stores it. `store.ts` holds the dent tree in memory and is the only writer, and `reload()` is how a
-  surface that had loaded it once catches up; `fs.ts` is the API (`stat`, `list`, `read`, `write`, `makeDirectory`,
-  `createSymlink`, `createHardLink`, `removePath`) plus `reconcileChatDirectories`; `providers.ts` renders the mounts
-  that are projections.
+- `src/core/fs/` is pure and says _what a path is called_: `path.ts` (resolve, `~`, `..` clamped at the root, depth
+  cap), `mode.ts` (triads, `modeString`, the `MODE_*` constants), `errors.ts` (`FsError` with `ENOENT`/`EACCES`/
+  `EISDIR`/`ENOTDIR`/`EEXIST`/`ENOTEMPTY`/`ELOOP`/`EINVAL`/`ENOSPC` and the C library's own wording), `listing.ts`
+  (`ls -l` with GNU's padded columns and an ISO timestamp), `frontmatter.ts` (a `key: value` subset, not YAML — the repo
+  has no YAML parser), `locations.ts` (every path constant), `live.ts`/`library.ts` (how a page is named), and `shell/`
+  (the command-line parser). Two layers below the tree import it — a page block and the open-tab note — so it may not
+  import a mount.
+- `src/vfs/` **is the tree, mirrored**. One folder per mount (`bin/`, `etc/`, `usr/share/`, `proc/`, `live/`,
+  `var/chats/`, `home/user/memory/`, `tmp/`), each holding the row that gives its path a mode and its documents'
+  renderers, plus `mounts.ts` — the one composed table — and `types.ts`. It may import `src/core` and never `src/state`
+  or `src/platform`: a renderer takes plain records and returns strings. `mapping.ts` records provider id → folder and
+  `mapping.test.ts` proves the folder exists, and `eslint.config.js` enforces the arrow. `src/vfs/AGENTS.md` is the
+  table and the alias rule (`/usr/share/.agents` ↔ `usr/share/agents/`).
+- `src/state/fs/` stores it and does the reading. `store.ts` holds the dent tree in memory and is the only writer, and
+  `reload()` is how a surface that had loaded it once catches up; `fs.ts` is the API (`stat`, `list`, `read`, `write`,
+  `makeDirectory`, `createSymlink`, `createHardLink`, `removePath`) plus `reconcileChatDirectories`; `context.ts`
+  carries the browser facts a mount renders; `providers.ts` is the switch, and one file per mount (`proc.ts`,
+  `chats.ts`, `live.ts`, `pages.ts`, `usr-share.ts`, `bin.ts`, `etc.ts`) reads that mount's rows and builds the
+  `ProviderEntry[]` a renderer then stringifies.
 
 **One database, and only one.** `src/state/db/` owns it: `open.ts` (name, schema, the version), `chats.ts` (the chat
 headers and the append-only log), `kv.ts` (settings and `meta`), `bus.ts` (a `BroadcastChannel` standing in for
@@ -443,14 +453,14 @@ compaction appends `chat.summarized`; `microCompact` moved into `buildContext`, 
 full tool output and only the _request_ is smaller. A run that never reached `turn.finished` folds as `aborted`, which
 is why `reviveStored` is gone. `flushChatLog()` is the only wait, and it exists for a conversation swap and for tests.
 
-**Every projection is a view of that database, read per listing.** `providers.ts` renders `/var/chats/<segment>`
-(`history.jsonl`, `transcript.md`, `summary.md`, `pages/<host>/<path>.md`, `pastes/<file>`) and the page library. Memory
-is **not** a projection: a note is a file the model wrote, and `~/memory` stores it. The chat _directories_ are real —
-they are the model's working directory, they have a mode, and `ensureChatDirectory` creates one when a chat gets its
-number while `reconcileChatDirectories` keeps one per header and drops one whose chat is gone — but nothing inside them
-is written: a captured page is a `pages` row, and `pages/example.com/pricing-…md` is that row rendered as a document.
-That is the fix for the bug that started this: a panel and an explorer open at once cannot disagree, because neither
-holds a copy.
+**Every projection is a view of that database, read per listing.** `src/state/fs/chats.ts` renders
+`/var/chats/<segment>` (`history.jsonl`, `transcript.md`, `summary.md`, `pages/<host>/<path>.md`, `pastes/<file>`) and
+`pages.ts` the page library, each through the documents under `src/vfs/var/chats/`. Memory is **not** a projection: a
+note is a file the model wrote, and `~/memory` stores it. The chat _directories_ are real — they are the model's working
+directory, they have a mode, and `ensureChatDirectory` creates one when a chat gets its number while
+`reconcileChatDirectories` keeps one per header and drops one whose chat is gone — but nothing inside them is written: a
+captured page is a `pages` row, and `pages/example.com/pricing-…md` is that row rendered as a document. That is the fix
+for the bug that started this: a panel and an explorer open at once cannot disagree, because neither holds a copy.
 
 **A mount is a row.** `findMount` picks the most specific prefix; the row decides the mount point's mode, whether its
 contents are stored (`real`) or rendered (`provider`), and what a denied write does (`denied: 'fail' | 'ask'`). The
@@ -464,8 +474,9 @@ roots carry one meaning each — how long will this still be here:
 /home/user/system.md                          your own instructions, appended to the shared prompt; 0640 user:user
 /home/user/.agents                            your agents, one markdown file each
 /home/user/skills                             your skills, one directory per skill
-/home/user/.config/local-browser-ai           this extension's configuration
-/home/user/.local/share/local-browser-ai      pages/ — this extension's data
+/home/user/.config                            your configuration (empty until something renders there)
+/home/user/.local/share                       your data
+/home/user/.local/share/pages                 the shared page library — every chat's captures, rendered
 /live                                         this chat's pages as they are now, plus tab.md for the page on screen — rendered
 /proc                                         tabs/<id>.json, version, cpuinfo — rendered
 /tmp                                          scratch, forgotten when the browser session ends — session
@@ -475,19 +486,25 @@ roots carry one meaning each — how long will this still be here:
 /var/chats/<id>                               one chat: history.jsonl, transcript.md, summary.md, pages/, pastes/
 ```
 
+**No path carries the extension's name, because this tree is the system rather than an app inside one.** `/bin` holds
+_the_ commands, `/usr/share` holds _the_ shipped files, and a capture is simply `~/.local/share/pages/…`; a second name
+in the path would say the tree belonged to somebody else's machine. That is also why the `mount` device column reads
+`lbai` — a filesystem label, not a path — while `uname` still answers `Local Browser AI`: the device and the machine are
+different facts.
+
 The same table is what the **`mount` command** prints, and that is the only way the model learns it: there is no
 `/proc/mounts` and no manual under `/usr/share`, because a file is a path that has to be guessed before it can be read,
 while `mount` is already named in the tool description. A row carries a `note`, which is the one-line answer to "what is
 this directory for", and `mountFstype`/`mountFlags` supply the type and the options the command prints.
 
-**The user's own documents live at short paths; the app's data follows XDG.** An agent and a skill are things the user
-writes, so they sit directly under home — `~/.agents/<id>.agent.md` and `~/skills/<id>/SKILL.md` — and one of the two is
-visible to `ls ~`. The extension's own data lives under `~/.config/local-browser-ai` and
-`~/.local/share/local-browser-ai`, because that is where Linux puts them, and both are dot-directories. `~/.agents` is a
-dot-directory for the same kind of reason: an agent is configuration that changes what the model _is_, so `ls ~` should
-not be a catalogue of them. The shipped ones are rendered from the bundle at `/usr/share/system.md`,
-`/usr/share/.agents` and `/usr/share/skills`, because those are files the user and the model both read. Do not "fix" the
-hiding by un-hiding dot entries; fix discovery by keeping `mount` complete.
+**The user's own documents live at short paths; the system's data follows XDG.** An agent and a skill are things the
+user writes, so they sit directly under home — `~/.agents/<id>.agent.md` and `~/skills/<id>/SKILL.md` — and one of the
+two is visible to `ls ~`. The system's own data lives under `~/.config` and `~/.local/share`, because that is where
+Linux puts them, and both are dot-directories. `~/.agents` is a dot-directory for the same kind of reason: an agent is
+configuration that changes what the model _is_, so `ls ~` should not be a catalogue of them. The shipped ones are
+rendered from the bundle at `/usr/share/system.md`, `/usr/share/.agents` and `/usr/share/skills`, because those are
+files the user and the model both read. Do not "fix" the hiding by un-hiding dot entries; fix discovery by keeping
+`mount` complete.
 
 **`/tmp` is a mount in the session store, and that is the whole of what "scratch" means.** Its rows live in
 `chrome.storage.session` rather than the database — `Mount.storage` is the axis, beside the mode and the provider, and
@@ -514,7 +531,7 @@ is the other half — `removePath` refuses a directory that holds a mount, becau
 data with it and the next boot would rebuild it empty.
 
 **The accounts are `/etc/passwd` and `/etc/group`.** A mode names an owner and a group, so the two files that say what
-those names are belong at the standard path (`src/core/fs/accounts.ts` renders both, `accountsEntries` serves them).
+those names are belong at the standard path (`src/vfs/etc/accounts.ts` renders both, `src/state/fs/etc.ts` serves them).
 `user` is uid 1000 in group `user`; `lm` is uid 1001 in group `agents`, and its GECOS line says it is the default agent.
 No uid 0 row is written: `user` is the browser's own surface and is never checked against a mode, so a `root` row would
 claim a privilege the sandbox does not have. The files grant nothing — the modes do — and they are the answer to "who
@@ -568,16 +585,16 @@ attachments only, since `history.jsonl` and `transcript.md` belong to the chat i
 no file figure at all, and `core/chat-facts.ts` is the one place the wording and the plural live.
 
 **A capture is a record, and its file is a view of that record.** The `pages` record keeps the frozen block the prompt
-carries and is never re-rendered. Its markdown is a document too —
-`~/.local/share/local-browser-ai/pages/<host>/<path>-<stamp>.md`, and `/var/chats/<id>/pages/<host>/<path>-<stamp>.md` —
-but both are _rendered_ by `providers.ts` when a directory is listed, from the same row. Nothing is written at capture
-time, which is why the panel and an explorer open at once cannot disagree, and why a page whose write would have failed
-can no longer name a file that is not there. **The directories are implied too**: a listing names the ones the records'
-paths need (`treeEntries`), so `pages/example.com` exists because a capture there does, and a page removed from the chat
-takes its directory with it. The name carries the second, so two captures of one page are two documents and "what
-changed?" has an answer; `core/fs/library.ts` is that naming, and it is pure so both the file name and the block's
-`File:` line come from one place. Because the file is `.md`, the explorer colours it as markdown and offers
-**Rendered**.
+carries and is never re-rendered. Its markdown is a document too — `~/.local/share/pages/<host>/<path>-<stamp>.md`, and
+`/var/chats/<id>/pages/<host>/<path>-<stamp>.md` — but both are _rendered_ when a directory is listed, from the same
+row: the original is the chat's (`src/vfs/var/chats/pages/document.ts`), and the library lists the same records under
+the second root. Nothing is written at capture time, which is why the panel and an explorer open at once cannot
+disagree, and why a page whose write would have failed can no longer name a file that is not there. **The directories
+are implied too**: a listing names the ones the records' paths need (`treeEntries`, `src/vfs/tree.ts`), so
+`pages/example.com` exists because a capture there does, and a page removed from the chat takes its directory with it.
+The name carries the second, so two captures of one page are two documents and "what changed?" has an answer;
+`core/fs/library.ts` is that naming, and it is pure so both the file name and the block's `File:` line come from one
+place. Because the file is `.md`, the explorer colours it as markdown and offers **Rendered**.
 
 **A pasted text lives in its chat, not in the library.** A paste was typed into one chat, so there is nothing to share:
 its record carries `kind: 'paste'` and a `filePath`, and `/var/chats/<id>/pastes/<stamp>-<slug>.md` is that record
@@ -619,8 +636,8 @@ a mode can never be widened by answering a prompt, only by `chmod` (which is a u
 streams a token at a time — and why the model can re-read what compaction dropped. A provider may add files to a
 directory that also holds real ones (`/var/chats` renders `index.md` and holds the chat directories), so "has a
 provider" is not "is read-only": `assertWritable` checks the path, not the mount. Dot entries are hidden, which is what
-keeps `~/.local/share/local-browser-ai/pages/.incoming` out of a listing; that directory is `drwx------ user:user`, so
-the model has no bits at all and cannot read a capture before it is scrubbed.
+keeps `~/.local/share/pages/.incoming` out of a listing; that directory is `drwx------ user:user`, so the model has no
+bits at all and cannot read a capture before it is scrubbed.
 
 **The shell is the tree's tool, and it is one tool.** `shell` takes one argument, `command`, and runs a read-only
 command line over the stored tree: `cat`, `date`, `find [-name pattern] [-maxdepth N] [-type f|d]`,
@@ -641,7 +658,7 @@ Oversized sections are never chunked with overlap — a replayed tool result wou
 and the reader here can ask for the next slice.
 
 **The model is told what it can run, and can ask again.** `SHELL_TOOL_DESCRIPTION` is generated from the registry in
-`src/core/fs/bin/registry.ts`, so a command cannot ship without appearing in the request and the description cannot
+`src/vfs/bin/registry.ts`, so a command cannot ship without appearing in the request and the description cannot
 advertise one that does not exist; `help` prints the same list (and `help <command>` one line of it), which is how a
 model recovers the list after a clip or late in a long chat. Both are the same formatter (`describe.ts`), so the two
 cannot drift. Nothing else in the repo lists commands — a hand-written list is a bug.
@@ -683,7 +700,7 @@ That is why `grep pricing` alone is a mistake and `grep pricing .` is not — a 
 that read nothing must not look alike. A stage that could not run at all (status 2, a usage error) ends the pipeline;
 one that ran and failed does not, so `grep zzz x | wc -l` prints `0` and exits 0, as GNU does.
 
-Layout: `src/core/fs/bin/<name>.ts` is one command — a pure function of `(argv, ctx)`, registered in `COMMANDS`;
+Layout: `src/vfs/bin/<name>.ts` is one command — a pure function of `(argv, ctx)`, registered in `COMMANDS`;
 `src/core/fs/shell/` is the shared library (tokeniser, pipeline parser, option parser, output shapes, the stdin rule in
 `input.ts`, line helpers) and is where the tests are thickest; `src/state/fs/shell.ts` is the only file that binds a
 context to `statPath`/`listPath`/`readText` as `LM_ACCESS`. Commands therefore take a `ShellFs` port and never import
@@ -910,7 +927,7 @@ asks for a new chat, and adding the page first would capture it only to throw it
 All three are markdown files in this repository, and all three are content the user can read and tune without touching
 logic. They are different things, and the code says so.
 
-**The system prompt is the shared part, and it is a file.** `src/builtin/system.md`, rendered read-only at
+**The system prompt is the shared part, and it is a file.** `src/vfs/usr/share/system.md`, rendered read-only at
 `/usr/share/system.md` and paid once at the top of every request. It is not a setting: it states what the code expects
 the model to do — a page is a file, read it with `toc` — so a stored copy could only be a stale second answer to what
 the model is told. Settings → Context links to it (`FileLink`, the same atom an agent row uses) and neither renders nor
@@ -931,20 +948,21 @@ are the user's decisions and an imported file is not trusted input. `agentSteps`
 a line of the shared prompt, which is a contract with the code — an agent that could delete "a page is a file, read it
 with `toc`" would break every page question.
 
-**There is no "no agent" state.** `Ask` is a built-in file like the other two (`src/builtin/agents/ask.agent.md`,
+**There is no "no agent" state.** `Ask` is a built-in file like the other two (`src/vfs/usr/share/agents/ask.agent.md`,
 `DEFAULT_AGENT_ID`), the answer paragraph the shared prompt deliberately leaves out, and the row a chat starts on. A
 chat stores the id it answers with; a chat that never chose — or one whose agent file is gone — resolves to the default
 (`resolveAgent`, `resolveAgentId`), and `startTurn` stores that id so `null` never means two things. The picker draws
 every agent in one group with a `built-in`/`yours` badge and a `default` badge on that row, because it is an agent that
 happens to be the default rather than a category above the list.
 
-Built-in agents are `src/builtin/agents/*.agent.md`, globbed with `?raw` at build time by `src/builtin/index.ts` — the
-only module that knows the files exist — so the shipped text is byte-for-byte the file in the repo and a change is a
-markdown edit. A custom agent is one file under `~/.agents` (`AGENTS_DIR`), read by the panel as the user. Both are
-**rendered into the tree at a real path** — `/usr/share/.agents/<id>.agent.md` and `~/.agents/<id>.agent.md` — because
-Settings links to the file instead of printing the prompt: the document the model is given and the document the user
-reads are one thing, and a card that rendered the frontmatter into fields would be a second copy to keep true. `.agents`
-is a dot-directory because an agent is configuration; `skills` is not, because it is content.
+Built-in agents are `src/vfs/usr/share/agents/*.agent.md`, globbed with `?raw` at build time by
+`src/vfs/usr/share/index.ts` — the only module that knows the files exist — so the shipped text is byte-for-byte the
+file in the repo and a change is a markdown edit. A custom agent is one file under `~/.agents` (`AGENTS_DIR`), read by
+the panel as the user. Both are **rendered into the tree at a real path** — `/usr/share/.agents/<id>.agent.md` and
+`~/.agents/<id>.agent.md` — because Settings links to the file instead of printing the prompt: the document the model is
+given and the document the user reads are one thing, and a card that rendered the frontmatter into fields would be a
+second copy to keep true. `.agents` is a dot-directory because an agent is configuration; `skills` is not, because it is
+content.
 
 **A skill is a file the model reads.** A directory with a `SKILL.md` — the agentskills frontmatter (`name`,
 `description`) and a body of headings — under `~/skills` (`SKILLS_DIR`) or `/usr/share/skills` for the built-in ones,
@@ -998,9 +1016,9 @@ refusal is also the notification, because the model cannot delete. On success it
 never the note back. A save needs no approval: it fills a free slot, so there is no update path to approve, and removal
 is the user's, in Files.
 
-`src/core/memory.ts` is the pure part (caps, `nextNoteName`, the refusal copy); `src/state/fs/memory.ts` does the write
-through `writeText(path, note, LM_ACCESS, MEMORY_DIR)`. Notes are owned by `lm`, so the owner column of `ls -l` says
-which files the model wrote.
+`src/vfs/home/user/memory/note.ts` is the pure part (caps, `nextNoteName`, the refusal copy); `src/state/fs/memory.ts`
+does the write through `writeText(path, note, LM_ACCESS, MEMORY_DIR)`. Notes are owned by `lm`, so the owner column of
+`ls -l` says which files the model wrote.
 
 **The user's own instructions are `~/system.md`.** `initFilesystem` creates it empty when it is missing — never
 overwriting what the user wrote — at `0640 user:user`. That mode is the invariant the old always-on memory encoded: `lm`
@@ -1265,13 +1283,13 @@ both. The wording and the fallback count live in `core/steps.ts`.
   an approval or a step cap the user did not. A skill's frontmatter may describe it and never empower it:
   `allowed-tools` is ignored, and the catalogue is the only thing that reaches the prompt, so a skill that wanted to
   widen the harness would have to become an agent.
-- **The system prompt is a file the build ships, and nothing replaces it.** `src/builtin/system.md` is globbed with
-  `?raw` like the agents, rendered at `/usr/share/system.md` and passed to `buildContext` as an option. No setting holds
-  it, no agent may remove a line of it, and no `legacy…` list reconciles it: it is the contract the code acts on.
-- **Built-in agents, skills and the system prompt are repo files, not constants.** `src/builtin/` is globbed with `?raw`
-  at build time, so the shipped text is the file the user can edit in the IDE. Never inline one into a `.ts` file: the
-  point is that a wording change is a markdown change with no code in between, and `.prettierignore` keeps that wording
-  as written.
+- **The system prompt is a file the build ships, and nothing replaces it.** `src/vfs/usr/share/system.md` is globbed
+  with `?raw` like the agents, rendered at `/usr/share/system.md` and passed to `buildContext` as an option. No setting
+  holds it, no agent may remove a line of it, and no `legacy…` list reconciles it: it is the contract the code acts on.
+- **Built-in agents, skills and the system prompt are repo files, not constants.** `src/vfs/usr/share/` is globbed with
+  `?raw` at build time, so the shipped text is the file the user can edit in the IDE. Never inline one into a `.ts`
+  file: the point is that a wording change is a markdown change with no code in between, and `.prettierignore` keeps
+  that wording as written.
 - **Tab access is `activeTab`, and only for adding a page** — except from the panel, which no click there can grant, so
   it asks for the site itself one origin at a time, after the consent box. A context-menu click grants `activeTab` — and
   so do the toolbar button and accepting an omnibox suggestion — so extraction works for that tab. **The manifest
@@ -1513,7 +1531,7 @@ it is the only `archiver` caller and `scripts/` is not typechecked.
   the defaults, because this build has no migration path. `normalizeSettings` re-adds the built-in prompt templates and
   clears a default model whose provider is gone. Tool settings carry `enabled`/`autoApprove` for built-ins and `mcp` for
   remote servers; a malformed MCP entry is dropped on its own instead of resetting the document.
-- **The system prompt is not a setting.** It lives in `src/builtin/system.md` and follows the build, and
+- **The system prompt is not a setting.** It lives in `src/vfs/usr/share/system.md` and follows the build, and
   `SETTINGS_VERSION` 15 removed `settings.systemPrompt` (with `defaultSystemPrompt` and `legacySystemPrompts`, which
   existed only to reconcile a stored copy). There is no stored copy left to reconcile, and a user who wants different
   instructions writes an agent — it appends, and the shared contract stands.

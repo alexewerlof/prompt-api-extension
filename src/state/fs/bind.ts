@@ -3,7 +3,7 @@ import { conversationStore } from '../chat'
 import { listChatHeaders } from '../db/chats'
 import { initFilesystem, reconcileChatDirectories } from './fs'
 import { readRuntimeFacts } from './runtime'
-import { filesystemContext, setFilesystemContext } from './providers'
+import { filesystemContext, setFilesystemContext } from './context'
 
 /**
  * Keeps the filesystem's view of the world current.

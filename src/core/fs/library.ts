@@ -1,6 +1,5 @@
 import type { PageSnapshot } from '../../core/types'
-import { renderFrontmatter } from '../../core/fs/frontmatter'
-import { PAGE_DIR, PASTE_DIR } from './mounts'
+import { PAGE_DIR, PASTE_DIR } from './locations'
 
 /**
  * How a document is named in the tree.
@@ -189,34 +188,4 @@ export function attachmentSegments(page: PagePathSource): string[] {
  */
 export function librarySegments(page: PagePathSource): string[] {
 	return attachmentSegments(page).slice(1)
-}
-
-/** A page or paste written as a document, with the frontmatter a `grep` or a reader finds it by. */
-export function renderPageDocument(page: PageSnapshot): string {
-	const at = new Date(page.capturedAt).toISOString()
-	if (page.kind === 'paste') {
-		return renderFrontmatter(
-			{
-				title: page.title,
-				pasted: at,
-				lines: page.markdown.split('\n').length,
-				chars: page.markdown.length,
-			},
-			page.markdown,
-		)
-	}
-	return renderFrontmatter(
-		{
-			url: page.url,
-			title: page.title,
-			page: page.handle,
-			captured: at,
-			...(page.representation ? { representation: page.representation } : {}),
-			...(page.lang ? { lang: page.lang } : {}),
-			words: (page.markdown.match(/\S+/g) ?? []).length,
-			sections: page.outline.length,
-			truncated: page.truncated,
-		},
-		page.markdown,
-	)
 }
