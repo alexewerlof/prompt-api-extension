@@ -33,8 +33,9 @@ export default defineConfig(
 		// stubbed `chrome.*` surface exist. Declaring both here beats a `no-undef`
 		// disable on each of the ~120 callbacks spread across the scenarios. The page
 		// captures do the same thing with `capture-in-page.mjs`, which is serialized by
-		// `page.evaluate` and must stay self-contained.
-		files: ['dev/e2e/**/*.mjs', 'dev/pages/**/*.mjs'],
+		// `page.evaluate` and must stay self-contained. The dev sandbox (`dev/web/`) is
+		// browser-only but imports the shim, so it needs the same globals.
+		files: ['dev/e2e/**/*.mjs', 'dev/pages/**/*.mjs', 'dev/web/**/*.mjs'],
 		languageOptions: { globals: { ...globals.node, ...globals.browser, chrome: 'readonly' } },
 	},
 

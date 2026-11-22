@@ -321,8 +321,14 @@ the one there when the queue drains. It rides the turn rather than the system pr
 conversation does not: in the prompt it would rewrite every token before it on each switch and cost the provider's
 cache. `describeOpenTabHint` states the rule once per request, in the same shape as `## MCP tools`, and its `read_page`
 sentences are dropped when the model has no tools — an offer it cannot act on is worse than the plain "ask the user".
-`47-open-tab-note` is the scenario: turn 1 says "not in this chat", the same page is then added and turn 2 says `p1`,
-the tab is then navigated to a sibling and turn 3 names it as same-site — while every earlier turn stays byte-identical.
+**Its wording is load-bearing, and it was measured.** It used to say "you know only its title and URL: `read_page` with
+that `url` opens the page…", and a 4B model read that as a gap to close: asked "what am I looking at?", it called
+`read_page` on the open tab and spent an approval modal on a question the note already answered. The sentence now says
+the title and URL answer that on their own, and scopes `read_page` to a question that needs the page's _text_ — same
+question, zero tool calls, and one offer to read instead. The cost is about 23 tokens in the `tab` part on every
+request, which is the trade the copy makes deliberately. `47-open-tab-note` is the scenario: turn 1 says "not in this
+chat", the same page is then added and turn 2 says `p1`, the tab is then navigated to a sibling and turn 3 names it as
+same-site — while every earlier turn stays byte-identical.
 
 Page adds are serialized through one chain in `bootstrap.ts` (`queuePageAdd`): `addPage` returns early while a capture
 is running, and the boot drain, the context-menu nudge and an omnibox prompt can all ask for one in the same tick.
@@ -1091,6 +1097,12 @@ Restoring is deliberately quiet:
   pause and drains, because that is an explicit gesture on that chat.
 - **A remembered id that no longer resolves** (chat deleted in Settings, or from another window) is cleared and the
   panel stays on the fresh chat.
+- **A model the provider no longer offers is replaced, and the chat is told once.** `adoptLastModel` checks
+  `isOfferedModel` _before_ comparing the header with the model that answered last, because the two are usually equal
+  and that equality used to skip the check: a chat stayed pinned to an id unticked in Settings (or edited in the dev
+  sandbox's `.env`) and every prompt failed with the server's own `model not found`. A live settings change repairs the
+  open chat through `settingsStore.subscribe` in `bootstrap.ts`, and `resolveSelection` refuses an unoffered id by name
+  as a backstop — so a request that could only fail never leaves the browser. `chat.test.ts` covers both halves.
 - **The reply that was streaming is `aborted`**, via `reviveStored` in `src/state/database.ts`.
 - **Two windows share the one record**, so the last chat opened wins. Accepted for v1.
 
@@ -1132,6 +1144,58 @@ its failure because the page card's click is `void`ed and a rejected promise wou
 and `get_selection` already return a message the model can act on. `/tmp` falls back to an in-memory session store, so
 scratch lives for the page load rather than the browser session — the one place where a build without a worker does not
 behave the same, only refuses to crash.
+
+**`getManifest()` probes the function, not the namespace**, and that is what lets the panel boot in a host that carries
+a partial `chrome`: the VS Code integrated browser has `runtime.id` and no `getURL`/`getManifest`, and the install stamp
+reads the manifest on the way in (`state/boot.ts`), so trusting the namespace showed `The panel could not start.` The
+fallback — `__LB_AI_MANIFEST__`, then the `3.0.0-dev` defaults — was already there; it was simply unreachable.
+
+### The dev sandbox: a tab to read, without the extension
+
+`npm run dev` serves the source _and_ injects `dev/web/sandbox.mjs`, which installs the e2e harness's `chrome` shim
+(`dev/e2e/chrome-shim.mjs`) before `/src/app/main.tsx`. That is the one capability a plain page lacks — a tab to capture
+— and it is what makes the panel usable against a real local model in an ordinary tab: add a page, watch which tool the
+model calls, read what the request cost. It is wired in `scripts/dev.js` (via `scripts/dev-sandbox.js`), never in
+`vite.config.ts`, so a build cannot carry it: an extension page gets `chrome` from the browser and a shim would shadow
+it. `npm run serve` does not inject it either — that is the e2e suite's static server, and the suite installs the shim
+per scenario with its own config.
+
+The shim **assigns `globalThis.chrome` outright** rather than merging, which is why the loop is deterministic in a host
+that already has a partial namespace. Four switches:
+
+- `LB_AI_SANDBOX=0` skips the injection, so the shipped "no extension" behaviour stays inspectable (the
+  `PAGE_CAPTURE_UNAVAILABLE` strip, no add button, `read_page` refusing). This is a product behaviour, not a debug flag.
+- A **`.env`** supplies the endpoint. `scripts/dev-env.js` reads `.env`, `.env.local`, `.env.development[.local]` and
+  then whatever is exported (Vite's own file rules, later winning; `process.env` wins over a file, as `node --env-file`
+  does), and only `LB_AI_*` is read. `.gitignore` excludes `.env*` and keeps `.env.example`, so a key lives in
+  `.env.local` and never in the repository. `LB_AI_ENDPOINT` is the base URL, `LB_AI_MODEL` the id to offer,
+  `LB_AI_API_KEY` becomes the provider's key, `LB_AI_HEADERS` is one JSON object of extra headers, and
+  `LB_AI_CONTEXT_WINDOW` is the server's real `--ctx-size` (the catalog only estimates a window for an id it does not
+  know). `npm run dev` prints the endpoint's host, the model and whether a key is set — never the key.
+- The provider is **written into the settings row on every load**, not only seeded: the shim's seed answers only when no
+  row exists, so seeding alone would ignore the second edit of `.env` for ever. `applyEnvProvider()` patches the `local`
+  provider and leaves every other field alone, including a default model that points at another provider. A settings
+  document from a different build is replaced instead. With no endpoint nothing is seeded and Settings is the answer —
+  the row it writes lives in this origin's IndexedDB, so it survives a reload.
+- `?debug=1` draws the newest `request.sent` in the corner: model, agent, the parts table with the meter's own token
+  counts, the tool names, the last tool calls with their arguments, and the system prompt. A screenshot then answers
+  "what was the model actually asked", which is the question harness feedback starts from. **This is dev-only by
+  construction, not by a flag**: the overlay is defined in `dev/web/sandbox.mjs`, which only `scripts/dev.js` injects,
+  and `dev/` never reaches `dist/` — an extension build has no code that could draw it.
+
+`window.LBAI` is the console API, and `LBAI.help()` lists it: `page(name)` points the fake tab at one of three
+hand-written pages (`pricing`, `docs`, `article` — markup only, because `processExtraction` runs in the panel and the
+extractor never runs here), `add()` is the toolbar gesture, `lastRequest()`/`lastToolCalls()` read the chat log
+(`request.sent`, `tool.call`, `tool.result`), `settings()` is the row in use, and `reset()` clears every store and
+reloads — the fresh-profile check without Clear-site-data. Nothing here adds a page by itself: an add stays a click,
+because judging the add is part of what is being judged.
+
+Two honest limits, both of which look like bugs when they bite. There is **no `stripOrigin`** — that is a
+`declarativeNetRequest` rule, and the permission does not exist outside the extension — so an MCP server that rejects
+browser origins cannot be used here. And there are **no real host grants**, so a provider request is ordinary CORS: for
+a plain-HTTP non-loopback endpoint `ensureProviderReachable` sends `GET {base}/models` **without** the key first, and a
+CORS-blocked `/models` reports _unreachable_ while `curl` from a terminal works. A loopback endpoint is exempt from the
+probe, and llama.cpp answers `Access-Control-Allow-Origin: *`.
 
 ## The component kit and the gallery
 
@@ -1412,7 +1476,7 @@ both. The wording and the fallback count live in `core/steps.ts`.
 | -------------------- | ----------------------------------------------------------------- |
 | Build                | `npm run build`                                                   |
 | Watch (extension)    | `npm run build:watch`                                             |
-| Dev server           | `npm run dev` → http://localhost:4173/ with hot reload            |
+| Dev server           | `npm run dev` → http://localhost:4173/ with hot reload + sandbox  |
 | Serve the build      | `npm run serve` → http://localhost:4173/ (prints the gallery too) |
 | Component gallery    | `http://localhost:4173/ui.html`                                   |
 | Browser scenarios    | `npm run e2e` (`-- <filter>` for one)                             |

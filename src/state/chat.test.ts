@@ -2,10 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatMessage, Conversation, PageSnapshot } from '../core/types'
 import { freezePage } from '../core/context/page-block'
+import { defaultSettings } from '../core/settings'
 import { createId } from '../core/util'
 import {
 	appendPage,
 	commit,
+	compactNow,
 	conversationStore,
 	createConversation,
 	ensureChatId,
@@ -16,6 +18,7 @@ import {
 	queuePausedStore,
 	restoreLastConversation,
 	resumeQueue,
+	runStore,
 } from './chat'
 import {
 	clearConversations,
@@ -30,6 +33,7 @@ import { clearOpenChatId, readOpenChatId, writeOpenChatId } from './panel-state'
 import { bindPages, pagesStore } from './pages'
 import { bindPageAccessDismiss } from './browser'
 import { bindQueue, enqueuePrompt, queueStore, removeQueuedPrompt } from './queue'
+import { settingsStore } from './settings'
 import { statPath } from './fs/fs'
 import { chatDirectory } from '../core/fs/locations'
 import { USER_ACCESS } from '../core/fs/mode'
@@ -299,6 +303,9 @@ describe('restoreLastConversation', () => {
 		await clearOpenChatId()
 	})
 
+	// One test needs providers; the shared store is module-scoped, so put the defaults back.
+	afterEach(() => settingsStore.set(defaultSettings()))
+
 	it('reopens the chat that was on screen, with its transcript and pages', async () => {
 		const stored = savedChat('Earlier chat', [message('hello', 1_000)])
 		await writeChatLog(stored)
@@ -324,6 +331,34 @@ describe('restoreLastConversation', () => {
 
 		expect(conversationStore.get().id).toBe(fresh)
 		expect(await readOpenChatId()).toBeNull()
+	})
+
+	it('moves a chat off a model its provider no longer offers', async () => {
+		// The failure this guards: a chat whose header and last answer name the same model — the
+		// normal case — returned before the offered-check, so an id unticked in Settings (or
+		// edited in the dev sandbox's `.env`) stayed pinned and every prompt failed with the
+		// server's own `model not found`.
+		const offered = { providerId: 'local', modelId: 'gemma-4-E4B-it' }
+		const gone = { providerId: 'local', modelId: 'fake-model' }
+		const settings = defaultSettings()
+		settings.providers = [
+			{ id: 'local', label: 'Local', baseURL: 'http://127.0.0.1:8080/v1', apiKey: '', models: [offered.modelId] },
+		]
+		settings.defaultModel = offered
+		settingsStore.set(settings)
+
+		const stored = savedChat('Pinned chat', [message('hello', 1_000)])
+		stored.messages = [...stored.messages, { ...message('hi', 2_000), role: 'assistant', model: gone }]
+		stored.model = gone
+		await writeChatLog(stored)
+		await writeOpenChatId(stored.id)
+
+		await restoreLastConversation()
+
+		// The header names a model the provider still serves, so the composer and the request agree.
+		expect(conversationStore.get().model).toEqual(offered)
+		// And the user is told once, instead of meeting the server's 400 on the next prompt.
+		expect(runStore.get().error?.message).toMatch(/fake-model.*no longer available/)
 	})
 
 	it('does nothing when the chat is already on screen', async () => {
@@ -364,6 +399,33 @@ describe('restoreLastConversation', () => {
 		await restoreLastConversation()
 
 		expect(queuePausedStore.get()).toBe(false)
+	})
+})
+
+describe('the model a chat sends with', () => {
+	afterEach(() => settingsStore.set(defaultSettings()))
+
+	it('is refused, by name, when the provider no longer offers it', async () => {
+		// The backstop behind `adoptLastModel`: a chat can name a model in the same tick a settings
+		// change lands, and the alternative to this sentence is a request that can only come back
+		// as the server's own `model not found`.
+		const settings = defaultSettings()
+		settings.providers = [
+			{
+				id: 'local',
+				label: 'Local',
+				baseURL: 'http://127.0.0.1:8080/v1',
+				apiKey: '',
+				models: ['gemma-4-E4B-it'],
+			},
+		]
+		settings.defaultModel = { providerId: 'local', modelId: 'gemma-4-E4B-it' }
+		settingsStore.set(settings)
+		commit({ ...createConversation(null, createId('chat')), model: { providerId: 'local', modelId: 'fake-model' } })
+
+		await compactNow()
+
+		expect(runStore.get().error?.message).toMatch(/fake-model.*no longer offered/)
 	})
 })
 

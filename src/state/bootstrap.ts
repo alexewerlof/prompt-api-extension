@@ -32,6 +32,7 @@ import { initAgents } from './agents'
 import { initSkills } from './skills'
 import { initFilesystemState } from './fs/bind'
 import { Store } from '../core/store'
+import { isOfferedModel, resolveDefaultModel } from '../core/settings'
 import { noticeSentence } from '../core/notice'
 import { freezePage } from '../core/context/page-block'
 import type { OmniboxPrompt } from '../core/omnibox'
@@ -689,8 +690,14 @@ async function runBoot(): Promise<void> {
 	settingsStore.subscribe(() => {
 		const current = settingsStore.get()
 		const active = conversationStore.get()
-		if (active.model && !current.providers.some((provider) => provider.id === active.model?.providerId)) {
-			if (current.defaultModel) setModel(current.defaultModel)
+		// The header names the model, and the list it came from can change under it: a provider
+		// removed, a model unticked, or (in the dev sandbox) an id edited in `.env`. Repairing it
+		// here is the same rule `resolveDefaultModel` applies to the default itself, and it is what
+		// keeps the composer's name and the next request the same model — a chat pinned to an id
+		// nobody offers can only fail, and it used to stay pinned until the chat was reopened.
+		if (active.model && !isOfferedModel(current.providers, active.model)) {
+			const repaired = resolveDefaultModel(current.providers, current.defaultModel)
+			if (repaired) setModel(repaired)
 		}
 		refreshContext()
 	})

@@ -9,3 +9,8 @@ dev/e2e/.profile-debug/
 *.zip
 # Captures of pages we may read but must not commit (see dev/pages/README.md).
 dev/pages/local/
+# A local endpoint and its credentials for `npm run dev` (see AGENTS.md, "the dev sandbox").
+# `.env.example` is the tracked template; anything else here may hold a key.
+.env
+.env.*
+!.env.example

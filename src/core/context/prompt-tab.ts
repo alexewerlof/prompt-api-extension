@@ -71,7 +71,11 @@ export function describeOpenTabHint(options: { toolsEnabled: boolean }): string 
 			// The live file is the reason a page does not have to be added twice: the block is a
 			// capture, and this is the page as it is now.
 			`A line that also says \`reading ${livePath('p1')}\` means the page is connected: that file is its text as it is *now*, read with the shell like any other document. ${liveTabPath()} is the same thing for the page on screen when the chat does not hold it, so use it when the question is about the page in front of the user at this moment.`,
-			'Otherwise you know only its title and URL: `read_page` with that `url` opens the page and asks the user for permission to read it, or ask the user to add the page to the chat.',
+			// The cheap answer comes first, because a small model reads "you know only the title
+			// and URL" as a gap to close: asked what the user was looking at, it opened the page
+			// and spent an approval on a question the line above already answered. Measured on a
+			// 4B model: a read_page call and a modal before, one sentence after.
+			'Otherwise its title and URL answer "what page is this?" on their own. Use `read_page` with that `url` only when the answer needs its text; it opens the page and asks the user to allow it. Ask the user to add the page instead if they would rather keep it in the chat.',
 			// The same-site page is related, not the same: reading it instead of the open tab is
 			// the wrong source, which is the failure this sentence exists to prevent.
 			'A page it names as being from the same site is a different page, so read it only if it answers the question.',

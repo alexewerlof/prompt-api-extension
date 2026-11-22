@@ -244,12 +244,25 @@ interface Selection {
 }
 
 function resolveSelection(settings = settingsStore.get(), conversation = conversationStore.get()): Selection {
-	const ref = conversation.model ?? settings.defaultModel
-	if (!ref) throw new AppError('unsupported', 'Add a provider in Settings to get a model.')
-	const provider = getProvider(settings, ref.providerId)
+	const wanted = conversation.model ?? settings.defaultModel
+	if (!wanted) throw new AppError('unsupported', 'Add a provider in Settings to get a model.')
+	// Read the name before the offered-check narrows `wanted` away in its else branch.
+	const wantedModelId = wanted.modelId
+	// A chat remembers the model that answered it and the provider's list can change under it —
+	// a model unticked in Settings, or an id edited in the dev sandbox's `.env`. An id the
+	// provider no longer offers is refused here, with a sentence naming the composer, because the
+	// alternative is the server's own `model not found` 400, which names nothing the user can act
+	// on and leaves a request on the wire that could only fail.
+	if (!isOfferedModel(settings.providers, wanted)) {
+		throw new AppError(
+			'unsupported',
+			`The model this chat uses (${wantedModelId}) is no longer offered. Pick another model in the composer.`,
+		)
+	}
+	const provider = getProvider(settings, wanted.providerId)
 	if (!provider)
 		throw new AppError('unsupported', 'The selected provider was removed. Pick another model in the composer.')
-	return { ref, provider, info: getModelInfo(ref.modelId) }
+	return { ref: wanted, provider, info: getModelInfo(wanted.modelId) }
 }
 
 /** The window for one selection: the user's override, else the server's figure, else the catalog. */
@@ -457,10 +470,14 @@ function adoptLastModel(conversation: Conversation): { conversation: Conversatio
 	if (!previous) return { conversation }
 	// Read the name before the offered-check narrows `previous` away in its else branch.
 	const previousModelId = previous.modelId
-	if (sameModel(conversation.model, previous)) return { conversation }
-
 	const settings = settingsStore.get()
+
+	// Offered first, adopted second. A chat's header and its last answer are usually the same
+	// model, so "nothing to adopt" is the common case — and that equality used to return before
+	// the check, which is how a model removed in Settings stayed on the chat and made every
+	// prompt fail with the server's own `model not found`.
 	if (isOfferedModel(settings.providers, previous)) {
+		if (sameModel(conversation.model, previous)) return { conversation }
 		return { conversation: rememberModel(conversation, previous) }
 	}
 

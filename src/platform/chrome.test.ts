@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
 	extensionSiteDetailsUrl,
+	getManifest,
 	hasBackgroundWorker,
 	openExtensionSiteDetails,
 	openPlatformSettings,
@@ -15,6 +16,7 @@ type ChromeStub = {
 	runtime: {
 		id: string
 		getURL: (path: string) => string
+		getManifest?: () => { name: string; version: string }
 		sendMessage?: (message: unknown) => Promise<unknown>
 	}
 	tabs: { create: (properties: { url: string }) => Promise<{ id: number }> }
@@ -49,6 +51,33 @@ describe('hasBackgroundWorker', () => {
 		const chromeApi = stubChrome()
 		chromeApi.runtime.sendMessage = () => Promise.resolve({ ok: true, value: null })
 		expect(hasBackgroundWorker()).toBe(true)
+	})
+})
+
+describe('getManifest', () => {
+	it('reads the browser’s own manifest inside the extension', () => {
+		const chromeApi = stubChrome()
+		chromeApi.runtime.getManifest = () => ({ name: 'Local Browser AI', version: '3.0.0' })
+
+		expect(getManifest()).toMatchObject({ name: 'Local Browser AI', version: '3.0.0' })
+	})
+
+	it('falls back to the injected manifest on a host with a partial chrome namespace', () => {
+		// The VS Code integrated browser exposes `runtime.id` and no `getManifest`; trusting the
+		// namespace would throw on the way into boot, where the install stamp is read.
+		const partial = { runtime: { id: EXTENSION_ID }, tabs: {} }
+		;(globalThis as { chrome?: unknown }).chrome = partial
+		;(globalThis as { __LB_AI_MANIFEST__?: unknown }).__LB_AI_MANIFEST__ = {
+			name: 'Injected',
+			version: '9.9.9',
+		}
+
+		expect(getManifest()).toMatchObject({ name: 'Injected', version: '9.9.9' })
+		delete (globalThis as { __LB_AI_MANIFEST__?: unknown }).__LB_AI_MANIFEST__
+	})
+
+	it('states its own defaults on a plain page', () => {
+		expect(getManifest()).toMatchObject({ name: 'Local Browser AI', version: '3.0.0-dev' })
 	})
 })
 

@@ -39,7 +39,14 @@ export function hasBackgroundWorker(): boolean {
 
 export function getManifest(): ManifestInfo {
 	const chromeApi = getChrome()
-	if (chromeApi) return chromeApi.runtime.getManifest() as ManifestInfo
+	// A host can carry `runtime.id` without `getManifest` — the VS Code integrated browser does —
+	// so this is probed as a function rather than trusted because the namespace exists. The same
+	// check keeps `extensionUrl` from throwing on a page that only needs a link, and here it is
+	// the difference between a panel that boots and one that reports it could not start: the
+	// install stamp is read on the way in (`state/boot.ts`).
+	if (chromeApi && typeof chromeApi.runtime.getManifest === 'function') {
+		return chromeApi.runtime.getManifest() as ManifestInfo
+	}
 	const injected = (globalThis as { __LB_AI_MANIFEST__?: ManifestInfo }).__LB_AI_MANIFEST__
 	return injected ?? { name: 'Local Browser AI', version: '3.0.0-dev', manifest_version: 3 }
 }
