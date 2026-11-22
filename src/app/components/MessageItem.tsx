@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { BookMarked, Check, Copy, RefreshCw, TriangleAlert } from 'lucide-react'
 import type { ChatMessage, PageSnapshot } from '../../core/types'
-import { describeModel } from '../../core/settings'
+import { describeModel, getProvider, modelTitle } from '../../core/settings'
 import type { AppSettings } from '../../core/types'
 import { isStepPart, stepParts } from '../../core/steps'
 import { formatDuration, formatTokens } from '../../core/util'
@@ -82,6 +82,11 @@ export function MessageItem({
 
 	const usage = message.usage
 	const modelLabel = message.model ? describeModel(settings, message.model) : ''
+	// The footer names the model the way the picker does; the id stays on its tooltip, because
+	// the caption has room for one name and the id is still what the server was sent.
+	const modelTitleText = message.model
+		? modelTitle(getProvider(settings, message.model.providerId), message.model.modelId)
+		: ''
 	const hasError = message.parts.some((part) => part.type === 'error')
 	// A local runtime spends 10-20s chewing on tool results before the first token, and the
 	// answer already has parts (the tool cards), so the dots have to follow them rather
@@ -147,7 +152,12 @@ export function MessageItem({
 			{!streaming && (plainText || hasError) && (
 				<footer className="message__footer">
 					{message.status === 'aborted' && <span className="badge">stopped</span>}
-					{modelLabel && <span className="faint">{modelLabel}</span>}
+					{message.status === 'interrupted' && <span className="badge">interrupted</span>}
+					{modelLabel && (
+						<span className="faint" title={modelTitleText}>
+							{modelLabel}
+						</span>
+					)}
 					{usage && (
 						<span className="faint" title="input tokens used in the last step">
 							{formatTokens(usage.inputTokens)} in / {formatTokens(usage.outputTokens)} out

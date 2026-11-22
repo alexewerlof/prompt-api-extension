@@ -30,6 +30,11 @@ Local rules:
   green. Membership is pushed by the panel (`tab.live.refresh` carries the chat's URLs, kept in session storage), never
   guessed here. A `changeInfo.url` with no new document is a route change: it repaints, because membership can change
   where presence cannot.
+- **The RPC also answers for the run host, which has no `tabs` API.** `tabs.list` exists so `/proc/tabs` is not an empty
+  directory in the offscreen document that runs the model: the harness can read only `chrome.runtime`, so it asks the
+  worker, and both sides describe a tab through `describeOpenTabs` (`vfs/proc/tabs.ts`). One mapper, because
+  `/proc/tabs` is a file the model compares between two reads — a tab that reads one way in the panel and another in the
+  harness would be two answers to "which pages are open". The same reason the four `storage.session.*` operations exist.
 - Extraction returns three things: cleaned HTML, the page's own text and the accessibility skeleton. `representation`
   records which one won; do not add a fourth.
 - **The RPC throws; the two boot-time drains answer empty.** `callBackground` keeps a missing worker a failure

@@ -3,8 +3,11 @@ import type { ProviderSettings } from './types'
 import {
 	SETTINGS_VERSION,
 	defaultSettings,
+	describeModel,
 	enabledBuiltInTools,
 	hasEnabledTools,
+	modelLabel,
+	modelTitle,
 	normalizeSettings,
 	resolveDefaultModel,
 } from './settings'
@@ -339,5 +342,54 @@ describe('resolveDefaultModel', () => {
 	it('has no default when nothing is offered', () => {
 		expect(resolveDefaultModel([local([])], null)).toBeNull()
 		expect(resolveDefaultModel([], null)).toBeNull()
+	})
+})
+
+describe('naming a model', () => {
+	/** An Unsloth-shaped provider: the ids are Hugging Face repos, the labels drop the publisher. */
+	const unsloth = (): ProviderSettings => ({
+		id: 'unsloth',
+		label: 'Gudar Unsloth',
+		models: ['unsloth/Inkling-2-Mini-GGUF', 'gemma-4-E4B-it'],
+		modelDetails: [{ id: 'unsloth/Inkling-2-Mini-GGUF', label: 'Inkling-2-Mini-GGUF' }, { id: 'gemma-4-E4B-it' }],
+	})
+
+	it('uses the label the server reported', () => {
+		expect(modelLabel(unsloth(), 'unsloth/Inkling-2-Mini-GGUF')).toBe('Inkling-2-Mini-GGUF')
+		expect(
+			describeModel(
+				{ ...defaultSettings(), providers: [unsloth()] },
+				{
+					providerId: 'unsloth',
+					modelId: 'unsloth/Inkling-2-Mini-GGUF',
+				},
+			),
+		).toBe('Inkling-2-Mini-GGUF')
+	})
+
+	it('falls back to the id when the server reported no label', () => {
+		expect(modelLabel(unsloth(), 'gemma-4-E4B-it')).toBe('gemma-4-E4B-it')
+		expect(modelTitle(unsloth(), 'gemma-4-E4B-it')).toBe('gemma-4-E4B-it')
+	})
+
+	it('does not repeat a label that is already the id', () => {
+		const provider: ProviderSettings = {
+			id: 'local',
+			label: 'Local',
+			models: ['gemma'],
+			modelDetails: [{ id: 'gemma', label: 'gemma' }],
+		}
+		expect(modelTitle(provider, 'gemma')).toBe('gemma')
+	})
+
+	it('pairs the label and the id for a table cell or a tooltip', () => {
+		expect(modelTitle(unsloth(), 'unsloth/Inkling-2-Mini-GGUF')).toBe(
+			'Inkling-2-Mini-GGUF (unsloth/Inkling-2-Mini-GGUF)',
+		)
+	})
+
+	it('names the model by its id when the provider is gone or unknown', () => {
+		expect(modelLabel(undefined, 'unsloth/Inkling-2-Mini-GGUF')).toBe('unsloth/Inkling-2-Mini-GGUF')
+		expect(describeModel({ ...defaultSettings(), providers: [] }, { providerId: 'gone', modelId: 'm' })).toBe('m')
 	})
 })

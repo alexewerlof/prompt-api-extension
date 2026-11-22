@@ -11,6 +11,11 @@ Local rules:
 
 - Component name is the concept: `Composer`, `PagesMenu`, `PromptTemplateMenu`, `ToolCallCard`, `ContextMeter`. No
   `Widget`/`Panel` suffixes except `Header`, `Transcript`, `HistoryPanel`.
+- **The lock screen is a whole-panel early return, not a disabled composer.** `App.tsx` renders it (and nothing else)
+  when `chatLockStore` is set, because the invariant is that one window writes a chat: a locked panel with a live
+  composer is a second writer, and a greyed-out box would still be a second reader of the same `conversationStore`. It
+  keeps `Header` (New chat and history are the way out) and draws a `.empty` with the chat's name, the fact, **Take over
+  here** and **Start a new chat**. `ARCHITECTURE.md` §6 owns the reasoning; `src/state/chat-claim.ts` owns the lease.
 - **Every message is one `Notice`.** `src/app/components/Notice.tsx` is the only place a `.notice` class list is written
   — banner, error line, settings result, menu advisory alike — so a tone and its glyph cannot disagree and a look change
   lands everywhere. The tone says what it means (`bad` = the app cannot do this until the user acts, `warn` = a feature
@@ -49,10 +54,12 @@ Local rules:
   request.
 - **The meta row says who answers, then what it costs**: the agent's name, the model's name, the meter, the draft count
   and the actions. Both names open their picker, both are `flex: 0 1 auto` so they ellipsise with the whole value as
-  their tooltip, and the meter keeps its floor — a name is unbounded and the figures are not. `AgentName` and
-  `ModelName` are the two halves of one idea, so they must look and behave alike: same block (`.menu-item` +
-  `.composer__agent` / `.composer__model`), same width, same search box in the panel, same "pick it and the menu closes"
-  rule.
+  their tooltip, and the meter keeps its floor — a name is unbounded and the figures are not. **The model's name is the
+  label its server reported, or its id when it reported none** (`modelLabel`), with `Label (id)` (`modelTitle`) as the
+  tooltip; the picker's rows and Settings' table draw the same pair, so the meta row cannot name a model differently
+  from the row it was picked from. `AgentName` and `ModelName` are the two halves of one idea, so they must look and
+  behave alike: same block (`.menu-item` + `.composer__agent` / `.composer__model`), same width, same search box in the
+  panel, same "pick it and the menu closes" rule.
 - **An agent or skills choice is pending until the prompt is sent.** `pendingAgentStore` and `pendingSkillsStore`
   (`src/state/composer.ts`) hold what the menus show; `submitPrompt` freezes them with the turn, and only then is a
   `chat.agent`/`chat.skills` line written — and only when the value differs. Both change the system prompt, so
@@ -158,21 +165,22 @@ Local rules:
   `ModelMenu` (which owns the search, so it starts empty every time `Popover` mounts it). A row is a wrapper
   (`.popover__model`) holding the selecting button and the star, because a button cannot hold a button; the wrapper
   carries the hover and the tint, so the two still read as one row. The first line is the model's name and its state —
-  `CircleCheck` when the server has it loaded, and the trailing `Star`: filled and read-only for the default model,
-  outlined and clickable on every other row, which is the same pair Settings → Model Providers has, so the default is
-  set in one click from the picker instead of only from Settings. `onDefaultChange` moves `defaultModel` and nothing
-  else: it does not touch this chat's model or close the menu. The second line is the facts, left-aligned under the name
-  — the `context / max output` figures, the modalities as input glyphs `→` output glyphs, and a `MessageCircleMore`
-  glyph after the output glyphs for a model that reasons, drawn exactly like a modality glyph so the word is only its
-  `aria-label`. The row's own accent tint is the only "this is the one in use" mark; a tick beside the name said the
-  same thing twice and read as a second state icon. Each figure carries the catalog's `~` when it is a guess, as in
-  Settings. Glyphs come from `ModalityIcon`, shared with the Settings table; a model whose server reported nothing shows
-  the same `—`, never a guess. **A provider reached over plain HTTP carries one `TriangleAlert` before its name on the
-  group heading** (`popover__group-warning`, `--warning`), tooltipped
-  `Unencrypted traffic exposes your prompt and attached pages. Only use over VPN or trusted networks.` — the mark is the
-  server's alone, because every model under that heading is reached the same way and a warning on each row would only
-  repeat it down the list. A loopback address carries none, because its traffic does not leave the machine. **The
-  sentence never names the host**: the address is already on screen in the row above it. It is
+  the name is `Label (id)` when the server reported a label (`modelTitle`), so it reads exactly like the provider
+  table's row and a label two quants share still names one id — `CircleCheck` when the server has it loaded, and the
+  trailing `Star`: filled and read-only for the default model, outlined and clickable on every other row, which is the
+  same pair Settings → Model Providers has, so the default is set in one click from the picker instead of only from
+  Settings. `onDefaultChange` moves `defaultModel` and nothing else: it does not touch this chat's model or close the
+  menu. The second line is the facts, left-aligned under the name — the `context / max output` figures, the modalities
+  as input glyphs `→` output glyphs, and a `MessageCircleMore` glyph after the output glyphs for a model that reasons,
+  drawn exactly like a modality glyph so the word is only its `aria-label`. The row's own accent tint is the only "this
+  is the one in use" mark; a tick beside the name said the same thing twice and read as a second state icon. Each figure
+  carries the catalog's `~` when it is a guess, as in Settings. Glyphs come from `ModalityIcon`, shared with the
+  Settings table; a model whose server reported nothing shows the same `—`, never a guess. **A provider reached over
+  plain HTTP carries one `TriangleAlert` before its name on the group heading** (`popover__group-warning`, `--warning`),
+  tooltipped `Unencrypted traffic exposes your prompt and attached pages. Only use over VPN or trusted networks.` — the
+  mark is the server's alone, because every model under that heading is reached the same way and a warning on each row
+  would only repeat it down the list. A loopback address carries none, because its traffic does not leave the machine.
+  **The sentence never names the host**: the address is already on screen in the row above it. It is
   `insecureEndpoint(provider.baseURL).summary` from `src/core/endpoint.ts`, the module that also words Settings → Model
   Providers. The name is the model's own; the effort stays in the Thinking item beside it.
 - `StepsGroup` owns the transcript's steps: `ReasoningBlock` and `ToolCallCard` are rows inside it, flat (no card border

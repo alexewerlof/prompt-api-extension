@@ -96,11 +96,32 @@ async function loadScenarios(filter) {
 function createContext(page, name) {
 	const errors = []
 	const consoleErrors = []
+	/**
+	 * Warnings, separately from errors.
+	 *
+	 * `chrome://extensions` → Errors lists warnings **as well as** errors, so a `console.warn` in an
+	 * extension context reads as a defect of the whole build. A scenario about an expected
+	 * condition — a provider that is down, a tab that closed — asserts this list is empty, which is
+	 * the only way to keep a "normal" line out of that page.
+	 */
+	const consoleWarnings = []
 	const expectedConsoleErrors = []
+	/** Warnings a scenario has declared expected, with a pattern and (in the scenario) a reason. */
+	const expectedConsoleWarnings = []
 	const failedRequests = []
+	/**
+	 * Everything a page logged, for the few assertions that need a fact with no DOM: a boot line
+	 * saying which document owns the loop is not visible anywhere on screen, and inventing a
+	 * debug global to expose it would be app code written for a test.
+	 */
+	const logs = []
+	/** The run host, when a scenario asked for one (`config.harness`). */
+	let harness = null
 	page.on('pageerror', (error) => errors.push(error.message))
 	page.on('console', (message) => {
+		logs.push(message.text())
 		if (message.type() === 'error') consoleErrors.push(message.text())
+		if (message.type() === 'warning') consoleWarnings.push(message.text())
 	})
 	page.on('response', (response) => {
 		if (response.status() >= 400) {
@@ -126,19 +147,87 @@ function createContext(page, name) {
 		await page.goto(`${BASE_URL}${path}`)
 	}
 
+	/**
+	 * Open the run host beside the panel, as a second page in the same browser context.
+	 *
+	 * This is what lets the cheap suite cover the run-host migration at all: a real extension gets
+	 * the harness from `chrome.offscreen`, and `chrome.offscreen` does not exist outside one — but
+	 * the *document* is an ordinary page, and two pages in one context share `BroadcastChannel` and
+	 * IndexedDB exactly as the panel and the offscreen document do. So `config.harness` opens it with
+	 * the same shim (and therefore the same database name), and a scenario can then assert on a
+	 * genuinely separate document rather than on a mock of one.
+	 *
+	 * It is opened **before** the panel, because the panel's boot is allowed to notice a host that is
+	 * already up; the reverse order would make every scenario race the host's first paint.
+	 */
+	async function openHarness(config) {
+		const dbName = config?.dbName ?? `lbai-${name.replace(/[^a-z0-9]+/gi, '-')}`
+		harness = await page.context().newPage()
+		harness.on('pageerror', (error) => errors.push(`harness: ${error.message}`))
+		harness.on('console', (message) => {
+			logs.push(`harness: ${message.text()}`)
+			if (message.type() === 'error') consoleErrors.push(`harness: ${message.text()}`)
+			if (message.type() === 'warning') consoleWarnings.push(`harness: ${message.text()}`)
+		})
+		await harness.addInitScript(chromeShim, { ...(config ?? {}), dbName })
+		await harness.goto(`${BASE_URL}/harness.html`)
+		// Readiness is announced on the run channel, so the wait is the same fact a panel would
+		// have: not "the page loaded" but "the document can answer".
+		await harness.waitForFunction(
+			() =>
+				new Promise((resolve) => {
+					const channel = new BroadcastChannel('local-browser-ai:run')
+					const id = 'e2e-boot'
+					const timer = setTimeout(() => {
+						channel.close()
+						resolve(false)
+					}, 500)
+					channel.onmessage = (event) => {
+						const reply = event.data
+						if (!reply || reply.id !== id) return
+						clearTimeout(timer)
+						channel.close()
+						resolve(reply.ok === true && reply.value?.ready === true)
+					}
+					channel.postMessage({ id, command: { type: 'ping' } })
+				}),
+			undefined,
+			{ timeout: 15000 },
+		)
+	}
+
 	async function openWith(config) {
+		if (config?.harness) await openHarness(config)
 		await openPath(config, '/side-panel.html')
 		await page.waitForSelector('.app, .boot', { timeout: 15000 })
 	}
 
 	return {
 		page,
+		/** The run-host page, or `null` when the scenario did not ask for one. */
+		get harness() {
+			return harness
+		},
+		/** Every console line the panel logged, in order. */
+		logs,
+		/** Console warnings from the panel: a non-empty list is an entry on Chrome's error page. */
+		consoleWarnings,
 		errors,
 		consoleErrors,
 		openWith,
 		/** Marks a console error as expected for this scenario. */
 		expectConsoleError(pattern) {
 			expectedConsoleErrors.push(pattern)
+		},
+		/**
+		 * Marks a console warning as expected for this scenario.
+		 *
+		 * Rare on purpose. `chrome://extensions` → Errors collects warnings, so an expected condition
+		 * (a provider that is down, a tab that closed) must be logged at `debug` instead of being
+		 * whitelisted here — the whitelist is for a line the *browser* emits, which we cannot change.
+		 */
+		expectConsoleWarning(pattern) {
+			expectedConsoleWarnings.push(pattern)
 		},
 		async open(scenario) {
 			await openWith(scenario)
@@ -209,6 +298,16 @@ function createContext(page, name) {
 				throw new Error(
 					`Console errors:\n  ${unexpected.join('\n  ')}` +
 						(failedRequests.length ? `\nFailed requests:\n  ${failedRequests.join('\n  ')}` : ''),
+				)
+			}
+			// The same rule for warnings, because Chrome's error page lists them as defects of the
+			// extension. An expected condition belongs at `debug` (`slm-harness`), not here.
+			const unexpectedWarnings = consoleWarnings.filter(
+				(text) => !expectedConsoleWarnings.some((pattern) => pattern.test(text)),
+			)
+			if (unexpectedWarnings.length) {
+				throw new Error(
+					`Console warnings (log expected conditions at \`debug\` instead):\n  ${unexpectedWarnings.join('\n  ')}`,
 				)
 			}
 		},

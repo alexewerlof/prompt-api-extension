@@ -37,12 +37,18 @@ function harness(): HarnessBridge | undefined {
 }
 
 export async function readSettingsDocument(): Promise<unknown> {
+	// What this document already knows, in order of how much it can be trusted: the row, then the
+	// value a write in this document left behind, then the harness's seed. A read that *fails*
+	// falls back to these too — never to `undefined`, because that normalises to the defaults and
+	// the panel then tells the user to add a provider they already have.
+	const fallback = settingsMemory.get(APP_ROW) ?? harness()?.seed?.settings
 	const db = panelDatabase()
-	if (!db) return settingsMemory.get(APP_ROW) ?? harness()?.seed?.settings
+	if (!db) return fallback
 	try {
-		return (await (await db).get('settings', APP_ROW)) ?? harness()?.seed?.settings
-	} catch {
-		return undefined
+		return (await (await db).get('settings', APP_ROW)) ?? fallback
+	} catch (error) {
+		console.warn('[lbai] could not read the settings document:', error)
+		return fallback
 	}
 }
 
@@ -53,9 +59,11 @@ export async function writeSettingsDocument(settings: AppSettings): Promise<void
 	if (!db) return
 	try {
 		await (await db).put('settings', settings, APP_ROW)
-	} catch {
-		// A full or unavailable database must not break the panel: the store keeps the value
-		// in memory, and the next write retries.
+	} catch (error) {
+		// The store keeps the value in memory so the panel stays usable, but a write that never
+		// reached the database is not a detail: it is why a provider can look saved and then be
+		// missing on the next open. Say so rather than swallowing it.
+		console.warn('[lbai] could not store the settings document:', error)
 	}
 }
 
@@ -88,5 +96,49 @@ export async function removeMeta(key: string): Promise<void> {
 		await (await db).delete('meta', key)
 	} catch {
 		// ignore
+	}
+}
+
+/** What a `changeMeta` callback asks for: leave the row, delete it, or write this. */
+export type MetaWrite<T> = { kind: 'none' } | { kind: 'delete' } | { kind: 'set'; value: T }
+
+/**
+ * Read, decide and write one `meta` value **in a single transaction**.
+ *
+ * This is the one place a check-then-act is safe across windows: IndexedDB serialises readwrite
+ * transactions for a whole profile, so two documents cannot both read "the row is free" and both
+ * write. `allocateChatId` relies on the same property for chat numbers, and the chat claim relies
+ * on it for the same reason — a lease that two windows can take at once is not a lease.
+ *
+ * `update` must be **synchronous**. It runs between the read and the write of one transaction, and
+ * an `await` inside it would yield to the event loop, let the transaction commit, and turn the
+ * whole thing back into two separate operations.
+ */
+export async function changeMeta<T>(
+	key: string,
+	update: (current: T | undefined) => MetaWrite<T>,
+): Promise<{ changed: boolean; value: T | undefined }> {
+	const db = panelDatabase()
+	if (!db) {
+		const current = metaMemory.get(key) as T | undefined
+		const write = update(current)
+		if (write.kind === 'delete') metaMemory.delete(key)
+		else if (write.kind === 'set') metaMemory.set(key, write.value)
+		return { changed: write.kind !== 'none', value: metaMemory.get(key) as T | undefined }
+	}
+	try {
+		const tx = (await db).transaction('meta', 'readwrite')
+		const store = tx.objectStore('meta')
+		const current = (await store.get(key)) as T | undefined
+		const write = update(current)
+		if (write.kind === 'delete') await store.delete(key)
+		else if (write.kind === 'set') await store.put(write.value, key)
+		const value = write.kind === 'set' ? write.value : write.kind === 'delete' ? undefined : current
+		await tx.done
+		return { changed: write.kind !== 'none', value }
+	} catch (error) {
+		// A failed transaction changes nothing, so the caller's answer is "you did not get it".
+		console.warn('[lbai] could not change a stored value:', error)
+		return { changed: false, value: undefined }
 	}
 }

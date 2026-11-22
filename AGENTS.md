@@ -5,6 +5,11 @@ Jan, vLLM) and to nothing else: there is no hosted provider and no built-in brow
 conversations, the context budget, compaction, prompt templates and built-in tools; the provider is one adapter over the
 [Vercel AI SDK](https://ai-sdk.dev).
 
+**This file is the operating manual: commands, conventions, recipes, traps.** The reasoning — what the system is, why
+each shape was chosen, which alternatives were rejected, and the numbered invariants — lives in
+[`ARCHITECTURE.md`](./ARCHITECTURE.md). Read it before proposing a structural change; read this file before touching a
+file.
+
 ## Architecture
 
 | Layer       | Location           | Responsibility                                                                                                                       |
@@ -19,14 +24,16 @@ conversations, the context budget, compaction, prompt templates and built-in too
 | Providers   | `src/providers/`   | The AI SDK adapter, model catalog (context windows, reasoning), discovery, error mapping.                                            |
 | MCP         | `src/state/mcp.ts` | Streamable HTTP client, tool discovery cache, approval-wrapped MCP tools.                                                            |
 | Browser     | `src/browser/`     | Service worker, typed RPC, injectable extraction, HTML→markdown, built-in tools, omnibox entry.                                      |
+| Harness     | `src/harness/`     | The parts of a run that need no panel: the answer's reducer, the bounds, the request, the loop — and the offscreen document's entry. |
 | State       | `src/state/`       | Settings, conversation, run state, prompt queue, pages, IndexedDB persistence, the stored filesystem.                                |
 | Platform    | `src/platform/`    | `chrome.*` availability, storage abstraction, host permissions.                                                                      |
 
 Entry points: `side-panel.html` + `src/app/main.tsx`, `settings.html` + `src/settings/main.tsx`, `files.html` +
 `src/files/main.tsx` (the file explorer, with the shell in its bottom pane), `markdown-view.html` +
 `src/markdown-view/main.tsx` (a page converted to Markdown), `ui.html` + `src/ui/main.tsx` (the component gallery,
-unlinked and reached by URL), and the service worker `src/browser/background.ts` (built separately to keep React and the
-AI SDK out of it).
+unlinked and reached by URL), `harness.html` + `src/harness/main.ts` (the run host, loaded by `chrome.offscreen` and
+never painted), and the service worker `src/browser/background.ts` (built separately to keep React and the AI SDK out of
+it).
 
 ## Skills
 
@@ -65,7 +72,62 @@ The five terms that get confused most:
   the entry "Extension options" from that key.
 
 Area files narrow this down: `src/app/AGENTS.md`, `src/core/AGENTS.md`, `src/browser/AGENTS.md`,
-`src/browser/extract/inject/AGENTS.md`, `src/settings/AGENTS.md`, `src/files/AGENTS.md`, `src/markdown-view/AGENTS.md`.
+`src/browser/extract/inject/AGENTS.md`, `src/settings/AGENTS.md`, `src/files/AGENTS.md`, `src/markdown-view/AGENTS.md`,
+`src/harness/AGENTS.md`.
+
+**`src/harness/` is the part of a run that needs no panel.** Its rule is the reverse of a surface's: it may import
+`core`, `providers` and itself, and never a store, a component, or anything touching `document` — which is what makes it
+usable from a document with no UI. It now holds the whole loop — the answer's reducer (`stream.ts`), the bounds
+(`limits.ts`), the request composition (`request.ts`) and `startTurn`/`runTurn`/`drainQueue`/compaction (`run.ts`) —
+behind a `RunPort` (`ports.ts`). Two files are the documented exception: `bind.ts`, the adapter that names today's
+stores, and `main.ts`, the composition root of the harness document. `chat.ts` keeps its exact export list by
+delegating, so the panel is unchanged while the loop is being moved.
+
+**The harness document exists, and the loop lives in it.** `harness.html` + `src/harness/main.ts` is a page with no
+surface, registered in `vite.config.ts` and loaded by `chrome.offscreen` (manifest permission `offscreen`).
+`ensureHarness()` in the worker creates it once per install and once per browser start — `runtime.getContexts` first,
+then one shared creation promise, because Chrome allows one offscreen document per profile and refuses a second. Its
+first job is the one a background document can do and a panel cannot: `harness.ping` reports whether its script has
+booted, which is how `harness.ensure` tells "the context exists" from "the harness is ready". Boot is settings,
+filesystem, agents and skills — everything a run reads — and `report.session` says which area `/tmp` really got. **An
+offscreen document has only `chrome.runtime` of the extension APIs**, so the session area it backs `/tmp` with is
+fetched through the worker (`src/harness/session.ts` over `storage.session.*` RPC), and the same is true of
+`permissions.has`; the report is `injected` there, never `memory`, because a scratch file that lived only in the
+document would make `/tmp`'s promise false in the one case the harness exists for. **A `chrome.alarms` watchdog**
+(permission `alarms`) is the safety net: an offscreen document has no lifetime cap, so the only way it disappears is a
+browser quit (`onStartup`), an update (`onInstalled`) or a creation that failed transiently with nobody watching — and
+the last is what the alarm covers. It is created once (`alarms.get` first, because recreating it on every worker wake
+would reset the period and it would never fire), and the alarm is also where a `queued` run will be resumed now that the
+harness owns the loop. `ARCHITECTURE.md` §5 has the phases, and phase 3 has landed: the host runs the turn, appends the
+log and holds the queue, and a panel is a **view** of it.
+
+**A panel is a view, and every panel still does the panel's own work.** `src/harness/host.ts` owns the chat and serves
+`HostCommand`s; `src/state/chat-host.ts` puts the host's `HostSnapshot` into the same stores the React tree already
+reads, so no component had to change; `src/state/host-link.ts` is the transport the action functions use. Every action
+in `chat.ts` therefore begins `if (isAttached()) { await askHost(...); return }` — but **what is attached is the _chat_,
+not the browser**: the boot must still track the tab, wire the badge, bind the site-grant handler, repair a model the
+provider no longer offers and drain a page or a prompt the browser queued. An early return there once made the toolbar
+add, the context-menu add and the "Add current page" button dead in every extension build — the one shape that always
+has a harness. Adding a page captures in the panel (it holds the tab gesture) and asks the host to `appendPage`; the
+panel never writes a log line.
+
+**Two facts made that safe, and both are load-bearing.** Ownership is advertised (`HarnessReport.ownsLog`, set by
+`startHost` before the report is captured) rather than assumed, so a document that booted but is not serving cannot
+become somebody's view with nobody running the chat; and `harness.ensure` answers `exists` as well as `running`, so a
+panel that boots while the offscreen document is still loading waits for it instead of taking the log and handing it
+back. **The host boots the tree with `initFilesystemState`, not `initFilesystem`** — the stateful boot is what makes the
+shell's working directory the chat's (`/var/chats/5$ pwd`) rather than `/tmp`, and with the plain boot every `File:`
+line in every page block named a directory the model was not in. **`/proc/tabs` reaches it over the `tabs.list` RPC**,
+because an offscreen document has no `tabs` API; the worker answers through the same `describeOpenTabs` mapper the panel
+uses, so one tab cannot read two ways in a file the model compares between reads.
+
+**The panel asks the host over a channel, and the answer is the first fact to check.** `src/harness/channel.ts` is a
+`BroadcastChannel` request/response transport (`local-browser-ai:run`), and it exists because it is the one transport
+that works in both places this code runs: two extension documents, and two ordinary pages for the e2e harness. The
+worker keeps its own `runtime.sendMessage` question; both answer with the same `HarnessReport`, and neither replaces the
+other. The panel's boot probes it once and logs `run host: ready at …` or `run host: not running`, because "which
+document owns the loop" is the first thing a report about this migration gets wrong. `78-harness-host` proves both
+directions in the cheap suite, including the headline: an answer keeps going after the panel closes.
 
 ## Pages
 
@@ -386,9 +448,13 @@ the add, the paste and the row; a tool result that cannot draw a button gets `re
 
 The composer itself draws no border, radius or gutter: the resize line, the menu bar, the prompt band and the meta row
 stack flush and spend the whole panel width. The model that is in use is named first in the meta row, before the context
-figures, and it is the one thing there that gives way: a long id is cut with an ellipsis and keeps the full id as its
-tooltip, so the figures are never pushed off the row. The bar's Model item is the word alone and opens the same picker
-as the name does. The prompt band is the one surface (`--bg-sunken`), and the focus ring is drawn on it alone
+figures, and it is the one thing there that gives way: a long name is cut with an ellipsis and keeps `Label (id)` as its
+tooltip, so the figures are never pushed off the row. **A model is named by the label its `/models` entry reported, or
+by its id when it reported none** (`modelLabel`/`modelTitle` in `src/core/settings.ts`), and that one rule is what the
+picker's rows, the meta row, the transcript's footer and the provider table draw — a model called `Inkling-2-Mini-GGUF`
+in Settings and `unsloth/Inkling-2-Mini-GGUF` in the panel reads as two models, which is a report nobody can answer
+without the two screenshots side by side. The bar's Model item is the word alone and opens the same picker as the name
+does. The prompt band is the one surface (`--bg-sunken`), and the focus ring is drawn on it alone
 (`.composer__box::after`, `inset: 0`, keyed to `.composer__input:focus`). No menu item or action button is inside that
 band — the actions moved to the meta row — so the ring can only ever mean "a keystroke lands here"; a menu can hold
 focus while typing reaches nothing, and a border that says "type here" then is worse than no border, which is why
@@ -441,6 +507,19 @@ a projection can be stale by more than one read.
 omnibox prompt with a two-minute life, a tab group id. Their meaning is a browser run, so a durable store would
 resurrect ids from a browser that has closed.
 
+**One row says what a chat's run is doing right now, and it is a question as often as a status.** `runs` (DB v12,
+`src/state/db/runs.ts`) holds at most one row per chat, and the status says who has to act next: `running` while an
+answer streams, `paused` with a `pause` that names the question — `approval`, `site-access`, `run-limit` or `queue`
+(`src/core/run-pause.ts`). Everything else about a run is already in the log; this is the fact the log cannot express,
+because "still working" and "waiting for an answer" are not lines yet. A paused row is a **question**, so it is restored
+wherever the chat is opened (`restoreRunState`) and cleared only when the user answers it; a `running` row read by a
+panel that did not write it means the host that was streaming is gone, so the answer was **interrupted** — the fold says
+`interrupted` rather than `aborted`, because the user never pressed Stop and Continue is therefore a legitimate offer.
+`interruptedStore` draws that offer, and `Continue` re-runs the same answer over the transcript. **A pause has a
+deadline** (`RUN_PAUSE_TIMEOUT_MS`, ten minutes): an approval or a grant nobody answers resolves as a denial with a
+sentence the model can act on, because a run parked for a day is indistinguishable from a hang. Nothing else may be
+inferred from the row — the fold is still what says what happened.
+
 **There is no migration.** Nothing has shipped, so a database written by an earlier build is discarded and rebuilt in
 one `upgrade` (`DB_VERSION` only moves up, because a browser refuses a lower version). One schema, no compatibility
 branches, and no code that has to stay correct about a shape nothing can produce any more.
@@ -456,8 +535,9 @@ request and several steps), `step.finished` (one model call, with **that call's*
 
 Nothing rewrites a line. `regenerate` appends `message.retracted`; the overflow retry appends `message.reset`;
 compaction appends `chat.summarized`; `microCompact` moved into `buildContext`, so history keeps its reasoning and its
-full tool output and only the _request_ is smaller. A run that never reached `turn.finished` folds as `aborted`, which
-is why `reviveStored` is gone. `flushChatLog()` is the only wait, and it exists for a conversation swap and for tests.
+full tool output and only the _request_ is smaller. A run that never reached `turn.finished` folds as `interrupted`,
+which is a rule of the read and is why `reviveStored` is gone. `flushChatLog()` is the only wait, and it exists for a
+conversation swap and for tests.
 
 **Every projection is a view of that database, read per listing.** `src/state/fs/chats.ts` renders
 `/var/chats/<segment>` (`history.jsonl`, `transcript.md`, `summary.md`, `pages/<host>/<path>.md`, `pastes/<file>`) and
@@ -1104,8 +1184,47 @@ Restoring is deliberately quiet:
   sandbox's `.env`) and every prompt failed with the server's own `model not found`. A live settings change repairs the
   open chat through `settingsStore.subscribe` in `bootstrap.ts`, and `resolveSelection` refuses an unoffered id by name
   as a backstop — so a request that could only fail never leaves the browser. `chat.test.ts` covers both halves.
-- **The reply that was streaming is `aborted`**, via `reviveStored` in `src/state/database.ts`.
-- **Two windows share the one record**, so the last chat opened wins. Accepted for v1.
+- **The reply that was streaming is `interrupted`, and the panel offers to pick it up.** The fold reports a message
+  whose log never reached `turn.finished` as `interrupted` — not `aborted` (the user never pressed Stop, so Continue is
+  legitimate) and not `streaming` (a reopened chat must not show a typing indicator for ever). The `runs` row says which
+  answer it was and what it was waiting on, so the strip names the tool or the site when the host died holding a
+  question (`describeInterruptedRun`, `core/run-pause.ts`). `Continue` re-runs the same answer; `Dismiss` spends the row
+  and leaves the transcript as it stopped. `76-run-interrupted` and `77-run-pause-approval` are the two halves.
+- **A chat is open in one window at a time.** `src/state/chat-claim.ts` owns it: a `meta` row `chat-claim.<id>` =
+  `{ owner, at }`, refreshed by the holding panel on a 25 s heartbeat and free once the heartbeat is 90 s old. The owner
+  is `t<tab id>` when the panel is a tab and `w<window id>` otherwise (`panelOwner`), and the chat a window was showing
+  is `ui.state.<owner>` — one record per window, which is why a second window no longer opens on the chat the first one
+  is showing. Four rules, and each is a bug that was fixed rather than a preference:
+    - **A claim is a lease**, because Chrome destroys a side panel without an event; a plain flag would lock a chat for
+      ever.
+    - **The check and the write are one transaction** (`changeMeta`): read-then-write lets two windows both conclude the
+      chat is theirs, and IndexedDB serialises `readwrite` transactions across a profile, which is the same property
+      `allocateChatId` uses. Never split it back into `readMeta` + `writeMeta`.
+    - **A holder that hears an announcement only checks; it never writes back**, and refreshing its own row announces
+      nothing. The first version announced every heartbeat, so two panels ping-ponged their claims and the loser could
+      win.
+    - **Take over always works** (`takeOverChat`), because a chat in a window the user cannot reach is otherwise
+      stranded. Booting quietly opens a fresh chat instead of asking; only an explicit click in the history drawer hits
+      the lock. Closing a panel releases the chat (`pagehide`) but not the run — true from phase 3, when the run stops
+      living in a panel. The lock screen is `App.tsx`'s early return: no composer, so no second writer.
+      `ARCHITECTURE.md` §6 has the reasoning; `ontology.yml` has `chat-claim`; the scenarios are
+      `75-one-chat-one-window` and `79-takeover-mid-run`.
+    - **A take-over always re-reads the log, even when the chat is already on screen.** `takeOverChat` used to return
+      early in that case, which is exactly the situation a hand-over creates: this window's in-memory copy is a snapshot
+      from before the other window wrote anything, so the screen and the log disagreed (three steps in the transcript,
+      one on screen) with nothing looking wrong. `loadConversationInto` is the one path for both an explicit open and a
+      take-over, and it deliberately has no "already open" shortcut: the log is the authority, not the store.
+    - **A hand-over is `interrupted`, never `aborted`.** The losing panel stops the run through `stopRun('handover')`,
+      and `stopStatus` maps that reason to `interrupted` in **both** exits of the loop — the stream throwing and the
+      stream ending, because which one happens depends on how far the abort got, and letting that decide the status made
+      the same gesture record `aborted` one time and `interrupted` the next. Only `interrupted` may be continued
+      (`continueRun` refuses `aborted`), so recording a hand-over as a Stop is what left the chat looking halted.
+      Nothing may be cleaned up either: a losing window writes no `turn.finished` summary, no `paused{queue}` row and no
+      compaction, because it may no longer own the log — it parks its queue instead, so the drain cannot start a turn a
+      heartbeat after the composer stopped.
+- **Two windows used to share one `ui.state` record and both write to the same log**, so the last chat opened won and a
+  chat answered from two panels folded into two interleaved conversations with one entry in history. That is what the
+  claim replaced; do not reintroduce a shared record.
 
 `App.tsx` gates its first paint on `bootStatusStore` (from `src/state/bootstrap.ts`), not on `settingsStatusStore`:
 settings land before the restore, and rendering then would flash the new chat's title and empty transcript before the
@@ -1502,23 +1621,24 @@ server runs `src/browser/background.ts`, so a change there is `npm run build` pl
 The harness serves `dist/` as an ordinary web page and injects `dev/e2e/chrome-shim.mjs`. Scenarios live in
 `dev/e2e/scenarios/` and use `dev/e2e/fake-server.mjs` (an OpenAI-compatible SSE server that records request bodies and
 can emit tool calls). Add a scenario by creating `NN-name.mjs` exporting `run(ctx)`; config is
-`{ settings, tab, extraction, selection, storage }`. **The suite picks its own port**: `scripts/serve.js` is asked for
-`PORT=0` and the runner reads the bound address off the server's banner, so a suite never collides with a
-`npm run serve` left open (nor two suites with each other); `PORT=4288 npm run e2e` pins one when a proxy or a debugger
-needs it. **Scenarios run in parallel**: each gets a page in one of `E2E_WORKERS` browsers (default four,
-`E2E_WORKERS=1` is the old serial run), and each browser has its own profile because settings and chats live in
-`chrome.storage` and IndexedDB — the profiles are `dev/e2e/.profile` for a single worker and `.profile-<n>` otherwise,
-so a scenario that needs a clean slate stays isolated. That took the suite from about 90 s to about 30 s on this
-machine; a browser costs roughly 1.1 GB, so stay at four unless the box has the room, and a scenario that must not share
-a moment with another (a fixed port, a single fake server) keeps its own server as the MCP ones do. `npm run e2e -- 35`
-runs the files whose name matches `35`, and the loop is `typecheck && lint && test` — the browser suite is the slow
-part, so it is what to scope while iterating. MCP tools use `dev/e2e/mock-mcp-server.mjs`, a stateless MCP server on a
-random port; never point a scenario at a real or fixed endpoint. It has two failure switches that between them cover the
-realistic setups: `rejectOrigins` answers 403 to any browser `Origin` (which is what `stripOrigin` fixes, and why the
-real-extension test uses it) and `requireHeaders` answers 401 to every POST without the given Name/Value rows, recording
-the refused names in `denied` — that is how `11-mcp-tools` proves a configured `Authorization` header really reaches the
-server instead of only being stored. Its CORS reply echoes the requested header names, because the `*` wildcard does not
-cover `Authorization`.
+`{ settings, tab, extraction, selection, storage, harness }`, and `harness: true` opens `harness.html` as a second page
+in the same context — a real run-host document, which is the only way the cheap suite can exercise one. **The suite
+picks its own port**: `scripts/serve.js` is asked for `PORT=0` and the runner reads the bound address off the server's
+banner, so a suite never collides with a `npm run serve` left open (nor two suites with each other);
+`PORT=4288 npm run e2e` pins one when a proxy or a debugger needs it. **Scenarios run in parallel**: each gets a page in
+one of `E2E_WORKERS` browsers (default four, `E2E_WORKERS=1` is the old serial run), and each browser has its own
+profile because settings and chats live in `chrome.storage` and IndexedDB — the profiles are `dev/e2e/.profile` for a
+single worker and `.profile-<n>` otherwise, so a scenario that needs a clean slate stays isolated. That took the suite
+from about 90 s to about 30 s on this machine; a browser costs roughly 1.1 GB, so stay at four unless the box has the
+room, and a scenario that must not share a moment with another (a fixed port, a single fake server) keeps its own server
+as the MCP ones do. `npm run e2e -- 35` runs the files whose name matches `35`, and the loop is
+`typecheck && lint && test` — the browser suite is the slow part, so it is what to scope while iterating. MCP tools use
+`dev/e2e/mock-mcp-server.mjs`, a stateless MCP server on a random port; never point a scenario at a real or fixed
+endpoint. It has two failure switches that between them cover the realistic setups: `rejectOrigins` answers 403 to any
+browser `Origin` (which is what `stripOrigin` fixes, and why the real-extension test uses it) and `requireHeaders`
+answers 401 to every POST without the given Name/Value rows, recording the refused names in `denied` — that is how
+`11-mcp-tools` proves a configured `Authorization` header really reaches the server instead of only being stored. Its
+CORS reply echoes the requested header names, because the `*` wildcard does not cover `Authorization`.
 
 `npm run e2e:ext` additionally exercises what the shim cannot: the real service worker, the injectable extractor against
 a localhost fixture page and the panel-behavior migration. It loads a **copy** of `dist` whose manifest re-adds
@@ -1660,11 +1780,17 @@ it is the only `archiver` caller and `scripts/` is not typechecked.
   is why the actions moved to the meta row. `submit` returns the caret to the textarea, so the ring is on exactly when a
   keystroke would land.
 - Errors are `AppError` with a machine-readable kind (`src/providers/errors.ts`); never surface raw provider text only.
-  A handled provider failure is reported **once, in the transcript**, and never through `console.error`: `streamText`
-  logs every failed call that way unless it is given an `onError`, and `chrome://extensions` → Errors lists a panel's
-  console errors as defects of the extension, so a server that is merely down read as a crash. `reportProviderFailure`
-  in `src/state/chat.ts` is that `onError` — one `console.warn` line, and nothing at all for a Stop; `49-provider-down`
-  is the promise as a test.
+  **An expected condition never logs at `warn` or above.** `chrome://extensions` → Errors collects console **warnings as
+  well as** errors, so a `console.warn` in a panel, the worker or the harness document is listed as a defect of the
+  extension — a screenshot of that page is how "my provider was down" was reported as a crash. And a local provider
+  being down is not a fault: a llama.cpp server is started and stopped by hand, so unreachable is an ordinary state
+  (`slm-harness`). A handled provider failure is therefore reported **once, in the transcript** — the error part names
+  the endpoint and says it may be temporary — with `onError` given to `streamText` so the SDK's own `console.error`
+  never fires (`reportProviderFailure` in `src/harness/run.ts` logs at `debug`, and nothing at all for a Stop). The same
+  rule applies to every documented best-effort path — a badge repaint, a live read whose tab navigated, a tab that
+  closed before it could be grouped, a page request withdrawn with its chat — which is why those log at `debug` too.
+  `49-provider-down` is the promise as a test: no error **and no warning**, and the same chat answers once the server is
+  started at the address it already holds.
 - Persist before you publish: the prompt queue writes to IndexedDB first and only then updates `queueStore`, so a row on
   screen is always durable. `startTurn` writes the conversation immediately for the same reason — a reload mid-stream
   must not lose the chat the queue belongs to.

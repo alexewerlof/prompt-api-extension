@@ -114,6 +114,20 @@ describe('ModelName', () => {
 		expect(facts?.querySelector('.popover__item-modalities')).not.toBeNull()
 	})
 
+	it('names a row the way the provider table does: the label, with the id beside it', () => {
+		const { container } = openPicker([
+			provider({
+				models: ['unsloth/Inkling-2-Mini-GGUF'],
+				modelDetails: [{ id: 'unsloth/Inkling-2-Mini-GGUF', label: 'Inkling-2-Mini-GGUF' }],
+			}),
+		])
+
+		const name = rows(container)[0]?.querySelector('.popover__item-main')
+		expect(name?.textContent).toBe('Inkling-2-Mini-GGUF (unsloth/Inkling-2-Mini-GGUF)')
+		// The row and its tooltip carry the same text, as they do in Settings.
+		expect(name?.getAttribute('title')).toBe('Inkling-2-Mini-GGUF (unsloth/Inkling-2-Mini-GGUF)')
+	})
+
 	it('marks the current model and closes on a pick', () => {
 		const ref = { providerId: 'local', modelId: 'gemma-4-12B-it' }
 		const { container, onSelect } = openPicker([provider()], ref)
@@ -189,6 +203,23 @@ describe('ModelName', () => {
 		])
 	})
 
+	it('finds a model by the label it is shown by', () => {
+		const { container } = openPicker([
+			provider({
+				models: ['unsloth/Qwen3-30B-A3B-GGUF', 'gemma-4-12B-it'],
+				modelDetails: [{ id: 'unsloth/Qwen3-30B-A3B-GGUF', label: 'Qwen3 30B' }],
+			}),
+		])
+
+		fireEvent.change(container.querySelector('.popover__header input') as HTMLElement, {
+			// Neither word is in the id, so the row is found by the name it shows.
+			target: { value: 'qwen3 30b' },
+		})
+		expect(rows(container).map((row) => row.querySelector('.popover__item-main')?.textContent)).toEqual([
+			'Qwen3 30B (unsloth/Qwen3-30B-A3B-GGUF)',
+		])
+	})
+
 	it('tells two kinds of nothing apart: no provider is an error, a missed search is not', () => {
 		const none = openPicker([])
 		// Nothing can answer at all, so this is a failure with the place to fix it, drawn as a box.
@@ -227,9 +258,16 @@ describe('ModelName', () => {
 })
 
 describe('the model name in the meta row', () => {
-	/** The meta row's trigger: the same panel, no word of its own, the model's id as its value. */
-	function showName(current: ModelRef | null) {
-		const settings: AppSettings = { ...defaultSettings(), providers: [provider()], defaultModel: null }
+	/** An Unsloth-shaped provider: the id is a repo, and the server's label drops the publisher. */
+	const labelled = () =>
+		provider({
+			models: ['unsloth/Inkling-2-Mini-GGUF'],
+			modelDetails: [{ id: 'unsloth/Inkling-2-Mini-GGUF', label: 'Inkling-2-Mini-GGUF' }],
+		})
+
+	/** The meta row's trigger: the same panel, no word of its own, the model's name as its value. */
+	function showName(current: ModelRef | null, providers: ProviderSettings[] = [provider()]) {
+		const settings: AppSettings = { ...defaultSettings(), providers, defaultModel: null }
 		const onSelect = vi.fn()
 		const onDefaultChange = vi.fn()
 		const view = render(
@@ -238,7 +276,7 @@ describe('the model name in the meta row', () => {
 		return { ...view, onSelect, onDefaultChange }
 	}
 
-	it('shows the model id and no word beside it', () => {
+	it('shows the id when the server reported no label', () => {
 		const { container } = showName({ providerId: 'local', modelId: 'gemma-4-12B-it' })
 
 		const trigger = container.querySelector('.composer__model') as HTMLElement
@@ -246,11 +284,25 @@ describe('the model name in the meta row', () => {
 		expect(trigger.querySelector('.menu-item__value')?.textContent).toBe('gemma-4-12B-it')
 	})
 
+	it('shows the label the server reported', () => {
+		const { container } = showName({ providerId: 'local', modelId: 'unsloth/Inkling-2-Mini-GGUF' }, [labelled()])
+
+		const trigger = container.querySelector('.composer__model') as HTMLElement
+		expect(trigger.querySelector('.menu-item__value')?.textContent).toBe('Inkling-2-Mini-GGUF')
+	})
+
 	it('carries the whole id as the tooltip, so a cut name can still be read', () => {
 		const { container } = showName({ providerId: 'local', modelId: 'Qwen3.6-27B-MTP-UD-Q4_K_XL' })
 
 		const trigger = container.querySelector('.composer__model') as HTMLElement
 		expect(trigger.getAttribute('title')).toBe('Qwen3.6-27B-MTP-UD-Q4_K_XL')
+	})
+
+	it('carries the label and the id as the tooltip when the server named the model', () => {
+		const { container } = showName({ providerId: 'local', modelId: 'unsloth/Inkling-2-Mini-GGUF' }, [labelled()])
+
+		const trigger = container.querySelector('.composer__model') as HTMLElement
+		expect(trigger.getAttribute('title')).toBe('Inkling-2-Mini-GGUF (unsloth/Inkling-2-Mini-GGUF)')
 	})
 
 	it('falls back to the picker’s own words when no model is chosen', () => {

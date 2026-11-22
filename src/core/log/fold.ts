@@ -97,9 +97,11 @@ function loggedPart(part: LoggedPart): MessagePart {
 /**
  * Read a chat back out of its log.
  *
- * The last answer of an interrupted run is reported as `aborted`, never as still streaming:
- * a transcript that a crashed panel left mid-answer must not show a typing indicator for
- * ever. That is a rule of the read, so it costs no write and cannot rewrite a past line.
+ * The last answer of an interrupted run is reported as `interrupted`, never as still streaming:
+ * a transcript that a crashed panel left mid-answer must not show a typing indicator for ever,
+ * and it must not read as a Stop either — the user never asked for it to end, so Continue is a
+ * legitimate offer (`core/run-pause.ts`). That is a rule of the read, so it costs no write and
+ * cannot rewrite a past line.
  */
 export function foldChat(header: ChatHeader, events: readonly ChatEvent[]): Conversation {
 	let title = header.title
@@ -244,9 +246,9 @@ export function foldChat(header: ChatHeader, events: readonly ChatEvent[]): Conv
 	}
 
 	for (const message of messages) {
-		// A run that never reached `turn.finished` was interrupted; the log says so by ending
-		// where it ends, so the fold finishes the sentence instead of inventing a status line.
-		if (message.status === 'streaming') message.status = 'aborted'
+		// A run that never reached `turn.finished` lost its host; the log says so by ending where
+		// it ends, so the fold finishes the sentence instead of inventing a status line.
+		if (message.status === 'streaming') message.status = 'interrupted'
 	}
 
 	return {

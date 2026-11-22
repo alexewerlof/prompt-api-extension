@@ -9,7 +9,17 @@
 		"48": "images/icon-48.png",
 		"128": "images/icon-128.png"
 	},
-	"permissions": ["sidePanel", "scripting", "activeTab", "tabs", "contextMenus", "storage", "search"],
+	"permissions": [
+		"sidePanel",
+		"scripting",
+		"activeTab",
+		"tabs",
+		"contextMenus",
+		"storage",
+		"search",
+		"offscreen",
+		"alarms"
+	],
 	"optional_host_permissions": ["http://*/*", "https://*/*"],
 	"action": {
 		"default_title": "Local Browser AI",

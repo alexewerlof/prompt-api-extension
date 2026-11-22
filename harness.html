@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Local Browser AI — Harness</title>
+		<link rel="icon" href="./images/icon-32.png" />
+		<script type="module" src="/src/harness/main.ts"></script>
+	</head>
+
+	<body>
+		<!--
+			A document with no surface. It is loaded by `chrome.offscreen` from the worker, so it
+			never paints: what it has is a DOM (which page parsing needs) and a lifetime that no
+			window owns (`ARCHITECTURE.md` §5). Nothing here is user-visible, and nothing may be
+			added that is — a background document has no gesture, so it can ask the user nothing.
+		-->
+		<p hidden>Local Browser AI runs here while no panel is open.</p>
+	</body>
+</html>

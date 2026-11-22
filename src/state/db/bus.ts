@@ -20,6 +20,11 @@ export type DatabaseScope =
 	| 'pages'
 	/** The stored filesystem changed (the explorer refreshes its listing). */
 	| 'fs'
+	/**
+	 * Which window is showing which chat. Its own scope because it is not a row a projection
+	 * reads: a panel that hears it compares the claim with its own name and stops if it lost.
+	 */
+	| 'claims'
 
 const CHANNEL = 'local-browser-ai:db'
 

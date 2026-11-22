@@ -49,7 +49,10 @@ export function StepsGroup({
 		waitingPage ||
 		(isLast && runLimit !== null) ||
 		message.status === 'error' ||
-		message.status === 'aborted'
+		message.status === 'aborted' ||
+		// An interrupted answer has a question over it (Continue or Dismiss), so its steps must
+		// not fold away behind a summary while the user is deciding.
+		message.status === 'interrupted'
 	// One lone reasoning row is not a group: it is already the whole answer's thinking, and
 	// folding it would hide the only step behind a summary that says the same thing.
 	const groupable = toolCalls.length > 0 || parts.length > 1

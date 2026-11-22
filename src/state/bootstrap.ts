@@ -1,9 +1,11 @@
 import {
 	appendPage,
+	clearSiteAccessPause,
 	conversationStore,
 	ensureChatId,
 	flushPersistence,
 	newChat,
+	noteSiteAccessPause,
 	refreshContext,
 	restoreLastConversation,
 	setModel,
@@ -28,6 +30,8 @@ import {
 import { findAttachedPage, nextPageHandle, pagesStore, removePage } from './pages'
 import { attachmentRefusalNow } from './attachment'
 import { initSettings, settingsStore } from './settings'
+import { releaseChat } from './chat-claim'
+import { attachToHost } from './chat-host'
 import { initAgents } from './agents'
 import { initSkills } from './skills'
 import { initFilesystemState } from './fs/bind'
@@ -37,6 +41,7 @@ import { noticeSentence } from '../core/notice'
 import { freezePage } from '../core/context/page-block'
 import type { OmniboxPrompt } from '../core/omnibox'
 import type { PageAccessRequest } from '../core/page-access'
+import { RUN_PAUSE_TIMEOUT_MS, SITE_ACCESS_EXPIRED_REASON } from '../core/run-pause'
 import type { PageSource } from '../core/types'
 import type { PageSnapshot } from '../core/types'
 import type { TabAttachment } from '../browser/tools'
@@ -160,11 +165,35 @@ function settleAccess(tabId: number, attachment: TabAttachment): void {
 	const waiter = accessWaiters.get(tabId)
 	accessWaiters.delete(tabId)
 	waiter?.(attachment)
+	// The question is answered — granted, refused, stopped or expired — so the run is working
+	// again, and the row stops saying it is waiting for a site.
+	clearSiteAccessPause()
 }
 
-function waitForAccess(tabId: number, signal?: AbortSignal): Promise<TabAttachment> {
+/**
+ * Park a tool call until the user decides about a tab's site.
+ *
+ * This is the only place that knows the run is waiting on a person rather than on Chrome: an
+ * origin that is already granted never gets here, so the pause is written exactly when the box
+ * is on screen. `url` is what the box names and what the offer says after a reload, which is the
+ * whole reason the row exists (`core/run-pause.ts`).
+ */
+function waitForAccess(tabId: number, url: string, signal?: AbortSignal): Promise<TabAttachment> {
 	return new Promise<TabAttachment>((resolve) => {
-		accessWaiters.set(tabId, resolve)
+		/** The deadline's handle, cleared by whichever answer settles the request first. */
+		const wait: { timer?: ReturnType<typeof setTimeout> } = {}
+		const finish = (attachment: TabAttachment) => {
+			clearTimeout(wait.timer)
+			resolve(attachment)
+		}
+		accessWaiters.set(tabId, finish)
+		noteSiteAccessPause(tabId, url)
+		// A pause has a deadline: the box can stay up as long as the user likes, but a run
+		// parked for a day is a hang, so the tool is told the request expired.
+		wait.timer = setTimeout(
+			() => settleAccess(tabId, { attached: false, reason: SITE_ACCESS_EXPIRED_REASON }),
+			RUN_PAUSE_TIMEOUT_MS,
+		)
 		// Stop is the way out of a request the user never answers; without it the tool call,
 		// and with it the run, would wait for ever.
 		signal?.addEventListener(
@@ -399,7 +428,7 @@ export async function attachToolTab(
 
 	if (await hasHostAccess(info.url)) return grantAccess(tabId, source)
 
-	const answer = waitForAccess(tabId, signal)
+	const answer = waitForAccess(tabId, info.url, signal)
 	const offered = supportsHostAccessRequest() && (await addHostAccessRequest(tabId))
 	pageAccessStore.set({ kind: 'waiting', tabId, url: info.url, chip: offered, source })
 	return answer
@@ -606,14 +635,43 @@ async function startOmniboxChat(prompt: OmniboxPrompt): Promise<void> {
  * three dots forever. `src/app/main.tsx` therefore `void`s this call — the rejection is
  * handled here, where the message can be shown.
  */
+/**
+ * Say once, at boot, whether the run host answered.
+ *
+ * The loop still lives in this document, so nothing acts on the answer — but a report that the
+ * panel "is the host" or "found one" is the first fact anyone investigating this migration needs,
+ * and a build that cannot state it costs a debug session. The probe is bounded and never rejects:
+ * in the web build nobody answers, which is an answer.
+ */
+/** What the one probe during boot found, so the boot line costs no second round trip. */
+let attachedHost: Awaited<ReturnType<typeof attachToHost>> = null
+
+/**
+ * Say once, at boot, who owns the loop.
+ *
+ * It reuses the attach probe rather than asking again: the answer cannot have changed in the
+ * milliseconds between, and a second bounded probe is a second boot delay in the common case where
+ * there is no host at all.
+ */
+function reportRunHost(): void {
+	const host = attachedHost
+	console.info(
+		host
+			? `[lbai] run host: ready at ${host.href} (tmp: ${host.session}${host.ownsLog ? ', owns the run' : ''})`
+			: '[lbai] run host: not running — this document owns the loop',
+	)
+}
+
 export async function bootstrap(): Promise<void> {
 	try {
 		await runBoot()
 		bootStatusStore.set({ state: 'ready' })
 	} catch (error) {
 		const message = toAppError(error).message
-		// A warn, not an error: `chrome://extensions` lists a panel's console errors as defects of
-		// the extension, and the panel now names this failure on its own.
+		// A boot that failed is genuinely a failure, so an entry on `chrome://extensions` → Errors
+		// is earned here — unlike an expected condition, which must stay below `warn` because that
+		// page collects warnings too (`slm-harness`). `warn` rather than `error` because the
+		// exception has already been turned into words the panel shows.
 		console.warn('[lbai] the panel could not start', error)
 		bootStatusStore.set({ state: 'failed', message })
 	}
@@ -621,6 +679,20 @@ export async function bootstrap(): Promise<void> {
 
 async function runBoot(): Promise<void> {
 	await initSettings()
+	// **Ask whether anyone owns the chat before this document does anything to it.**
+	//
+	// Attaching first is not tidiness: a panel that numbered a chat, claimed it and loaded a log
+	// before discovering a host would have written to a log it was about to hand away. One probe,
+	// bounded, and no host — a web build, the dev sandbox — leaves this document the writer.
+	const host = await attachToHost()
+	if (host) {
+		// Kept for the boot line below, so the probe happens once rather than twice.
+		attachedHost = host
+		// The host's snapshot is already the chat on screen, so the subtree that numbers, claims and
+		// restores one is the writer's job and is skipped. Everything below still runs: appearance,
+		// tab tracking, and the bindings a tool needs are this document's.
+		console.info('[lbai] this panel is a view; the run host owns the chat')
+	}
 	// The filesystem exists before any chat does: a chat directory is created when the chat is
 	// opened, and the mounts themselves are the same on every boot.
 	await initFilesystemState()
@@ -628,6 +700,10 @@ async function runBoot(): Promise<void> {
 	// a file the explorer can edit, and the panel has to list it without a reload.
 	await initAgents()
 	await initSkills()
+	// One line saying who owns the loop: "is the other document there" is the first question every
+	// report about this migration starts from, and a boot that cannot answer it costs a debug
+	// session.
+	reportRunHost()
 	// The add button needs to know which page it would capture before it can ask for
 	// access to that page's site, so tracking starts with the rest of the panel.
 	initActiveTabTracking()
@@ -637,6 +713,15 @@ async function runBoot(): Promise<void> {
 	// The page-access box asks about a page of the chat on screen, so a chat switch withdraws it.
 	// `chat` cannot import this module (it imports the reverse), so the handler is handed over.
 	bindPageAccessDismiss(cancelPageAccess)
+
+	// **A view runs the rest of this boot too, and that is the point of it.** What a view must not
+	// do is number, claim or fold a chat — the host did all three before it answered — and every
+	// function below already refuses that when attached (`ensureChatId`, `newChat`, `refreshContext`,
+	// `restoreLastConversation`). What it *must* do is everything that is the panel's own: tracking
+	// the tab, the badge's membership, the site-grant handler, repairing a model the provider no
+	// longer offers, and draining a page or a prompt the browser queued. Returning early here made
+	// the "Add current page" button, the toolbar add and the context-menu add dead in exactly the
+	// build that has a harness — which is every extension build.
 
 	// A prompt accepted in the address bar asks for a new chat, so the chat the panel was
 	// showing is not reopened: it would be replaced a moment later, and a long transcript
@@ -690,12 +775,13 @@ async function runBoot(): Promise<void> {
 	settingsStore.subscribe(() => {
 		const current = settingsStore.get()
 		const active = conversationStore.get()
-		// The header names the model, and the list it came from can change under it: a provider
-		// removed, a model unticked, or (in the dev sandbox) an id edited in `.env`. Repairing it
-		// here is the same rule `resolveDefaultModel` applies to the default itself, and it is what
-		// keeps the composer's name and the next request the same model — a chat pinned to an id
-		// nobody offers can only fail, and it used to stay pinned until the chat was reopened.
-		if (active.model && !isOfferedModel(current.providers, active.model)) {
+		// Two ways the header can be out of step with the list it came from: it names a model
+		// nobody offers (a provider removed, a model unticked, or, in the dev sandbox, an id edited
+		// in `.env`), or it names **none at all** because this chat was opened before any provider
+		// existed. Both are repaired here by the same rule `resolveDefaultModel` applies to the
+		// default itself, and both used to need reopening the panel: a chat pinned to nothing could
+		// only answer "add a provider", even to a user who had just added one.
+		if (!active.model || !isOfferedModel(current.providers, active.model)) {
 			const repaired = resolveDefaultModel(current.providers, current.defaultModel)
 			if (repaired) setModel(repaired)
 		}
@@ -718,7 +804,13 @@ async function runBoot(): Promise<void> {
 		void drainOmniboxPrompt()
 	}
 
-	window.addEventListener('pagehide', () => void flushPersistence())
+	window.addEventListener('pagehide', () => {
+		// Closing a panel releases the chat, not the run: the claim is this window's, and a window
+		// that is gone must not keep a chat locked. The run is a fact of the chat (§ARCHITECTURE 6),
+		// not of the document that started it.
+		void releaseChat()
+		void flushPersistence()
+	})
 	document.addEventListener('visibilitychange', () => {
 		if (document.visibilityState === 'hidden') void flushPersistence()
 	})

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Lock } from 'lucide-react'
 import {
 	cancelRunLimit,
 	clearRunError,
@@ -6,6 +7,8 @@ import {
 	continueRun,
 	conversationStore,
 	contextStore,
+	dismissInterrupted,
+	interruptedStore,
 	queuePausedStore,
 	regenerate,
 	removeConversation,
@@ -15,9 +18,11 @@ import {
 	runLimitStore,
 	submitPrompt,
 	stopGeneration,
+	takeOverChat,
 	newChat,
 	openConversation,
 } from '../state/chat'
+import { chatLockStore } from '../state/chat-claim'
 import { addPageBusyStore } from '../state/composer'
 import {
 	addCurrentPage,
@@ -35,6 +40,7 @@ import { focusPage, activeTabStore } from '../state/browser'
 import { pagesStore, isPageReference, removePage } from '../state/pages'
 import { hostOf } from '../platform/permissions'
 import { describePageAccess, PAGE_CAPTURE_UNAVAILABLE, type PageAccessChoice } from '../core/page-access'
+import { describeInterruptedRun } from '../core/run-pause'
 import { formatRunLimitSeconds } from '../core/run-limit'
 import { Composer } from './components/Composer'
 import { Header } from './components/Header'
@@ -66,6 +72,7 @@ export function App() {
 	const context = useStore(contextStore)
 	const queuePaused = useStore(queuePausedStore)
 	const runLimit = useStore(runLimitStore)
+	const interrupted = useStore(interruptedStore)
 	const addPageBusy = useStore(addPageBusyStore)
 	const allPages = useStore(pagesStore)
 	/**
@@ -77,6 +84,7 @@ export function App() {
 	const activeTab = useStore(activeTabStore)
 	const pageAccess = useStore(pageAccessStore)
 	const mcpWarnings = useStore(mcpWarningsStore)
+	const chatLock = useStore(chatLockStore)
 	const [historyOpen, setHistoryOpen] = useState(false)
 	/**
 	 * The grant question and its wording, or nothing. Both kinds of request — the composer's
@@ -126,6 +134,48 @@ export function App() {
 
 	const modelRef = conversation.model ?? settings.defaultModel
 	const noModel = !modelRef
+
+	// A chat belongs to one window at a time. The lock replaces the transcript and the composer,
+	// because the point is that this window cannot write: a second panel with a live composer is
+	// two writers to one log, and the fold shows two conversations interleaved.
+	if (chatLock) {
+		return (
+			<div className="page app">
+				<Header
+					conversation={conversation}
+					onNew={() => void newChat()}
+					onHistory={() => setHistoryOpen(true)}
+				/>
+				<div className="empty">
+					<div className="empty__mark">
+						<Lock size={22} />
+					</div>
+					<h1 className="empty__title">Open in another window</h1>
+					<p className="empty__subtitle">
+						{chatLock.title ? `“${chatLock.title}” is` : 'This chat is'} open in another window.{' '}
+						{chatLock.lost
+							? 'It moved there, so this window stopped its answer to keep one writer.'
+							: 'A chat can only be written from one window at a time, so it is read-only here until that window closes.'}
+					</p>
+					<div className="empty__actions">
+						<button type="button" className="button button--primary" onClick={() => void takeOverChat()}>
+							Take over here
+						</button>
+						<button type="button" className="button" onClick={() => void newChat()}>
+							Start a new chat
+						</button>
+					</div>
+				</div>
+				<HistoryPanel
+					open={historyOpen}
+					currentId={conversation.id}
+					onClose={() => setHistoryOpen(false)}
+					onOpen={(id) => void openConversation(id)}
+					onDelete={(id) => void removeConversation(id)}
+				/>
+			</div>
+		)
+	}
 
 	return (
 		<div className="page app">
@@ -200,6 +250,36 @@ export function App() {
 					}))}
 					onDismiss={() => void cancelPageAccess()}
 				/>
+			)}
+
+			{/* A run whose host died. The row is the question, so this outlives the panel it was
+			    asked in; Continue re-runs the same answer over the tool calls the transcript
+			    already carries, which is why nothing is repeated. */}
+			{interrupted && (
+				<Notice
+					shape="strip"
+					tone="warn"
+					actions={
+						<>
+							<button
+								type="button"
+								className="button button--primary button--sm"
+								onClick={() => void continueRun()}
+							>
+								Continue
+							</button>
+							<button
+								type="button"
+								className="button button--ghost button--sm"
+								onClick={dismissInterrupted}
+							>
+								Dismiss
+							</button>
+						</>
+					}
+				>
+					{describeInterruptedRun(interrupted, hostOf)}
+				</Notice>
 			)}
 
 			{runLimit && (

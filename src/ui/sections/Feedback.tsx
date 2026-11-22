@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { FileText } from 'lucide-react'
+import { FileText, Lock } from 'lucide-react'
 import { ContextMeter } from '../../app/components/ContextMeter'
 import { Notice } from '../../app/components/Notice'
 import { Col, Grid, Group, Row, Section } from '../showcase'
@@ -146,7 +146,7 @@ export function Feedback() {
 			</Group>
 
 			<Grid>
-				<Group title="Empty state" classes=".empty · __mark · __title · __subtitle · __examples">
+				<Group title="Empty state" classes=".empty · __mark · __title · __subtitle · __examples · __actions">
 					<div className="empty">
 						<div className="empty__mark">
 							<FileText size={20} />
@@ -161,6 +161,27 @@ export function Feedback() {
 							</button>
 							<button type="button" className="empty__example">
 								What does this page say about pricing?
+							</button>
+						</div>
+					</div>
+				</Group>
+
+				<Group title="Empty state with actions" classes=".empty · __actions">
+					<div className="empty">
+						<div className="empty__mark">
+							<Lock size={20} />
+						</div>
+						<span className="empty__title">Open in another window</span>
+						<span className="empty__subtitle">
+							“Pricing notes” is open in another window. A chat can only be written from one window at a
+							time.
+						</span>
+						<div className="empty__actions">
+							<button type="button" className="button button--primary">
+								Take over here
+							</button>
+							<button type="button" className="button">
+								Start a new chat
 							</button>
 						</div>
 					</div>

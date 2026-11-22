@@ -11,15 +11,21 @@ import { CONTEXT_MENU_ITEMS, MENU_ADD, MENU_MARKDOWN } from './menus'
 import { extractPageInPageContext } from 'virtual:lbai-extractor'
 import { installLiveBridge } from 'virtual:lbai-live'
 import { badgeFor, badgeState, type BadgeFacts } from './badge'
+import { describeOpenTabs } from '../vfs/proc/tabs'
+import { createSessionHandlers } from './session-rpc'
 import { liveRequest, type LiveRequest } from './live/messages'
 import type { InjectResult } from './extract/inject/types'
 import {
 	EVENT_FLAG,
+	harnessMessage,
 	isRpcEnvelope,
 	type BackgroundEvent,
 	type BackgroundRequest,
 	type BackgroundResponse,
 	type FocusPageResult,
+	type HarnessReport,
+	type HarnessResponse,
+	type HarnessStatus,
 	type PendingPageAdd,
 	type SearchDisposition,
 	type SearchResult,
@@ -117,6 +123,182 @@ async function broadcast(event: BackgroundEvent): Promise<boolean> {
 	} catch {
 		// No panel is listening; that is normal when the panel is closed.
 		return false
+	}
+}
+
+/* ---------------------------------------------------------------- the harness */
+
+/** The page the worker loads as an offscreen document. Registered in `vite.config.ts`. */
+const HARNESS_PATH = 'harness.html'
+
+/**
+ * Whether an offscreen document exists.
+ *
+ * Two probes, because the API moved: `runtime.getContexts` (Chrome 116+) is the exact question,
+ * and `offscreen.hasDocument` (150+) is the convenience. A browser with neither answers "no",
+ * which costs one `createDocument` whose own refusal is caught — never a crash.
+ */
+async function harnessExists(): Promise<boolean> {
+	try {
+		const contexts = await chrome.runtime.getContexts?.({ contextTypes: ['OFFSCREEN_DOCUMENT'] })
+		if (contexts) return contexts.length > 0
+	} catch {
+		// Older Chrome; fall through to the other probe.
+	}
+	try {
+		return (await chrome.offscreen.hasDocument?.()) === true
+	} catch {
+		return false
+	}
+}
+
+/** One creation at a time: two callers in the same tick must not both call `createDocument`. */
+let creatingHarness: Promise<boolean> | null = null
+
+/**
+ * Start the harness document if it is not already running.
+ *
+ * **Idempotent and single-flight.** Chrome allows one offscreen document per profile and
+ * refuses a second `createDocument`, so the check comes first; and because a worker can be
+ * woken by two messages at once, the whole thing is one shared promise rather than a
+ * check-then-create that two callers could interleave.
+ *
+ * A document created a moment ago has not run its script yet, so this answers "the context
+ * exists" — `pingHarness` is what says whether it is *ready*.
+ */
+function ensureHarness(): Promise<boolean> {
+	creatingHarness ??= createHarness().finally(() => {
+		creatingHarness = null
+	})
+	return creatingHarness
+}
+
+async function createHarness(): Promise<boolean> {
+	try {
+		if (await harnessExists()) return true
+		await chrome.offscreen.createDocument({
+			url: HARNESS_PATH,
+			// The document exists for the DOM: page parsing needs it, and a service worker has
+			// none. It also happens to be the one host with no lifetime cap, which is why a run
+			// can live there (§5) — the reason string has to name the API's own vocabulary.
+			reasons: ['DOM_PARSER'],
+			justification:
+				'Runs the chat loop and reads pages, so an answer keeps going while the side panel is closed.',
+		})
+		log('harness document created')
+		return true
+	} catch (error) {
+		// A document created by a race is not a failure: the second caller lost, and the
+		// document it wanted is there.
+		if (await harnessExists()) return true
+		console.warn('[lbai] could not start the harness document', error)
+		return false
+	}
+}
+
+/**
+ * Ask the harness document what it is.
+ *
+ * `runtime.sendMessage` reaches every extension context, so the harness envelope is the only
+ * thing that answers; a missing receiver rejects, which is how a document that exists but has
+ * not booted (or was destroyed between the probe and the send) reads as "not ready".
+ */
+async function pingHarness(): Promise<HarnessReport | null> {
+	try {
+		const answer = (await chrome.runtime.sendMessage(harnessMessage({ type: 'harness.ping' }))) as
+			HarnessResponse | undefined
+		return answer?.ok ? answer.value : null
+	} catch {
+		return null
+	}
+}
+
+/** The answer to `harness.ensure`: the document exists, and whether its script has finished. */
+async function harnessStatus(): Promise<HarnessStatus> {
+	const exists = await ensureHarness()
+	if (!exists) return { running: false, exists: false }
+	const report = await pingHarness()
+	return { running: report?.ready === true, exists: true, ...(report ? { report } : {}) }
+}
+
+/* --------------------------------------------------------------- the watchdog */
+
+/** The alarm that keeps the run host alive. Named, so nothing else can collide with it. */
+export const HARNESS_ALARM = 'harness-watchdog'
+
+/**
+ * How often the watchdog looks, in minutes.
+ *
+ * Chrome clamps a periodic alarm to 30 s (120+) and a minute before that, so 0.5 is "as often as
+ * this browser allows" rather than a number with meaning of its own. The alarm is a safety net,
+ * not a heartbeat: an offscreen document has no lifetime cap, so the only way it disappears is a
+ * browser quit (which `onStartup` covers), an extension update (`onInstalled`), or a creation
+ * that failed transiently with nobody watching — and the last one is what this exists for.
+ */
+const HARNESS_WATCH_MINUTES = 0.5
+
+/**
+ * Create the watchdog alarm if it is missing.
+ *
+ * `chrome.alarms.get` first, because calling `create` on every worker start would reset the
+ * period on each wake — a worker woken every 20 s by a message would then never let the alarm
+ * fire. `alarms` survives the worker being killed, which is the whole reason it is used here
+ * rather than a timer: a `setTimeout` in a service worker is a promise Chrome breaks.
+ */
+async function ensureHarnessWatchdog(): Promise<void> {
+	try {
+		const existing = await chrome.alarms?.get(HARNESS_ALARM)
+		if (existing) return
+		// `create` returns `void` in the API, but some forks answer a promise; awaited for that
+		// reason rather than left floating.
+		await chrome.alarms?.create(HARNESS_ALARM, { periodInMinutes: HARNESS_WATCH_MINUTES })
+	} catch (error) {
+		// A fork without `alarms` still has `onInstalled`/`onStartup`, so the host is started on
+		// the events that matter; the watchdog is the extra guard, not the only one.
+		console.warn('[lbai] could not start the harness watchdog', error)
+	}
+}
+
+/**
+ * The watchdog fired: make sure the run host exists.
+ *
+ * This is also where a `queued` run will be resumed once the harness owns the loop
+ * (`ARCHITECTURE.md` §6): the alarm is the only thing that runs while no panel and no document
+ * exist, so it is the one place that can notice work nobody is doing.
+ */
+async function runHarnessWatchdog(): Promise<void> {
+	const started = await ensureHarness()
+	if (!started) return
+	const report = await pingHarness()
+	if (report?.ready !== true) log('watchdog: the harness document exists but has not booted')
+}
+
+/**
+ * The session area, as the harness document asks for it.
+ *
+ * The offscreen document has only `chrome.runtime`, so these four operations are how it reaches
+ * the area that backs `/tmp`. The handlers are a function over an injected area
+ * (`session-rpc.ts`) precisely so their behaviour is unit-tested; this only supplies the area and
+ * refuses honestly when a fork has none.
+ */
+async function handleSessionRequest(
+	request: Extract<
+		BackgroundRequest,
+		{ type: 'storage.session.get' | 'storage.session.set' | 'storage.session.remove' | 'storage.session.entries' }
+	>,
+): Promise<unknown> {
+	const area = chrome.storage?.session
+	if (!area) throw new AppError('unsupported', 'This browser has no session storage area.')
+	const handlers = createSessionHandlers(area)
+	switch (request.type) {
+		case 'storage.session.get':
+			return handlers.get(request.key, request.fallback)
+		case 'storage.session.set':
+			return handlers.set(request.key, request.value)
+		case 'storage.session.remove':
+			return handlers.remove(request.key)
+		case 'storage.session.entries':
+			return handlers.entries(request.prefix)
 	}
 }
 
@@ -881,6 +1063,13 @@ async function handleRequest(request: BackgroundRequest): Promise<unknown> {
 			return focusPage(request.tabId, request.url)
 		case 'tab.info':
 			return readTabInfo(request.tabId)
+		case 'tabs.list': {
+			// `/proc/tabs` in the harness document. The same mapping the panel's own store uses,
+			// so a tab cannot read one way in a panel and another in a file the model compares
+			// between two reads.
+			const tabs = await chrome.tabs.query({})
+			return describeOpenTabs(tabs)
+		}
 		case 'tab.extract':
 			return runExtraction(request.tabId, 'page')
 		case 'tab.live.install': {
@@ -939,6 +1128,20 @@ async function handleRequest(request: BackgroundRequest): Promise<unknown> {
 		}
 		case 'search.query':
 			return runSearch(request.text, request.disposition, request.conversationId)
+		case 'harness.ensure':
+			return harnessStatus()
+		case 'storage.session.get':
+		case 'storage.session.set':
+		case 'storage.session.remove':
+		case 'storage.session.entries':
+			return handleSessionRequest(request)
+		case 'permissions.has': {
+			// The harness has no `chrome.permissions`, and a page read is gated on whether the origin
+			// is already granted — asking here is what keeps that decision in the browser's answer
+			// rather than in a copy of it.
+			if (!chrome.permissions?.contains) return { granted: false }
+			return { granted: await chrome.permissions.contains({ origins: request.origins }) }
+		}
 		default:
 			throw new AppError('invalid-request', 'Unknown request.')
 	}
@@ -1003,8 +1206,10 @@ chrome.runtime.onInstalled.addListener((details) => {
 	void ensureInstallStamp()
 	createMenus()
 	void ensureToolbarAddsPage()
-	// An update replaces every script the previous build left in a page, so the sweep is what
-	// stops a `✓` from outliving the bridge that earned it.
+	// The run host outlives every panel, so it is started once per install and kept. An update
+	// also replaces the scripts the previous build left in a page, which the sweep repaints.
+	void ensureHarness()
+	void ensureHarnessWatchdog()
 	paintOnStartup()
 })
 chrome.runtime.onStartup.addListener(() => {
@@ -1013,7 +1218,22 @@ chrome.runtime.onStartup.addListener(() => {
 	void recordSessionStart()
 	createMenus()
 	void ensureToolbarAddsPage()
+	// Offscreen documents do not survive a browser quit, so the host is started again here.
+	void ensureHarness()
+	void ensureHarnessWatchdog()
 	paintOnStartup()
+})
+
+/**
+ * The watchdog, on the alarm it registered.
+ *
+ * `alarms` is the only scheduling API a service worker has: an alarm wakes the worker even after
+ * Chrome killed it, which a `setTimeout` cannot. The name is checked rather than assumed, because
+ * the listener is global and a later alarm would arrive here too.
+ */
+chrome.alarms.onAlarm.addListener((alarm) => {
+	if (alarm.name !== HARNESS_ALARM) return
+	void runHarnessWatchdog()
 })
 
 // The action has no `default_popup`, so a click reaches this listener instead. It is
@@ -1047,4 +1267,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 // repaired even before the next install/startup event.
 log('worker started')
 void ensureToolbarAddsPage()
+// Cheap and guarded by `alarms.get`, so a worker woken for any reason repairs a missing alarm
+// rather than waiting for the next browser start.
+void ensureHarnessWatchdog()
 ensureOmniboxSuggestion()

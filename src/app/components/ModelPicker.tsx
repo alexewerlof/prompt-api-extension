@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { ArrowRight, CircleCheck, MessageCircleMore, Star, TriangleAlert } from 'lucide-react'
 import type { AppSettings, ModelModality, ModelRef } from '../../core/types'
 import { insecureEndpoint } from '../../core/endpoint'
+import { getProvider, modelLabel, modelTitle } from '../../core/settings'
 import {
 	getModelInfo,
 	isContextWindowEstimated,
@@ -75,11 +76,6 @@ function ModalityPair({ input, output }: { input: ModelModality[]; output: Model
 	)
 }
 
-/** The model's own name — what both triggers show, and what the picker falls back to. */
-function modelLabel(current: ModelRef | null): string {
-	return current ? current.modelId || 'Choose model' : 'Choose model'
-}
-
 /** The meta row's trigger, which is the picker's only one: it is also its id in `openMenuStore`. */
 const MODEL_NAME_ID = 'composer__model'
 
@@ -113,6 +109,7 @@ function ModelMenu({
 						(modelId) =>
 							!needle ||
 							modelId.toLowerCase().includes(needle) ||
+							modelLabel(provider, modelId).toLowerCase().includes(needle) ||
 							provider.label.toLowerCase().includes(needle),
 					)
 					.map((modelId) => {
@@ -187,6 +184,9 @@ function ModelMenu({
 									settings.defaultModel.modelId === modelId
 								const context = estimatedTokens(contextWindow, contextEstimated)
 								const output = estimatedTokens(maxOutputTokens, maxOutputEstimated)
+								// Named exactly as the provider table names its row, so the model the
+								// user ticked there is recognisably the one they pick here.
+								const title = modelTitle(provider, modelId)
 
 								return (
 									<div
@@ -202,8 +202,8 @@ function ModelMenu({
 											}}
 										>
 											<span className="popover__item-row">
-												<span className="popover__item-main" title={modelId}>
-													{modelId}
+												<span className="popover__item-main" title={title}>
+													{title}
 												</span>
 												{details?.state === 'loaded' && (
 													<span
@@ -281,10 +281,10 @@ function ModelMenu({
  * is the only way in — the bar names menus and the row names what they are set to, so a second
  * `Model` item would say the same thing twice and spend a word of the bar doing it.
  *
- * A long id ellipsises through the kit's `.menu-item__value` and carries the full id as its
- * tooltip — the pair the picker's own rows already use, so a truncated name is never a
- * mystery. The panel is not `flush` (it is not the body of a bar item) and it hangs from the
- * name's own left edge, floating above the prompt band like the meter's breakdown beside it.
+ * The name is the one its server gave it, or the id when it gave none (`modelLabel`), and a
+ * name that does not fit ellipsises through the kit's `.menu-item__value` carrying `Label (id)`
+ * as its tooltip (`modelTitle`) — the text the picker's own rows and Settings' table draw, so
+ * a truncated name is never a mystery and the panel never names one model two ways.
  */
 export function ModelName({
 	settings,
@@ -298,7 +298,9 @@ export function ModelName({
 	onDefaultChange: (ref: ModelRef) => void
 }) {
 	const menu = useBarMenu(MODEL_NAME_ID)
-	const label = modelLabel(current)
+	const provider = current ? getProvider(settings, current.providerId) : undefined
+	const label = current ? modelLabel(provider, current.modelId) || 'Choose model' : 'Choose model'
+	const title = current ? modelTitle(provider, current.modelId) : label
 
 	return (
 		<Popover
@@ -310,7 +312,7 @@ export function ModelName({
 				<MenuButton
 					block={MODEL_NAME_ID}
 					value={label}
-					title={label}
+					title={title}
 					expanded={menu.open}
 					onClick={menu.toggle}
 				/>

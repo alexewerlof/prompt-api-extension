@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { CircleAlert, CircleCheck, Plus, RefreshCw, TriangleAlert } from 'lucide-react'
 import type { AppSettings, ModelDetails, ModelRef, ProviderSettings } from '../core/types'
 import { insecureEndpoint } from '../core/endpoint'
-import { resolveDefaultModel } from '../core/settings'
+import { resolveDefaultModel, modelLabel } from '../core/settings'
 import { createId } from '../core/util'
 import { DEFAULT_BASE_URL } from '../providers/registry'
 import { discoverModels } from '../providers/discovery'
@@ -60,7 +60,7 @@ export function ProvidersSection({ settings }: { settings: AppSettings }) {
 										{settings.defaultModel?.providerId === provider.id && (
 											<span
 												className="badge badge--accent"
-												title={`New chats start with ${settings.defaultModel.modelId}`}
+												title={`New chats start with ${modelLabel(provider, settings.defaultModel.modelId)}`}
 											>
 												default
 											</span>

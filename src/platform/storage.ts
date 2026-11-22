@@ -117,6 +117,32 @@ class MemoryStore implements KeyValueStore {
 const fallback = new MemoryStore()
 
 /**
+ * Where a document gets the session area when it has `chrome.runtime` but not `chrome.storage`.
+ *
+ * That is the offscreen harness document exactly: it may only use `chrome.runtime`, so the area
+ * that backs `/tmp` has to be fetched through the worker. The transport is injected rather than
+ * imported, because `src/platform` must not depend on `src/browser` — the composition root that
+ * knows both is what calls this (`src/harness/session.ts`), the same shape as `bindTabAttach`.
+ *
+ * `null` means "not configured", which is every document that has its own area or none at all.
+ */
+let remoteFactory: (() => KeyValueStore) | null = null
+
+/** Which store `createSessionStore` would pick, for a boot report that has to be verifiable. */
+export type SessionTransport = 'chrome' | 'injected' | 'memory'
+
+/** Route the session area through something else. Call once, before the tree is loaded. */
+export function setSessionTransport(factory: (() => KeyValueStore) | null): void {
+	remoteFactory = factory
+}
+
+/** Which kind of store the current document uses, so a boot can say so instead of guessing. */
+export function sessionTransport(): SessionTransport {
+	if (getChrome()?.storage?.session) return 'chrome'
+	return remoteFactory ? 'injected' : 'memory'
+}
+
+/**
  * Session storage: gone when the browser closes, which is exactly how long a browser-owned
  * id (a tab group id, say) means anything — and how long `/tmp` is allowed to remember a file.
  *
@@ -124,7 +150,9 @@ const fallback = new MemoryStore()
  * promise: a build that changes the shape of what it stores there cannot read a stranger's row.
  */
 export function createSessionStore(): KeyValueStore {
-	return getChrome()?.storage?.session ? new ChromeStore('session') : fallback
+	const chromeArea = getChrome()?.storage?.session
+	if (chromeArea) return new ChromeStore('session')
+	return remoteFactory?.() ?? fallback
 }
 
 /**

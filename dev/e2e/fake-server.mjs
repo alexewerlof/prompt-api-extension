@@ -201,11 +201,15 @@ export function startFakeModelServer(options = {}) {
 	})
 
 	return new Promise((resolve) => {
-		server.listen(0, '127.0.0.1', () => {
+		// `port` is for the one scenario that has to **come back on the same address**: a local
+		// provider that was down is started by hand at the URL the chat already holds, so the fix
+		// is the server appearing, not the chat being edited. Everything else takes a free port.
+		server.listen(options.port ?? 0, '127.0.0.1', () => {
 			const address = server.address()
 			const url = `http://127.0.0.1:${address.port}`
 			resolve({
 				url,
+				port: address.port,
 				endpoint: `${url}/v1`,
 				requests,
 				close: () =>

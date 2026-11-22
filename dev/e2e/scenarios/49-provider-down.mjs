@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'node:net'
 import { localSettings } from '../fixtures.mjs'
+import { startFakeModelServer } from '../fake-server.mjs'
 
 export const name = '49-provider-down'
 
@@ -12,28 +13,28 @@ async function closedEndpoint() {
 		server.listen(0, '127.0.0.1', () => resolve(server.address().port))
 	})
 	await new Promise((resolve) => server.close(resolve))
-	return `http://127.0.0.1:${port}/v1`
+	return { port, endpoint: `http://127.0.0.1:${port}/v1` }
 }
 
 /**
  * A server that is not running is a normal state, not a broken extension.
  *
- * The failure is one error part in the transcript; it must not reach the console as an
- * error, because `chrome://extensions` → Errors lists a panel's console errors as failures
- * of the extension, and because a user who pressed Stop asks for no report at all.
+ * A local provider is started and stopped by hand — it is not running when the machine boots, it
+ * is restarted after an update, and a model takes a minute to load — so "unreachable" is a state
+ * of the world rather than a fault (`slm-harness`). Two things follow, and this scenario is both:
+ *
+ * - the failure is **one error part in the transcript**, naming the endpoint and saying it may be
+ *   temporary, with Retry — and the composer takes the next prompt;
+ * - nothing reaches the console at `warn` or above, because `chrome://extensions` → Errors lists
+ *   warnings **as well as** errors, so a `console.warn` here is a screenshot of "the extension is
+ *   broken" in a build that is behaving exactly as designed.
  */
 export async function run(ctx) {
 	// The browser logs the refused connection itself; that line is not ours to remove.
 	ctx.expectConsoleError(/Failed to load resource/)
-	await ctx.open({ settings: localSettings(await closedEndpoint()) })
+	const offline = await closedEndpoint()
+	await ctx.open({ settings: localSettings(offline.endpoint) })
 	const { page } = ctx
-
-	// The report belongs in the transcript, not in the console: Chrome's extension error
-	// page lists the panel's console errors as defects, so a handled failure is a warning.
-	const warnings = []
-	page.on('console', (message) => {
-		if (message.type() === 'warning') warnings.push(message.text())
-	})
 
 	// A promise the panel leaves unhandled is an "Uncaught (in promise)" entry there too.
 	await page.evaluate(() => {
@@ -60,12 +61,31 @@ export async function run(ctx) {
 	assert.equal(await page.locator('.message__error').count(), 1)
 	assert.equal(await page.locator('.notice--bad').count(), 0)
 
-	// Nothing reached the console as an error: the SDK's own `console.error` is off.
-	assert.equal(
-		ctx.consoleErrors.filter((text) => /Failed to fetch|provider call failed/.test(text)).length,
-		0,
+	// The SDK's own `console.error` is off, and nothing of ours is logged as a defect either.
+	assert.deepEqual(
+		ctx.consoleErrors.filter((text) => /Failed to fetch|provider call failed/.test(text)),
+		[],
 		'one friendly error part is the whole report',
 	)
-	// ...and the failure is still traceable, once, at a level Chrome does not flag.
-	assert.match(warnings.join('\n'), /provider call failed: network/)
+	// `chrome://extensions` → Errors collects warnings too, so an expected failure must not warn.
+	assert.deepEqual(
+		ctx.consoleWarnings.filter((text) => /provider|Failed to fetch/.test(text)),
+		[],
+		'a provider that is down must not look like an extension defect',
+	)
+
+	// And it is recoverable in the same chat once the server is started — at the address the chat
+	// already holds, because that is what actually happens: the user starts llama.cpp, nothing in
+	// the app changes. No reload, no re-adding the provider, no exception left behind.
+	const server = await startFakeModelServer({ chunks: ['Back again.'], port: offline.port })
+	try {
+		await page.locator('.composer__input').fill('Are you there now?')
+		await page.locator('button[aria-label="Submit"]').click()
+		await page.waitForFunction(() => document.body.innerText.includes('Back again.'))
+		assert.deepEqual(await page.evaluate(() => window.__rejections), [])
+		// The failure stayed in the transcript as a past turn; the chat is one conversation.
+		assert.equal(await page.locator('.message__error').count(), 1)
+	} finally {
+		await server.close()
+	}
 }

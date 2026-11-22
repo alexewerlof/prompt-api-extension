@@ -20,6 +20,18 @@
 
 *.map
 
-# Development-only documentation: the naming contract and the agent guides.
+# Development-only documentation: the naming contract, the architecture and the agent guides.
 
-ontology.yml AGENTS.md CLAUDE.md README.md
+# One glob per line — several names on one line would become a single pattern that matches
+
+# nothing, which is how these four files came to be shipped by accident.
+
+ontology.yml
+
+ARCHITECTURE.md
+
+AGENTS.md
+
+CLAUDE.md
+
+README.md

@@ -104,7 +104,14 @@ export interface PromptTab {
 
 export type MessagePart = TextPart | ReasoningPart | ToolCallPart | ErrorPart | PageRefPart
 
-export type MessageStatus = 'streaming' | 'complete' | 'aborted' | 'error'
+/**
+ * How an answer stands.
+ *
+ * `aborted` is the user pressing Stop: the run ended the way they asked. `interrupted` is the
+ * host dying mid-answer — a panel closed, a browser quit, an extension updated — which is the
+ * one case where the answer is still worth continuing, so the two must not be the same word.
+ */
+export type MessageStatus = 'streaming' | 'complete' | 'aborted' | 'interrupted' | 'error'
 export type Role = 'user' | 'assistant' | 'system'
 
 export interface ChatMessage {

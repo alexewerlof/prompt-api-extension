@@ -338,7 +338,9 @@ export function buildTools(context: ToolContext, enabledIds: string[]): ToolSet 
 						options.abortSignal,
 					)
 					if (!approved) {
-						return { ok: false, opened: false, message: 'The user declined to open that link.' }
+						// "Did not approve" covers both answers the user can give and the one the clock
+						// gives: a request nobody answered expires into the same denial (`core/run-pause.ts`).
+						return { ok: false, opened: false, message: 'The user did not approve opening that link.' }
 					}
 					const opened = await openUrl(url)
 					if (opened.tabId === undefined) {

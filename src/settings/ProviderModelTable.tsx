@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ChevronDown, CircleCheck, Plus, Star, Trash2 } from 'lucide-react'
 import type { ModelDetails, ModelModality, ProviderSettings, ThinkingSelection } from '../core/types'
+import { modelTitle } from '../core/settings'
 import { formatTokens } from '../core/util'
 import {
 	getModelInfo,
@@ -178,7 +179,7 @@ function ModelRow({
 	const reasoning = info.reasoning
 	const context = modelContextWindow(provider, id)
 	const maxOutput = modelMaxOutputTokens(provider, id)
-	const name = detail?.label && detail.label !== id ? `${detail.label} (${id})` : id
+	const name = modelTitle(provider, id)
 	const options = reasoning ? thinkingOptions(info) : []
 
 	return (

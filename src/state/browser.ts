@@ -2,6 +2,7 @@ import type { CapturedPage, PageSource } from '../core/types'
 import type { OmniboxPrompt } from '../core/omnibox'
 import { Store } from '../core/store'
 import {
+	callBackground,
 	extractTab,
 	focusPage as focusPageInBrowser,
 	getTabInfo,
@@ -17,7 +18,9 @@ import { processExtraction } from '../browser/extract/pipeline'
 import type { TabAttachment } from '../browser/tools'
 import type { PendingPageAdd, TabInfo } from '../browser/protocol'
 import type { TabEntry } from './fs/context'
+import { describeOpenTabs } from '../vfs/proc/tabs'
 import { isPaste } from '../core/paste'
+import { RUN_PAUSE_TIMEOUT_MS } from '../core/run-pause'
 import { isHttpUrl } from '../core/util'
 import { getChrome } from '../platform/chrome'
 import { pagesStore } from './pages'
@@ -57,9 +60,6 @@ export type OpenTab = TabEntry
  */
 export const openTabsStore = new Store<OpenTab[]>([])
 
-/** `chrome.tabs.TAB_GROUP_ID_NONE`, spelled out so a shim without the constant still works. */
-const TAB_GROUP_NONE = -1
-
 export async function refreshOpenTabs(): Promise<OpenTab[]> {
 	const chromeApi = getChrome()
 	if (!chromeApi?.tabs?.query) {
@@ -67,34 +67,37 @@ export async function refreshOpenTabs(): Promise<OpenTab[]> {
 		return []
 	}
 	try {
-		const tabs = await chromeApi.tabs.query({})
-		const open = tabs
-			.filter(
-				(tab): tab is chrome.tabs.Tab & { id: number; url: string } =>
-					tab.id !== undefined && isHttpUrl(tab.url),
-			)
-			.map((tab) => ({
-				id: tab.id,
-				windowId: tab.windowId,
-				index: tab.index ?? 0,
-				url: tab.url,
-				title: tab.title || tab.url,
-				active: Boolean(tab.active),
-				status: tab.status ?? 'complete',
-				// A tab the user has not grouped is `-1`; the record says `null`, because an id of -1
-				// is a sentinel rather than a group that happens to exist.
-				groupId: tab.groupId === undefined || tab.groupId === TAB_GROUP_NONE ? null : tab.groupId,
-				openerTabId: tab.openerTabId ?? null,
-				icon: tab.favIconUrl || null,
-				// Chrome 121+ reports it; older builds, and the test shim, do not.
-				lastAccessed: tab.lastAccessed ?? 0,
-			}))
-			.sort((a, b) => a.id - b.id)
+		// One mapper (`describeOpenTabs`), because `/proc/tabs` is a file the model compares
+		// between two reads: a tab that reads one way in the panel and another in the harness would
+		// be two answers to "which pages are open".
+		const open = describeOpenTabs(await chromeApi.tabs.query({}))
 		openTabsStore.set(open)
 		return open
 	} catch {
 		openTabsStore.set([])
 		return []
+	}
+}
+
+/**
+ * Refresh `openTabsStore` through the worker, for the one document that cannot read tabs.
+ *
+ * The harness has only `chrome.runtime`, so `/proc/tabs` — the listing that costs no permission
+ * and no grant — would otherwise be an empty directory in the document that runs the model. The
+ * worker answers with the same records this file builds, through the same mapper
+ * (`describeOpenTabs`), so a tab cannot read one way here and another there.
+ *
+ * Never throws: `/proc` is diagnostic context, and a worker that cannot answer leaves the last
+ * known list rather than failing the command that asked for it.
+ */
+export async function refreshOpenTabsRemotely(): Promise<OpenTab[]> {
+	try {
+		const tabs = (await callBackground({ type: 'tabs.list' })) as OpenTab[]
+		openTabsStore.set(tabs)
+		return tabs
+	} catch (error) {
+		console.debug('[lbai] could not read the open tabs from the worker', error)
+		return openTabsStore.get()
 	}
 }
 
@@ -240,7 +243,8 @@ export async function dismissPageAccess(): Promise<void> {
 	try {
 		await pageAccessDismissHandler()
 	} catch (error) {
-		console.warn('[lbai] could not withdraw the page request', error)
+		// Withdrawing a question is housekeeping, and the chat it was about is already gone.
+		console.debug('[lbai] could not withdraw the page request', error)
 	}
 }
 
@@ -301,10 +305,19 @@ export function requestApproval(
 ): Promise<boolean> {
 	if (signal?.aborted) return Promise.resolve(false)
 	return new Promise<boolean>((resolve) => {
+		/** Settled exactly once, by the user, a Stop or the deadline. */
+		const state: { done: boolean; timer?: ReturnType<typeof setTimeout> } = { done: false }
 		const settle = (approved: boolean) => {
+			if (state.done) return
+			state.done = true
+			clearTimeout(state.timer)
 			approvalsStore.set((current) => current.filter((entry) => entry.id !== toolCallId))
 			resolve(approved)
 		}
+		// A pause has a deadline (`core/run-pause.ts`): an approval nobody answers resolves as a
+		// denial, because a run parked for a day is indistinguishable from a hang. The denial is
+		// the actionable outcome — the model is told the tool did not run and can carry on.
+		state.timer = setTimeout(() => settle(false), RUN_PAUSE_TIMEOUT_MS)
 		approvalsStore.set((current) => [
 			...current.filter((entry) => entry.id !== toolCallId),
 			{ id: toolCallId, toolName, input, resolve: settle },
@@ -378,7 +391,9 @@ export async function connectLiveBridge(tabId: number): Promise<boolean> {
 	try {
 		return await installPageBridge(tabId, chatPageUrls())
 	} catch (error) {
-		console.warn('[lbai] could not leave the live bridge in the page', error)
+		// A page the extension may not script, or one that navigated mid-injection: the capture
+		// already happened and a later read just needs another click. Expected, not a defect.
+		console.debug('[lbai] could not leave the live bridge in the page', error)
 		return false
 	}
 }
@@ -407,7 +422,9 @@ export async function refreshTabBadge(tabId?: number): Promise<void> {
 	try {
 		await refreshTabBadgeInBrowser(tabId, chatPageUrls())
 	} catch (error) {
-		console.warn('[lbai] could not refresh the toolbar badge', error)
+		// A badge is cosmetic and a tab can close between two events, so this is routine. Below
+		// `warn`, because `chrome://extensions` → Errors lists warnings as extension defects.
+		console.debug('[lbai] could not refresh the toolbar badge', error)
 	}
 }
 
@@ -450,7 +467,9 @@ export async function readLivePage(url: string): Promise<{ page: CapturedPage; r
 		if (!result) return null
 		return { page: processExtraction(result), readAt: Date.now() }
 	} catch (error) {
-		console.warn('[lbai] could not read the page as it is now', error)
+		// The tab navigated or closed between the question and the read, which is the race the file
+		// exists to survive: the caller falls back to the frozen capture. Not a defect.
+		console.debug('[lbai] could not read the page as it is now', error)
 		return null
 	}
 }
@@ -472,7 +491,8 @@ export async function focusPage(tabId: number | undefined, url: string, conversa
 			void groupConversationTab(result.tabId, conversationId)
 		}
 	} catch (error) {
-		console.warn('[lbai] could not bring the page back on screen', error)
+		// A convenience that could not be provided: the page is still readable through the shell.
+		console.debug('[lbai] could not bring the page back on screen', error)
 	}
 }
 

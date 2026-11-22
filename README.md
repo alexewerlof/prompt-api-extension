@@ -189,7 +189,8 @@ Neither server runs the service worker: a change in `src/browser/background.ts` 
 `chrome://extensions`, or `npm run e2e:ext`.
 
 The side panel is a normal web page, so the e2e harness runs it with a small `chrome.*` shim and a recording fake
-server. See `AGENTS.md` for the architecture and the rules that keep it maintainable.
+server. `ARCHITECTURE.md` describes what the system is and why it is shaped that way; `AGENTS.md` is the operating
+manual for working in the repository.
 
 It also opens as a plain page: `http://localhost:4173/side-panel.html` boots the chat, the shell, the files and a link
 to Settings with no extension installed. Page capture is the one thing missing there — it needs a tab and a service

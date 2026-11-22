@@ -158,6 +158,8 @@ async function main() {
 	const ungrantedUrl = `http://ungranted.localhost:${fixture.port}/fixture`
 	const failures = []
 	const pageErrors = []
+	/** Every console line the first panel logged, so a boot fact can be asserted rather than guessed. */
+	const logs = []
 
 	try {
 		let { context, extensionId, worker } = await launch(profile)
@@ -166,6 +168,7 @@ async function main() {
 		const page = await context.newPage()
 		page.on('pageerror', (error) => pageErrors.push(error.message))
 		page.on('console', (message) => {
+			logs.push(message.text())
 			if (message.type() === 'error' && !EXPECTED_ERRORS.some((pattern) => pattern.test(message.text()))) {
 				failures.push(`console: ${message.text()}`)
 			}
@@ -198,6 +201,136 @@ async function main() {
 		)
 		assert.equal(pending.ok, true)
 		assert.ok(Array.isArray(pending.value.pages))
+
+		// 3b. The run host is a real offscreen document, and it booted. This is the one thing the
+		//     web harness cannot prove: `chrome.offscreen` exists only in a real extension, and an
+		//     offscreen document has no window to look at — so the worker's own probe is the test.
+		//     `harness.ensure` is idempotent, which is why asking here cannot create a second one.
+		const harness = await page.evaluate(() =>
+			chrome.runtime.sendMessage({ __lbai_rpc__: true, request: { type: 'harness.ensure' } }),
+		)
+		assert.equal(harness.ok, true, 'harness.ensure should answer')
+		// The document is created before its script runs, so a fresh profile may need a moment.
+		let host = harness.value
+		for (let attempt = 0; attempt < 50 && !host.running; attempt += 1) {
+			await new Promise((done) => setTimeout(done, 100))
+			host = (
+				await page.evaluate(() =>
+					chrome.runtime.sendMessage({ __lbai_rpc__: true, request: { type: 'harness.ensure' } }),
+				)
+			).value
+		}
+		assert.equal(host.running, true, `the harness document did not boot: ${JSON.stringify(host)}`)
+		assert.match(host.report.href, /harness\.html$/)
+		assert.equal(host.report.ready, true)
+		// It booted *with* a real session area. An offscreen document has only `chrome.runtime`, so
+		// `injected` is the proof that `/tmp`'s transport went through the worker's RPC rather than
+		// silently falling back to the in-memory map — which would make scratch look durable.
+		assert.equal(host.report.session, 'injected', `session area was ${host.report.session}`)
+		assert.equal(host.report.failure, undefined, `boot failed: ${host.report.failure}`)
+		// One document per profile: the second ensure must not have created another.
+		const contexts = await worker.evaluate(() =>
+			chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] }),
+		)
+		assert.equal(contexts.length, 1, 'exactly one offscreen document should exist')
+		// And it owns the run, which is the fact the whole migration turns on: this panel is a
+		// view, not the writer.
+		assert.equal(host.report.ownsLog, true, 'the harness document should claim the run')
+		assert.ok(
+			logs.some((line) => /run host: ready at .*owns the run/.test(line)),
+			`the panel did not attach to the host: ${JSON.stringify(logs.filter((line) => line.includes('run host')))}`,
+		)
+
+		// 3b2. The panel and the offscreen document share one `BroadcastChannel`, which is the
+		//      transport the migration chose *because* it works between two extension documents.
+		//      No worker, no `runtime.sendMessage` — the panel asks and the host answers.
+		const asked = await page.evaluate(
+			() =>
+				new Promise((resolve) => {
+					const channel = new BroadcastChannel('local-browser-ai:run')
+					const timer = setTimeout(() => {
+						channel.close()
+						resolve({ answered: false })
+					}, 5000)
+					channel.onmessage = (event) => {
+						const reply = event.data
+						if (!reply || reply.id !== 'ext-1') return
+						clearTimeout(timer)
+						channel.close()
+						resolve({ answered: true, value: reply.value })
+					}
+					channel.postMessage({ id: 'ext-1', command: { type: 'hello' } })
+				}),
+		)
+		assert.equal(asked.answered, true, 'the offscreen document did not answer the panel on the channel')
+		assert.ok(
+			asked.value && typeof asked.value.conversation?.id === 'string',
+			`the host should answer with a snapshot: ${JSON.stringify(asked.value)?.slice(0, 300)}`,
+		)
+
+		// 3c. The scratch area is shared, not per-document: a key written through the worker's RPC
+		//     (the path the harness takes) is visible to the panel's own `chrome.storage.session`,
+		//     and removed again. That is the whole contract `/tmp` rests on.
+		const scratch = await page.evaluate(async () => {
+			const written = await chrome.runtime.sendMessage({
+				__lbai_rpc__: true,
+				request: { type: 'storage.session.set', key: 'e2e:scratch', value: { text: 'hi' } },
+			})
+			const seen = (await chrome.storage.session.get('e2e:scratch'))['e2e:scratch']
+			const read = await chrome.runtime.sendMessage({
+				__lbai_rpc__: true,
+				request: { type: 'storage.session.get', key: 'e2e:scratch', fallback: null },
+			})
+			const listed = await chrome.runtime.sendMessage({
+				__lbai_rpc__: true,
+				request: { type: 'storage.session.entries', prefix: 'e2e:' },
+			})
+			await chrome.runtime.sendMessage({
+				__lbai_rpc__: true,
+				request: { type: 'storage.session.remove', key: 'e2e:scratch' },
+			})
+			const gone = (await chrome.storage.session.get('e2e:scratch'))['e2e:scratch']
+			return { written, seen, read, listed, gone }
+		})
+		assert.equal(scratch.written.ok, true)
+		assert.deepEqual(scratch.seen, { text: 'hi' }, 'the panel should see what the RPC wrote')
+		// The envelope wraps the typed result, which itself wraps the value: `get` answers
+		// `{ value }` so a caller's fallback survives the round trip.
+		assert.deepEqual(scratch.read.value, { value: { text: 'hi' } })
+		assert.equal(scratch.listed.value.entries.length, 1)
+		assert.equal(scratch.gone, undefined)
+
+		// 3d. The watchdog exists, and it is the thing that brings the host back. An alarm is the
+		//     only scheduler that survives a killed worker, so a document that vanished while
+		//     nobody was watching is repaired by it rather than staying gone for the session.
+		const alarm = await page.evaluate(async () => chrome.alarms.get('harness-watchdog'))
+		assert.ok(alarm, 'the harness watchdog alarm should be registered')
+		assert.ok(alarm.periodInMinutes > 0, 'the watchdog should be a periodic alarm')
+
+		// Destroy the document the way a crash would, and ask the path the alarm takes to rebuild
+		// it. `harness.ensure` is that path (`runHarnessWatchdog` calls the same `ensureHarness`),
+		// so this proves the recovery rather than merely the probe.
+		await page.evaluate(() => chrome.offscreen.closeDocument())
+		await page.waitForFunction(
+			async () => (await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] })).length === 0,
+			undefined,
+			{ timeout: 5000 },
+		)
+		const revived = await page.evaluate(() =>
+			chrome.runtime.sendMessage({ __lbai_rpc__: true, request: { type: 'harness.ensure' } }),
+		)
+		assert.equal(revived.ok, true)
+		let back = revived.value
+		for (let attempt = 0; attempt < 60 && !back.running; attempt += 1) {
+			await new Promise((done) => setTimeout(done, 100))
+			back = (
+				await page.evaluate(() =>
+					chrome.runtime.sendMessage({ __lbai_rpc__: true, request: { type: 'harness.ensure' } }),
+				)
+			).value
+		}
+		assert.equal(back.running, true, `the host was not recreated: ${JSON.stringify(back)}`)
+		assert.equal(back.report.session, 'injected')
 
 		const invalid = await page.evaluate(() =>
 			chrome.runtime.sendMessage({ __lbai_rpc__: true, request: { type: 'nope' } }),

@@ -22,8 +22,32 @@ describe('manifest', () => {
 
 	it('requests only the permissions the app uses', () => {
 		expect(new Set(manifest.permissions)).toEqual(
-			new Set(['sidePanel', 'scripting', 'activeTab', 'tabs', 'contextMenus', 'storage', 'search']),
+			new Set([
+				'sidePanel',
+				'scripting',
+				'activeTab',
+				'tabs',
+				'contextMenus',
+				'storage',
+				'search',
+				'offscreen',
+				'alarms',
+			]),
 		)
+	})
+
+	it('declares the offscreen document the run host lives in', () => {
+		// `chrome.offscreen` is the only host with a DOM and no lifetime cap, so it is where a
+		// run can outlive the panel (`ARCHITECTURE.md` §5). The permission is what lets the
+		// worker create that document; nothing else in the app uses it.
+		expect(manifest.permissions).toContain('offscreen')
+	})
+
+	it('declares the alarm that keeps the run host alive', () => {
+		// `chrome.alarms` is the only scheduling API that survives a killed service worker, so it
+		// is what re-creates a run host that vanished with nobody watching. A `setTimeout` in the
+		// worker is a promise Chrome breaks after 30 s idle.
+		expect(manifest.permissions).toContain('alarms')
 	})
 
 	it('reads tab URLs so Settings is opened once and then focused', () => {

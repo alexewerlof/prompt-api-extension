@@ -365,6 +365,21 @@
 	margin-top: var(--space-2);
 }
 
+/*
+ * The empty state's decisions: a row, not a column.
+ *
+ * A list of example prompts is read one line at a time, so `__examples` stacks. A choice between
+ * two actions is read as a pair, and two full-width buttons stacked read as two answers to two
+ * different questions. Wraps, because the panel can be narrow and the labels are sentences.
+ */
+.empty__actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+	margin-top: var(--space-2);
+}
+
 .empty__example {
 	text-align: left;
 	padding: var(--space-3) var(--space-4);

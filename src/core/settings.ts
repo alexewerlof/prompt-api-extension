@@ -435,8 +435,33 @@ export function thinkingForModel(provider: ProviderSettings, modelId: string): T
 	return provider.modelThinking?.[modelId] ?? DEFAULT_THINKING
 }
 
+/**
+ * The name a model is shown by: the label its server reported, else its id.
+ *
+ * One rule for every surface — the provider table, the picker's rows and the transcript's
+ * footer — because a model named by its friendly label in Settings and by its raw id in the
+ * panel reads as two different models to the person comparing the two lists. A server that
+ * reports a label usually derives it by dropping the publisher prefix, so the id is still the
+ * fact; `modelTitle` keeps both for a tooltip and for the row where both fit.
+ */
+export function modelLabel(provider: ProviderSettings | undefined, modelId: string): string {
+	const label = provider?.modelDetails?.find((model) => model.id === modelId)?.label
+	return label && label !== modelId ? label : modelId
+}
+
+/**
+ * The label and the id together, `Label (id)` — the row text the provider table draws, and the
+ * tooltip the picker and the meta row carry. A label is not unique on its own: a server that
+ * lists two quants of one repo labels both with the repo name, so the id is what names one.
+ */
+export function modelTitle(provider: ProviderSettings | undefined, modelId: string): string {
+	const label = modelLabel(provider, modelId)
+	return label === modelId ? modelId : `${label} (${modelId})`
+}
+
+/** The model that produced an answer, as the transcript names it. */
 export function describeModel(settings: AppSettings, ref: { providerId: string; modelId: string }): string {
 	const provider = getProvider(settings, ref.providerId)
 	if (!provider) return ref.modelId
-	return ref.modelId || provider.label
+	return modelLabel(provider, ref.modelId) || provider.label
 }

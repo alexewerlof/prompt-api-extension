@@ -2,6 +2,7 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import type { Dent, FsRevision, Inode } from '../../core/fs/types'
 import type { ChatEventRow, ChatHeader } from '../../core/log/events'
 import type { AppSettings, PageSnapshot, QueuedPrompt } from '../../core/types'
+import type { RunRow } from './runs'
 
 /**
  * The one database.
@@ -15,9 +16,16 @@ import type { AppSettings, PageSnapshot, QueuedPrompt } from '../../core/types'
  * for minutes — a tab queued for the panel that is about to open, an omnibox prompt, a tab
  * group id — and their whole contract is that they do not outlive the browser.
  *
- * There is **no migration**. Nothing has shipped, so a database written by an earlier build is
- * discarded and rebuilt rather than upgraded: one schema, no compatibility branches, and no
- * code that has to stay correct about a shape nothing can produce any more.
+ * There is **no migration**, and that means less than it used to. A schema change is normally
+ * *additive*, and an additive change keeps every row: a new store is created beside the old ones,
+ * so the providers, chats and captures a user already has survive it. Raising `RESET_BELOW` is the
+ * deliberate act of declaring a change breaking, and only a database below it is discarded and
+ * rebuilt — because a store whose shape changed holds rows this build cannot read, and rebuilding
+ * costs one function instead of permanent compatibility branches.
+ *
+ * The blanket version of that rule ("any version bump rebuilds everything") was expensive in the
+ * way that matters: adding the `runs` store in version 12 deleted a user's configured provider,
+ * who saw it as data the extension had lost.
  */
 
 interface PanelDatabase extends DBSchema {
@@ -42,6 +50,18 @@ interface PanelDatabase extends DBSchema {
 	queues: {
 		key: string
 		value: QueuedPrompt[]
+	}
+	/**
+	 * The state of a run, keyed by the conversation it belongs to.
+	 *
+	 * A run is the one thing a panel holds that a reload used to forget: which answer was
+	 * streaming, and whether it stopped at a bound and is waiting for the user. The rest of a
+	 * run is already in the log — this is the small fact the log cannot express, because "the
+	 * model is still working" and "the model asked for more budget" are not lines yet.
+	 */
+	runs: {
+		key: string
+		value: RunRow
 	}
 	/** Page snapshots, keyed by their id. */
 	pages: {
@@ -85,9 +105,11 @@ interface PanelDatabase extends DBSchema {
  * mount needed no pruning code. Version 10 drops the `memory` store, which held every saved
  * note as one document; notes are files in `~/memory` now. Version 11 rebuilds the tree without
  * the `local-browser-ai` segments in its XDG paths, so a profile from an earlier build does not
- * keep an app-shaped `~/.config/local-browser-ai` beside the system's `~/.config`.
+ * keep an app-shaped `~/.config/local-browser-ai` beside the system's `~/.config`. Version 12
+ * adds the `runs` store: a reload used to forget that an answer was still streaming or that it
+ * had stopped at a bound and was waiting for the user.
  */
-const DB_VERSION = 11
+const DB_VERSION = 12
 
 /** The row id of the settings document: there is exactly one. */
 export const APP_ROW = 'app'
@@ -106,23 +128,87 @@ function databaseName(): string {
 
 let databasePromise: Promise<IDBPDatabase<PanelDatabase>> | null = null
 
-/** The stores above, created in one place so there is no second list to keep true. */
-function createSchema(db: IDBPDatabase<PanelDatabase>): void {
-	const chats = db.createObjectStore('chats', { keyPath: 'id' })
-	chats.createIndex('by-updated', 'updatedAt')
-	const events = db.createObjectStore('events', { keyPath: ['conversationId', 'seq'] })
-	events.createIndex('by-conversation', 'conversationId')
-	db.createObjectStore('settings')
-	db.createObjectStore('queues')
-	const pages = db.createObjectStore('pages', { keyPath: 'id' })
-	pages.createIndex('by-conversation', 'conversationId')
-	const inodes = db.createObjectStore('inodes', { keyPath: 'id' })
-	inodes.createIndex('by-updated', 'updatedAt')
-	const dents = db.createObjectStore('dents', { keyPath: ['parent', 'name'] })
-	dents.createIndex('by-inode', 'inode')
-	const revisions = db.createObjectStore('revisions', { keyPath: ['inode', 'revision'] })
-	revisions.createIndex('by-inode', 'inode')
-	db.createObjectStore('meta')
+/**
+ * The part of an upgrade transaction this module uses.
+ *
+ * Narrow on purpose: the decision that matters — whether the user's rows are thrown away — can
+ * then be tested without an IndexedDB implementation, which the unit suite does not have.
+ */
+export interface SchemaHost {
+	readonly objectStoreNames: ArrayLike<string> & { contains(name: string): boolean }
+	createObjectStore(
+		name: string,
+		options?: { keyPath?: string | string[] },
+	): {
+		createIndex(name: string, keyPath: string): unknown
+	}
+	deleteObjectStore(name: string): void
+}
+
+/**
+ * The stores above, created in one place so there is no second list to keep true.
+ *
+ * Idempotent on purpose: it is run on a brand-new database and on one that is merely gaining a
+ * store, and in the second case everything it is asked to create already exists.
+ */
+function createSchema(db: SchemaHost): void {
+	if (!db.objectStoreNames.contains('chats')) {
+		const chats = db.createObjectStore('chats', { keyPath: 'id' })
+		chats.createIndex('by-updated', 'updatedAt')
+	}
+	if (!db.objectStoreNames.contains('events')) {
+		const events = db.createObjectStore('events', { keyPath: ['conversationId', 'seq'] })
+		events.createIndex('by-conversation', 'conversationId')
+	}
+	if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings')
+	if (!db.objectStoreNames.contains('queues')) db.createObjectStore('queues')
+	if (!db.objectStoreNames.contains('runs')) db.createObjectStore('runs')
+	if (!db.objectStoreNames.contains('pages')) {
+		const pages = db.createObjectStore('pages', { keyPath: 'id' })
+		pages.createIndex('by-conversation', 'conversationId')
+	}
+	if (!db.objectStoreNames.contains('inodes')) {
+		const inodes = db.createObjectStore('inodes', { keyPath: 'id' })
+		inodes.createIndex('by-updated', 'updatedAt')
+	}
+	if (!db.objectStoreNames.contains('dents')) {
+		const dents = db.createObjectStore('dents', { keyPath: ['parent', 'name'] })
+		dents.createIndex('by-inode', 'inode')
+	}
+	if (!db.objectStoreNames.contains('revisions')) {
+		const revisions = db.createObjectStore('revisions', { keyPath: ['inode', 'revision'] })
+		revisions.createIndex('by-inode', 'inode')
+	}
+	if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta')
+}
+
+/**
+ * The lowest database version that can be kept as it is.
+ *
+ * A schema change is normally **additive** — a new store or a new index — and is created beside
+ * what is already there, so the user's providers, chats and captures survive it. Raising this
+ * constant is the deliberate act of declaring a change *breaking*, and then every database below
+ * it is thrown away and rebuilt, which is the only thing the old "no migration" rule ever was.
+ *
+ * It exists because the blanket rule was wrong in the most expensive way: adding the `runs` store
+ * in version 12 rebuilt the database and deleted every saved provider, which the user then saw as
+ * "the provider I configured is gone". Version 12 is additive, so `RESET_BELOW` stays at 1 — only
+ * an empty (version 0) database is rebuilt, and rebuilding it is a no-op.
+ */
+const RESET_BELOW = 1
+
+/**
+ * Bring an existing database up to this build's schema.
+ *
+ * The only destructive branch is the one below `RESET_BELOW`, and it exists so a breaking change
+ * has somewhere to say so. Everything else is `createSchema`, which adds what is missing and
+ * touches nothing it finds.
+ */
+export function applyUpgrade(db: SchemaHost, oldVersion: number): void {
+	if (oldVersion > 0 && oldVersion < RESET_BELOW) {
+		for (const name of Array.from(db.objectStoreNames)) db.deleteObjectStore(name)
+	}
+	createSchema(db)
 }
 
 /**
@@ -135,11 +221,31 @@ function createSchema(db: IDBPDatabase<PanelDatabase>): void {
 export function panelDatabase(): Promise<IDBPDatabase<PanelDatabase>> | null {
 	if (typeof indexedDB === 'undefined') return null
 	databasePromise ??= openDB<PanelDatabase>(databaseName(), DB_VERSION, {
-		upgrade(db) {
-			// No migration: an older database is thrown away and rebuilt. Nothing has shipped, so
-			// there is no data to keep, and this is the whole of the compatibility story.
-			for (const name of Array.from(db.objectStoreNames)) db.deleteObjectStore(name)
-			createSchema(db)
+		upgrade(db, oldVersion) {
+			applyUpgrade(db, oldVersion)
+		},
+		/**
+		 * Another surface still holds the old version open, so this open is waiting for it.
+		 *
+		 * Worth a line, because the alternative is an open that never settles: every read falls back
+		 * to defaults and every write is silently kept in memory, which reads to the user as "my
+		 * provider was not saved" with nothing anywhere saying why.
+		 */
+		blocked() {
+			console.warn('[lbai] the database is waiting for another surface to close it')
+		},
+		/**
+		 * A newer build is opening the database. Let go of this connection so it can, and forget the
+		 * handle: a closed connection would fail every later read and write, so the next call opens
+		 * again — at the new version, with the schema the newer build created.
+		 */
+		blocking() {
+			const current = databasePromise
+			databasePromise = null
+			void current?.then((db) => db.close()).catch(() => undefined)
+		},
+		terminated() {
+			databasePromise = null
 		},
 	})
 	return databasePromise

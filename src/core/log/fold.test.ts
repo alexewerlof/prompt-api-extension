@@ -74,7 +74,7 @@ describe('foldChat', () => {
 		expect(call).toMatchObject({ type: 'tool-call', toolCallId: 'c1', state: 'complete', output: { ok: true } })
 	})
 
-	it('reports an unfinished answer as aborted, so a reopened chat has no typing indicator', () => {
+	it('reports an unfinished answer as interrupted, so a reopened chat has no typing indicator', () => {
 		const { header, events } = log(opening, userTurn, answer, {
 			type: 'part.appended',
 			messageId: 'a1',
@@ -84,7 +84,7 @@ describe('foldChat', () => {
 
 		const conversation = foldChat(header, events)
 
-		expect(conversation.messages[1]).toMatchObject({ status: 'aborted' })
+		expect(conversation.messages[1]).toMatchObject({ status: 'interrupted' })
 		expect(conversation.messages[1]?.parts).toHaveLength(1)
 	})
 

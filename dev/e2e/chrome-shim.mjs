@@ -121,9 +121,43 @@ export function chromeShim(config = {}) {
 		}
 	}
 
+	/**
+	 * The window this page stands for.
+	 *
+	 * `config.windowId` names it outright — that is how a scenario opens a second page in “another
+	 * window”. Without it the id is stable **per tab** (`sessionStorage` survives a reload), which
+	 * is what makes a reloaded page the same window while two tabs are two different ones.
+	 */
+	function currentWindowId() {
+		if (typeof config.windowId === 'number') return config.windowId
+		return stablePerPageId('lbai.test.window')
+	}
+
+	/**
+	 * The tab this page stands for. Like the window id: stable per tab, so a reload is still the
+	 * same tab, and two pages in one window are still two tabs.
+	 */
+	function currentTabId() {
+		if (typeof config.tab?.id === 'number') return config.tab.id
+		return stablePerPageId('lbai.test.tab')
+	}
+
+	/** A number that survives a reload of this tab. */
+	function stablePerPageId(key) {
+		try {
+			const existing = sessionStorage.getItem(key)
+			if (existing) return Number(existing)
+			const generated = 1 + Math.floor(Math.random() * 1_000_000)
+			sessionStorage.setItem(key, String(generated))
+			return generated
+		} catch {
+			return 1
+		}
+	}
+
 	const tab = {
 		id: config.tab?.id ?? 42,
-		windowId: config.tab?.windowId ?? 1,
+		windowId: config.tab?.windowId ?? currentWindowId(),
 		url: config.tab?.url ?? 'https://example.com/pricing',
 		title: config.tab?.title ?? 'Example Pricing',
 		favIconUrl: config.tab?.favIconUrl ?? '',
@@ -289,6 +323,12 @@ export function chromeShim(config = {}) {
 
 	async function handleRequest(request) {
 		switch (request.type) {
+			case 'harness.ensure': {
+				// The worker's answer, with the same two facts: a document can exist without having
+				// booted, and the panel waits for that one rather than taking the log from under it.
+				const exists = harnessPageOpen()
+				return { ok: true, value: { exists, running: exists } }
+			}
 			case 'page.pending': {
 				const pages = pendingPages
 				pendingPages = []
@@ -316,6 +356,26 @@ export function chromeShim(config = {}) {
 			}
 			case 'tab.info':
 				return { ok: true, value: tabsById().find((entry) => entry.id === request.tabId) ?? tab }
+			case 'tabs.list':
+				// `/proc/tabs` as the worker builds it, from the same fake tabs the panel reads.
+				return {
+					ok: true,
+					value: tabsById()
+						.filter((entry) => entry.url?.startsWith('http'))
+						.map((entry) => ({
+							id: entry.id,
+							windowId: entry.windowId,
+							index: entry.index ?? 0,
+							url: entry.url,
+							title: entry.title || entry.url,
+							active: Boolean(entry.active),
+							status: entry.status ?? 'complete',
+							groupId: entry.groupId === undefined || entry.groupId === -1 ? null : entry.groupId,
+							openerTabId: entry.openerTabId ?? null,
+							icon: entry.favIconUrl || null,
+							lastAccessed: entry.lastAccessed ?? 0,
+						})),
+				}
 			case 'tab.extract': {
 				if (config.denyExtraction) {
 					return {
@@ -420,6 +480,48 @@ export function chromeShim(config = {}) {
 		onUpdated: inertEvent(),
 	}
 
+	/**
+	 * A stand-in for the offscreen document.
+	 *
+	 * `chrome.offscreen` exists only in an extension, and the run host is a page — so a scenario
+	 * that wants one opens `harness.html` as a second page in this context (`config.harness`) and
+	 * this registry is the marker that lets the panel's own probe answer "yes". The page really is
+	 * open and really shares the database and the `BroadcastChannel`; only the creation call is
+	 * simulated, because a page cannot open another page.
+	 *
+	 * `localStorage` rather than the harness's own store, because the marker has to be visible to
+	 * *both* documents, and it must disappear when the page closes rather than with a reload.
+	 */
+	const HARNESS_MARK = `lbai:harness:${config?.dbName ?? 'default'}`
+	if (location.pathname.endsWith('/harness.html')) {
+		try {
+			localStorage.setItem(HARNESS_MARK, String(Date.now()))
+		} catch {
+			// A storage-disabled context still has the channel, which is what matters.
+		}
+		// A closed document is a gone document: the marker has to go with the page, or the probe
+		// would keep reporting a host that no longer exists — the exact lie `hasDocument` must not
+		// tell. `pagehide` covers a close, a reload and a crash alike.
+		addEventListener('pagehide', () => {
+			try {
+				if (localStorage.getItem(HARNESS_MARK) !== null) localStorage.removeItem(HARNESS_MARK)
+			} catch {
+				// ignore
+			}
+		})
+	}
+	function harnessPageOpen() {
+		try {
+			return localStorage.getItem(HARNESS_MARK) !== null
+		} catch {
+			return false
+		}
+	}
+
+	/** Alarms: enough for a caller to register one and for a scenario to read it back. */
+	const alarms = new Map()
+	const alarmListeners = []
+
 	globalThis.chrome = {
 		runtime: {
 			id: 'harness',
@@ -442,6 +544,57 @@ export function chromeShim(config = {}) {
 			onInstalled: inertEvent(),
 			connect() {
 				throw new Error('chrome.runtime.connect is not available in the harness')
+			},
+			/**
+			 * The context list the run host's own probe reads.
+			 *
+			 * Answered from the marker, so an ordinary page reports that an offscreen document
+			 * exists exactly when a scenario opened one — which is the fact the panel and the worker
+			 * would both read in an extension.
+			 */
+			async getContexts(query) {
+				const wantsOffscreen = (query?.contextTypes ?? []).includes('OFFSCREEN_DOCUMENT')
+				if (wantsOffscreen && harnessPageOpen())
+					return [{ contextType: 'OFFSCREEN_DOCUMENT', documentUrl: 'harness.html' }]
+				return []
+			},
+		},
+		offscreen: {
+			async hasDocument() {
+				return harnessPageOpen()
+			},
+			async createDocument() {
+				throw new Error('chrome.offscreen.createDocument can only be simulated by opening harness.html')
+			},
+			async closeDocument() {
+				try {
+					localStorage.removeItem(HARNESS_MARK)
+				} catch {
+					// ignore
+				}
+			},
+		},
+		alarms: {
+			async get(name) {
+				return alarms.get(name)
+			},
+			async getAll() {
+				return [...alarms.values()]
+			},
+			async create(name, info) {
+				alarms.set(name, { name, periodInMinutes: info?.periodInMinutes, scheduledTime: Date.now() })
+			},
+			async clear(name) {
+				return alarms.delete(name)
+			},
+			onAlarm: {
+				addListener(listener) {
+					alarmListeners.push(listener)
+				},
+				removeListener(listener) {
+					const index = alarmListeners.indexOf(listener)
+					if (index >= 0) alarmListeners.splice(index, 1)
+				},
 			},
 		},
 		storage: {
@@ -591,6 +744,17 @@ export function chromeShim(config = {}) {
 			},
 		},
 		windows: {
+			/**
+			 * Which window this page stands for.
+			 *
+			 * The app keys its remembered chat and its chat claim by window, so a scenario that opens
+			 * two pages has to be able to say “this one is another window”. `config.windowId` does
+			 * that; without it the id is stable per tab (sessionStorage survives a reload), which is
+			 * what lets a reloaded page be recognised as the same window.
+			 */
+			async getCurrent() {
+				return { id: currentWindowId() }
+			},
 			create: async () => ({ tabs: [{ id: 999 }] }),
 			async update(id, props) {
 				focusedWindows.push({ id, ...props })
@@ -611,6 +775,14 @@ export function chromeShim(config = {}) {
 			},
 		},
 		tabs: {
+			/**
+			 * The tab this document is in, as Chrome answers it for an extension page opened as a
+			 * tab. A side panel has none — the real API resolves `undefined` there — which is why
+			 * the app treats "no tab" as "the window is my place".
+			 */
+			async getCurrent() {
+				return { id: currentTabId() }
+			},
 			// The attached tab first, then whatever the scenario says is already open.
 			async query(queryInfo = {}) {
 				const all = tabsById()

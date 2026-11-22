@@ -49,7 +49,7 @@ is what matters, and it is the shape that all four rules protect.
 
 ## The model on the box
 
-Five properties of a local deployment decide more than any of the costs above, and none of
+Six properties of a local deployment decide more than any of the costs above, and none of
 them is visible in the code:
 
 - **The advertised window is not the usable one.** An id that claims 131k is usually native
@@ -59,6 +59,22 @@ them is visible in the code:
   the wrong section, not like an error. So the catalog figure is a guess, the user's
   override is the fact, and a bug report that omits the server's `--ctx-size` is not yet a
   diagnosis.
+- **The server is down and up at any moment, and both are normal.** Nobody runs llama.cpp as
+  a system service: it is started when the user wants it, stopped when they are done, absent
+  when the machine boots, restarting after an update, and busy loading a model for the first
+  minute of its life. So "unreachable" is a state of the world, not a fault in the harness —
+  and it must be designed as one, on three levels. **It must not throw through the host**:
+  no unhandled rejection, no failure that leaks past the turn. **It must not look like a
+  defect**: `chrome://extensions` → Errors collects console **warnings as well as** errors
+  for extension contexts, so a `console.warn` about a provider is a screenshot of "the
+  extension is broken" in a build behaving exactly as designed; an expected condition logs
+  at `debug`, if at all. **It must not be sticky**: the report is one sentence in the
+  transcript naming the endpoint and saying it may be temporary, the run ends cleanly so the
+  composer takes the next prompt, and the next call works once the server is back at the
+  address the chat already holds — no reload, no re-adding the provider, no retry counter and
+  no cached failure. Design every provider call, model discovery, compaction and MCP connect
+  against a server that can disappear mid-run, and test it by starting the server again on
+  the same port (`49-provider-down`).
 - **Thinking is generation, not free capacity.** At 10-20 tokens/s a two-thousand-token
   reasoning trace is two minutes before the first word of the answer. A reasoning-capable
   model is a cost flag as much as a feature flag, `maxOutputTokens` is what ends a thinking

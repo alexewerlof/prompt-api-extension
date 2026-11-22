@@ -10,15 +10,19 @@ import {
 	compactNow,
 	conversationStore,
 	createConversation,
+	dismissInterrupted,
 	ensureChatId,
 	flushPersistence,
+	interruptedStore,
 	newChat,
 	PENDING_CHAT_ID,
 	openConversation,
 	queuePausedStore,
 	restoreLastConversation,
 	resumeQueue,
+	runLimitStore,
 	runStore,
+	takeOverChat,
 } from './chat'
 import {
 	clearConversations,
@@ -29,6 +33,8 @@ import {
 	savePage,
 } from './database'
 import { loadChatHeader, writeChatLog } from './db/chats'
+import { readRun, writeRun } from './db/runs'
+import { chatLockStore } from './chat-claim'
 import { clearOpenChatId, readOpenChatId, writeOpenChatId } from './panel-state'
 import { bindPages, pagesStore } from './pages'
 import { bindPageAccessDismiss } from './browser'
@@ -507,5 +513,211 @@ describe('chat ids', () => {
 
 		const stat = await directoryOf(conversationStore.get().id)
 		expect(stat.type).toBe('dir')
+	})
+})
+
+describe('a run whose host died', () => {
+	beforeEach(async () => {
+		await flushPersistence()
+		await clearConversations()
+		localStorage.clear()
+		commit(createConversation(null, createId('chat')))
+		bindPages([])
+		bindQueue(conversationStore.get().id)
+		await clearOpenChatId()
+		interruptedStore.set(null)
+		runLimitStore.set(null)
+	})
+
+	/** A chat whose log ends mid-answer, exactly as a killed panel leaves it. */
+	async function halfAnswered(): Promise<Conversation> {
+		const stored = savedChat('Half an answer', [message('hello', 1_000)])
+		stored.messages = [
+			...stored.messages,
+			{
+				id: 'msg-answer',
+				role: 'assistant',
+				parts: [{ type: 'text', text: 'half a sentence' }],
+				createdAt: 2_000,
+				status: 'streaming',
+			},
+		]
+		await writeChatLog(stored)
+		await writeOpenChatId(stored.id)
+		return stored
+	}
+
+	it('offers to continue an answer that was still streaming', async () => {
+		const stored = await halfAnswered()
+		await writeRun({ conversationId: stored.id, status: 'running', messageId: 'msg-answer', updatedAt: 3_000 })
+
+		await restoreLastConversation()
+
+		// The row is the question, so it outlives the panel that asked it and says which answer
+		// to pick up. Without it the offer pointed at nothing and the only way back was Regenerate.
+		expect(interruptedStore.get()).toEqual({ messageId: 'msg-answer' })
+		// The fold says `interrupted`, not `aborted`: the user never pressed Stop, so Continue is
+		// a legitimate offer (`core/run-pause.ts`).
+		expect(conversationStore.get().messages.at(-1)?.status).toBe('interrupted')
+		expect(await readRun(stored.id)).toBeTruthy()
+	})
+
+	it('names the question the run was waiting on when it died', async () => {
+		const stored = await halfAnswered()
+		await writeRun({
+			conversationId: stored.id,
+			status: 'paused',
+			messageId: 'msg-answer',
+			pause: { kind: 'approval', toolCallId: 'call_1', toolName: 'read_page' },
+			updatedAt: 3_000,
+		})
+
+		await restoreLastConversation()
+
+		expect(interruptedStore.get()).toEqual({
+			messageId: 'msg-answer',
+			pause: { kind: 'approval', toolCallId: 'call_1', toolName: 'read_page' },
+		})
+	})
+
+	it('brings a bound back as the same question, not as an interruption', async () => {
+		const stored = await halfAnswered()
+		await writeRun({
+			conversationId: stored.id,
+			status: 'paused',
+			messageId: 'msg-answer',
+			pause: { kind: 'run-limit', limit: { kind: 'steps', limit: 2 } },
+			updatedAt: 3_000,
+		})
+
+		await restoreLastConversation()
+
+		expect(runLimitStore.get()).toEqual({ kind: 'steps', limit: 2 })
+		expect(interruptedStore.get()).toBeNull()
+	})
+
+	it('spends the row when the offer is dismissed, and drops one with nothing to continue', async () => {
+		const stored = await halfAnswered()
+		await writeRun({ conversationId: stored.id, status: 'running', messageId: 'msg-answer', updatedAt: 3_000 })
+		await restoreLastConversation()
+		expect(interruptedStore.get()).not.toBeNull()
+
+		dismissInterrupted()
+		expect(interruptedStore.get()).toBeNull()
+		expect(await readRun(stored.id)).toBeUndefined()
+
+		// A row naming a message the transcript does not hold is dropped rather than offered: a
+		// Continue that points at nothing is a button that does nothing.
+		await writeRun({ conversationId: stored.id, status: 'running', messageId: 'msg-gone', updatedAt: 4_000 })
+		// A second boot is a fresh document on a fresh chat, which is when the row is read.
+		// `commit` remembers the chat it is given, so the remembered id is put back afterwards.
+		commit(createConversation(null, createId('chat')))
+		await writeOpenChatId(stored.id)
+		await restoreLastConversation()
+		expect(interruptedStore.get()).toBeNull()
+		expect(await readRun(stored.id)).toBeUndefined()
+	})
+})
+
+describe('taking over a chat another window was running', () => {
+	beforeEach(async () => {
+		await flushPersistence()
+		await clearConversations()
+		localStorage.clear()
+		commit(createConversation(null, createId('chat')))
+		bindPages([])
+		bindQueue(conversationStore.get().id)
+		await clearOpenChatId()
+		interruptedStore.set(null)
+		runLimitStore.set(null)
+	})
+
+	/**
+	 * A chat whose log has moved on while this window was holding a copy of it.
+	 *
+	 * That is what a lost claim leaves behind: the in-memory conversation is a snapshot from before
+	 * the other window wrote anything, and the log is the truth.
+	 */
+	async function diverged(): Promise<Conversation> {
+		const stored = savedChat('Shared chat', [message('hello', 1_000)])
+		await writeChatLog(stored)
+		// This window holds the old copy: one user turn, no answer.
+		commit(savedChat('Shared chat', [message('hello', 1_000)]))
+		// The other window regenerated: the log now has a user turn and an unfinished answer.
+		const answer: ChatMessage = {
+			id: 'msg-new',
+			role: 'assistant',
+			parts: [{ type: 'text', text: 'three steps in' }],
+			createdAt: 2_000,
+			status: 'interrupted',
+		}
+		await writeChatLog({ ...stored, messages: [...stored.messages, answer] })
+		return stored
+	}
+
+	it('re-reads the log instead of showing its own stale copy', async () => {
+		const stored = await diverged()
+		chatLockStore.set({ conversationId: stored.id, title: 'Shared chat', lost: true })
+
+		await takeOverChat()
+
+		// The whole point: the id was already on screen, and the old shortcut kept the stale copy —
+		// the log said three steps while the screen said one, and neither looked wrong.
+		expect(conversationStore.get().messages).toHaveLength(2)
+		expect(conversationStore.get().messages[1]?.parts).toEqual([{ type: 'text', text: 'three steps in' }])
+		expect(chatLockStore.get()).toBeNull()
+	})
+
+	it('offers Continue for an answer the handover left unfinished', async () => {
+		const stored = await diverged()
+		chatLockStore.set({ conversationId: stored.id, title: 'Shared chat', lost: true })
+
+		await takeOverChat()
+
+		// No `runs` row: the other window cleared it when its run was stopped. The fold is the
+		// authority on "this answer never finished", so the offer needs no row to exist.
+		expect(interruptedStore.get()).toEqual({ messageId: 'msg-new' })
+	})
+
+	it('keeps a dismissed offer dismissed', async () => {
+		const stored = await diverged()
+		chatLockStore.set({ conversationId: stored.id, title: 'Shared chat', lost: true })
+		await takeOverChat()
+		expect(interruptedStore.get()).not.toBeNull()
+
+		dismissInterrupted()
+		expect(interruptedStore.get()).toBeNull()
+
+		// A reload is a fresh document on a fresh chat, so the restore really reads the chat back.
+		// (It short-circuits when the chat is already open, which would hide the answer.)
+		await flushPersistence()
+		commit(createConversation(null, createId('chat')))
+		await writeOpenChatId(stored.id)
+		await restoreLastConversation()
+
+		// The message stays `interrupted` in the fold for ever — it is a fact — so the dismissal is
+		// recorded, or every reload would ask the same question again. It also means the record, not
+		// the transcript, is what makes "answered" true, which is far from obvious.
+		expect(conversationStore.get().messages.at(-1)?.status).toBe('interrupted')
+		expect(interruptedStore.get()).toBeNull()
+	})
+
+	it('does not offer Continue for an answer the user stopped', async () => {
+		const stored = savedChat('Stopped chat', [message('hello', 1_000)])
+		const stopped: ChatMessage = {
+			id: 'msg-stopped',
+			role: 'assistant',
+			parts: [{ type: 'text', text: 'as far as it got' }],
+			createdAt: 2_000,
+			status: 'aborted',
+		}
+		await writeChatLog({ ...stored, messages: [...stored.messages, stopped] })
+		commit(savedChat('Stopped chat', [message('hello', 1_000)]))
+		chatLockStore.set({ conversationId: stored.id, title: 'Stopped chat', lost: true })
+
+		await takeOverChat()
+
+		// `aborted` is the user's own Stop: there is nothing to offer, and `continueRun` refuses it.
+		expect(interruptedStore.get()).toBeNull()
 	})
 })

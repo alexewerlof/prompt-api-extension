@@ -25,6 +25,9 @@ export default defineConfig({
 				settings: fileURLToPath(new URL('settings.html', import.meta.url)),
 				'markdown-view': fileURLToPath(new URL('markdown-view.html', import.meta.url)),
 				files: fileURLToPath(new URL('files.html', import.meta.url)),
+				// The run host: loaded by `chrome.offscreen`, so it is a page with no surface. It is
+				// registered here because this is the one list of pages the build knows.
+				harness: fileURLToPath(new URL('harness.html', import.meta.url)),
 				// The component gallery: deployed and unlinked, so the look of the kit can be
 				// inspected in a browser instead of in the built extension (see src/ui/AGENTS.md).
 				ui: fileURLToPath(new URL('ui.html', import.meta.url)),
