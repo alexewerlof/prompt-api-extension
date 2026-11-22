@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, ListChecks } from 'lucide-react'
 import type { ChatMessage } from '../../core/types'
 import { describeSteps, type StepPart } from '../../core/steps'
 import { approvalsStore, toolTabsStore } from '../../state/browser'
-import { stepLimitStore } from '../../state/chat'
+import { runLimitStore } from '../../state/chat'
 import { attachedPageOf } from '../tool-display'
 import { useStore } from '../useStore'
 import { ReasoningBlock } from './ReasoningBlock'
@@ -32,7 +32,7 @@ export function StepsGroup({
 }) {
 	const approvals = useStore(approvalsStore)
 	const toolTabs = useStore(toolTabsStore)
-	const stepLimit = useStore(stepLimitStore)
+	const runLimit = useStore(runLimitStore)
 	// `null` follows the run: open while it streams or while a row needs an answer, folded
 	// once it is done. A click pins the choice, so what the user opened stays open.
 	const [pinned, setPinned] = useState<boolean | null>(null)
@@ -47,7 +47,7 @@ export function StepsGroup({
 	const needsInteraction =
 		waitingApproval ||
 		waitingPage ||
-		(isLast && stepLimit !== null) ||
+		(isLast && runLimit !== null) ||
 		message.status === 'error' ||
 		message.status === 'aborted'
 	// One lone reasoning row is not a group: it is already the whole answer's thinking, and

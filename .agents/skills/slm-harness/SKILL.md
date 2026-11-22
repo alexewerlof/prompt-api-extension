@@ -11,7 +11,8 @@ description: >
   many tokens, or whether to add a vector index, an embeddings model, or a summarizing call.
   Load it before adding a tool, before adding a settings field that changes the prompt,
   before changing anything a previous turn already sent, and before designing UI that shows
-  model progress.
+  model progress. Also load it when a run repeats the same call, reads without ever answering,
+  or emits `<tool_call>` as prose.
 ---
 
 # Building for small local models
@@ -84,6 +85,16 @@ them is visible in the code:
   is configured for — its `--help`, its `/props`-style endpoint, or its startup log — instead of
   assuming a default; the flag names here have been renamed more than once. Shapes, readings and
   a dated snapshot are in `references/kv-cache.md`.
+- **A stuck model sounds exactly like a thinking one.** Small models repeat the same tool call,
+  re-read a section they already have, or alternate two commands until something stops them;
+  nothing in the output marks the difference, and at 10-20 tokens/s an hour of it looks like
+  patience from the outside. No amount of prompt wording reliably ends such a loop, so the
+  harness bounds every run by steps **and** by wall-clock time — the time counted from the
+  first token, since loading a model is not the agent working. Turning either bound off is a
+  decision with a warning attached, not a preference: the loop has no other end, and the bill
+  for leaving it running is electricity rather than a slower answer. Those bounds are the last
+  line, not the first: the guards in the next section are what usually ends a loop, and they
+  end it without spending a model call.
 
 And one limit that is not about the server: **it counts nothing.** Arithmetic, dates, totals
 and "how many sections" are guesses dressed as answers. That rule is already in the code —
@@ -93,6 +104,53 @@ was computed by the harness or it is not trustworthy.
 None of these belong in the catalog as prose. Which ids reason and what window they claim is
 a `src/providers/catalog.ts` row with a user override, because a fact that ships inside a
 skill ages into a wrong prompt budget.
+
+## Loops, and what ends them
+
+Every agent here is one bad turn away from a loop, and from the outside a loop is
+indistinguishable from hard work: the same call, the same section, the same two commands
+alternating. Five shapes account for almost all of it, and each has a deterministic answer that
+costs no model call.
+
+| Shape                  | What it looks like                                              | What ends it                                                             |
+| ---------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Narrow attention       | Re-reads a chunk it already has; forgets the goal at ~6k-8k     | Structure, not text: the frozen block, one `toc -s`, `[SESSION_STATE]`    |
+| Tool-call desync       | Raw `<tool_call>` or fenced JSON arrives as the answer          | Stop, not a call: the stop guard re-asks once and names the tools         |
+| Read-only paralysis    | `ls`, `grep`, `toc`, `cat`, then never an answer                | Discovery tools are pruned from the request after four read-only steps    |
+| No-op oscillation      | `A -> B -> A` on one target, or paraphrases that revert         | Result hashes: `[CYCLE_DETECTED]` and a tool-free turn; 3-gram Jaccard     |
+| Reasoning spiral       | `<think>` grows past the output cap and nothing is answered     | A client-side reasoning budget cuts the step and demands the answer       |
+
+Three rules make this safe to ship.
+
+- **Per run, in memory, thrown away.** The state is strings, numbers and `Map`s on the run's
+  own closure. Never a store, never IndexedDB, never a settings field: a guard that outlived
+  its run would be a second transcript to keep true, and the next chat would inherit a grudge.
+- **A trip is a nudge, not a failure.** The guard changes what the next request offers, or
+  prefixes one line to one tool result, and the turn continues. The only hard stop is still
+  the step and time bound, and both end in a question rather than an error.
+- **One sentence the model can act on.** `[DUPLICATE_BLOCKED …]`, `[CYCLE_DETECTED …]`,
+  `[EMPTY_RESULT …]` say what happened and what to do instead. A guard that reports itself
+  without a next action costs a step and teaches nothing.
+
+**What this harness can and cannot reach.** We speak the OpenAI-compatible payload and read the
+client-side stream; we do not own `llama.cpp`'s flags, its grammar or its sampler. So a
+reasoning budget is decided while reading deltas, not with a `--reasoning-budget` flag, and
+repetition is detected on the text we receive (a unit of at least 24 characters, three times
+in a row) rather than on token probabilities we are never shown. Never design a guard that
+assumes logits, a GBNF grammar or a server-side hook.
+
+**This harness has one write, so the edit guards read results.** `remember` is the only
+mutating tool; there is no file editor, and `shell` is read-only. The oscillation and no-op
+checks therefore apply to repeated *results* for one target (`toc` then `head` of the same
+file, two reads of the same page), which is where a read-only agent's version of "nothing
+changed" shows up.
+
+**The thresholds are a budget, not a truth.** ~6k-8k of effective attention, 24,000 characters
+of outbound prompt, 2,500 characters per tool result, ~1,500 tokens of reasoning: each is a
+constant with a reason, because the advertised window is not the usable one and a context that
+claims 131k degrades long before it truncates. Retune against a capture and a real run, never
+against a model card. The table of constants, the hook points and the exact wording live in
+`references/loop-guards.md`.
 
 ## The four invariants
 
@@ -215,7 +273,7 @@ not a bug to patch ad hoc:
 | The model has no tool support                             | Refuse the page add outright; an outline the model cannot expand is worse than a clear "this model cannot read pages" |
 | Emits malformed tool arguments                            | Report a structured, retryable error naming the parameter; the step ends, the turn does not                      |
 | Guesses across several pages                              | Require an explicit handle as soon as more than one page is attached; ambiguity is a question, not a heuristic |
-| Loops within a run                                        | Bound the steps per run and let the loop end with what it has; a stopped run is better than a spinning one     |
+| Loops within a run                                        | Bound the steps **and** the time per run, and end with what it has; a stopped run beats a spinning one |
 | Answers from a summary as if it were the source           | Summaries say they are summaries, and page handles survive compaction so the model can go back                 |
 | Fast alone, slow beside another chat                      | One cache serves every client. Ask how many chats the server has and what parallelism it started with, before rewriting the prompt |
 
@@ -232,6 +290,9 @@ in the change description or do not do it.
 - Summarizing tool or MCP output before the model sees it. Deterministic clip, then let the
   model narrow.
 - Stuffing the whole page "just this once" because the section split looked awkward.
+- Removing a run bound because it interrupted a legitimate answer. Both bounds end in a
+  question, not a failure: raise the number, and leave the switch on. A harness with no bound
+  has no answer to a model that loops, and what it spends is hours of electricity.
 - Rendering a whole-run spinner, or a progress bar for an invisible pipeline. The user should
   see which action is happening and where it is blocked.
 - Adding a tool whose result is a handle with no text when the model cannot read the handle.
@@ -239,6 +300,12 @@ in the change description or do not do it.
 - Fanning out to the same model to save wall time — a second chat, a concurrent side question,
   a parallel tool loop. Every sequence draws from one KV cache, so the work is not free and the
   user's own answer pays for it. Queue it, or give it a different model process.
+- Adding a loop detector that needs a model, an embedding index or a classifier. A hash, a
+  repeated substring and a 3-gram overlap answer the same question for nothing, and a second
+  model call shares the one cache with the answer the user is waiting for.
+- Persisting loop state so a later run can "remember" its loop, or retrying a cut stream more
+  than once. One retry with a firmer sampler is a recovery; the second is the loop with extra
+  steps.
 - Bumping a provider or SDK in isolation: the adapters pin a shared provider runtime, and a
   half-upgraded family silently nests a second copy.
 
@@ -270,3 +337,5 @@ Read the one that matches the change; they hold the depth this file deliberately
   recovery from bad tool calls.
 - `references/latency-ux.md` — what to surface during thinking and acting, wording, states,
   and how to show a truncation or a stall honestly.
+- `references/loop-guards.md` — the loop taxonomy's implementation: constants, the four hook
+  points, the exact directive strings, and what a guard may and may not promise.

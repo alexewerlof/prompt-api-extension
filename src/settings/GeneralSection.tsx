@@ -1,16 +1,21 @@
 import { useEffect, useState } from 'react'
 import type { AppSettings } from '../core/types'
 import { formatBytes } from '../core/util'
+import { MAX_RUN_SECONDS, MIN_RUN_SECONDS, describeRunLimitWarning, formatRunLimitSeconds } from '../core/run-limit'
 import { clearConversations, storageEstimate } from '../state/database'
 import { updateSettings } from '../state/settings'
 import { getManifest, openFiles } from '../platform/chrome'
-import { RangeField } from './fields'
+import { Notice } from '../app/components/Notice'
+import { SwitchRangeField } from './fields'
 import { SettingsCard } from './SettingsCard'
 
 export function GeneralSection({ settings }: { settings: AppSettings }) {
 	const [estimate, setEstimate] = useState<{ usage: number; quota: number } | null>(null)
 	const [cleared, setCleared] = useState(false)
 	const manifest = getManifest()
+	// A sentence about the current switches, not a stored one: it appears and disappears with the
+	// setting that makes it true, so a dismissed warning cannot outlive the decision behind it.
+	const limitWarning = describeRunLimitWarning(settings.context)
 
 	useEffect(() => {
 		void storageEstimate().then(setEstimate)
@@ -21,21 +26,40 @@ export function GeneralSection({ settings }: { settings: AppSettings }) {
 		setCleared((value) => !value)
 	}
 
+	const updateContext = (patch: Partial<AppSettings['context']>) =>
+		updateSettings((current) => ({ ...current, context: { ...current.context, ...patch } }))
+
 	return (
 		<div className="section">
-			<SettingsCard title="Tool Calls">
-				<RangeField
-					label="Maximum tool steps per answer"
+			<SettingsCard
+				title="Run limits"
+				hint="A small model can get stuck in a tool loop. Either bound stops it and asks before spending another budget."
+			>
+				<SwitchRangeField
+					label="Step limit"
+					hint="Model calls before the answer stops."
+					checked={settings.context.stepLimitEnabled}
 					min={1}
 					max={20}
 					step={1}
 					value={settings.context.maxToolSteps}
 					format={(value) => String(value)}
-					onChange={(maxToolSteps) =>
-						updateSettings((current) => ({ ...current, context: { ...current.context, maxToolSteps } }))
-					}
-					hint="Each step is one model call plus the tool calls it requested. Continue on an answer spends another run."
+					onChange={(maxToolSteps) => updateContext({ maxToolSteps })}
+					onCheck={(stepLimitEnabled) => updateContext({ stepLimitEnabled })}
 				/>
+				<SwitchRangeField
+					label="Time limit"
+					hint="From the first token; approvals do not count."
+					checked={settings.context.timeLimitEnabled}
+					min={MIN_RUN_SECONDS}
+					max={MAX_RUN_SECONDS}
+					step={10}
+					value={settings.context.maxRunSeconds}
+					format={formatRunLimitSeconds}
+					onChange={(maxRunSeconds) => updateContext({ maxRunSeconds })}
+					onCheck={(timeLimitEnabled) => updateContext({ timeLimitEnabled })}
+				/>
+				{limitWarning && <Notice tone="warn">{limitWarning}</Notice>}
 			</SettingsCard>
 
 			<SettingsCard title="Data">

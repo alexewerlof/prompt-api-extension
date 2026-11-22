@@ -152,6 +152,55 @@
 	width: 240px;
 }
 
+/* A setting whose switch belongs beside its name and whose amount belongs under it: two rows,
+   two columns — the label and the hint in one, the switch and its slider in the other. The
+   controls stack on the trailing edge, so the slider ends under the switch that owns it, and
+   the hint stays under the name it explains. Four rows become two without either control
+   drifting away from the words it belongs to. */
+.field--split {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	column-gap: var(--space-6);
+	row-gap: var(--space-1);
+}
+
+.field--split > .field__label,
+.field--split > .field__hint {
+	grid-column: 1;
+	min-width: 0;
+}
+
+.field--split > .field__label {
+	grid-row: 1;
+}
+
+/* Placed explicitly rather than auto-flowed: a hint is optional, and a missing one must not
+   slide the slider up into its row. */
+.field--split > .field__hint {
+	grid-row: 2;
+}
+
+.field--split > .switch {
+	grid-column: 2;
+	grid-row: 1;
+	justify-self: end;
+}
+
+.field--split > .range {
+	grid-column: 2;
+	grid-row: 2;
+	width: 200px;
+}
+
+/* The track ends exactly under the switch, so the two controls read as one column: the value
+   moves to the track's other side, where a number cannot push the slider off its edge. */
+.field--split > .range > .range__value {
+	order: -1;
+	min-width: 0;
+	text-align: left;
+}
+
 .field--stacked {
 	flex-direction: column;
 	align-items: stretch;

@@ -1,7 +1,15 @@
 import { useState } from 'react'
 import { ChevronDown, Plus, RefreshCw, Settings, Trash2 } from 'lucide-react'
 import { Checkbox } from '../../app/components/Checkbox'
-import { SelectField, Switch, SwitchField, TextAreaField, TextField, RangeField } from '../../settings/fields'
+import {
+	SelectField,
+	Switch,
+	SwitchField,
+	SwitchRangeField,
+	TextAreaField,
+	TextField,
+	RangeField,
+} from '../../settings/fields'
 import { Col, Grid, Group, Row, Section } from '../showcase'
 
 /** A state sample has to say which state it is: the control alone is just a shape. */
@@ -239,6 +247,21 @@ export function Controls() {
 					hint="Loads a chunk on demand the first time an answer contains an equation."
 					checked={on}
 					onChange={setOn}
+				/>
+			</Group>
+
+			<Group title="Switch + value row" classes=".field--split (label, switch, hint and range on a two-row grid)">
+				<SwitchRangeField
+					label="Step limit"
+					hint="Model calls before the answer stops."
+					checked={on}
+					min={1}
+					max={20}
+					step={1}
+					value={share}
+					format={(value) => String(value)}
+					onChange={setShare}
+					onCheck={setOn}
 				/>
 			</Group>
 

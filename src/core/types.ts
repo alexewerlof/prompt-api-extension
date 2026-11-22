@@ -373,7 +373,14 @@ export interface ContextSettings {
 	keepRecentTurns: number
 	/** Fraction of the window reserved for the model's output. */
 	outputReserveRatio: number
+	/** How many model calls one run may take before the user is asked to spend another budget. */
 	maxToolSteps: number
+	/** Whether the step bound is enforced at all. Off means a loop with no step cap. */
+	stepLimitEnabled: boolean
+	/** Whether the time bound is enforced at all. Off means a loop with no deadline. */
+	timeLimitEnabled: boolean
+	/** How long one answer may work, in seconds, measured from its first token (10 - 600). */
+	maxRunSeconds: number
 }
 
 export interface ToolSettings {

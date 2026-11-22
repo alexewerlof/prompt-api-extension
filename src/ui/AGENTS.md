@@ -60,11 +60,11 @@ both are still sticky, because that is the chrome they exist to show.
   own copy of a button is a catalogue that lies after the first change.
 - **Real components where props are enough.** `MessageItem`, `ToolCallCard`, `StepsGroup`, `ContextMeter`, `PageCard`,
   `PagesMenu`, `MenuButton`/`Popover`, `PageAccessBox`, `Notice`, `Markdown`, `SettingsCard`, `ToolRow`,
-  `Field`/`TextField`/`SelectField`/`SwitchField` and `Checkbox` render directly, fed by `fixtures.ts`. The menu bar is
-  the panel's real order — `Pages`, `Templates`, `Tools`, `Skills`, `Thinking` — so a new item is a change here too. The
-  two names in the meta row are kit markup in the composer shell (`composer__agent`, `composer__model`), because their
-  triggers are not bar items: the gallery shows the row the panel draws, and the pickers' bodies are the popover rows it
-  already demonstrates.
+  `Field`/`TextField`/`SelectField`/`SwitchField`/`SwitchRangeField` and `Checkbox` render directly, fed by
+  `fixtures.ts`. The menu bar is the panel's real order — `Pages`, `Templates`, `Tools`, `Skills`, `Thinking` — so a new
+  item is a change here too. The two names in the meta row are kit markup in the composer shell (`composer__agent`,
+  `composer__model`), because their triggers are not bar items: the gallery shows the row the panel draws, and the
+  pickers' bodies are the popover rows it already demonstrates.
 - **Kit markup for store-bound containers.** `Composer`, `FileListing`, `FileTree` and `HistoryPanel` read module stores
   and, for the listing, IndexedDB; the gallery shows the shells they are built from rather than a fake chat. Their
   behaviour is guarded by the e2e scenarios, not by this page.

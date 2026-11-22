@@ -9,13 +9,14 @@ export async function run(ctx) {
 	const { page } = ctx
 
 	await page.locator('.settings__nav-item:has-text("General")').click()
-	await page.waitForSelector('.settings__content >> text=Tool Calls')
+	await page.waitForSelector('.settings__content >> text=Run limits')
 
-	// General leads the rail, Appearance follows it, and General hosts the tool-step cap.
+	// General leads the rail, Appearance follows it, and General hosts both run bounds.
 	assert.equal(await page.locator('.settings__nav-item').first().textContent(), 'General')
 	assert.equal(await page.locator('.settings__nav-item').nth(1).textContent(), 'Appearance')
 	assert.equal(await page.locator('.nav-row--selected').textContent(), 'General')
-	assert.equal(await page.locator('.settings__content >> text=Maximum tool steps per answer').count(), 1)
+	assert.equal(await page.locator('.settings__content >> text=Step limit').count(), 1)
+	assert.equal(await page.locator('.settings__content >> text=Time limit').count(), 1)
 
 	// The theme lives in Appearance; changing it still restyles the page and persists.
 	await page.locator('.settings__nav-item:has-text("Appearance")').click()
@@ -37,9 +38,9 @@ export async function run(ctx) {
 
 	await page.locator('.settings__nav-item:has-text("Context")').click()
 	await page.waitForSelector('.settings__content >> text=Compaction')
-	// The tool-step cap stays in General and the system prompt card lives here, above compaction.
+	// The run limits stay in General and the system prompt card lives here, above compaction.
 	// Match the card title, not the section intro, which also mentions the system prompt.
-	assert.equal(await page.locator('.settings__content >> text=Maximum tool steps per answer').count(), 0)
+	assert.equal(await page.locator('.settings__content >> text=Step limit').count(), 0)
 	assert.equal(await page.locator('.group__title', { hasText: 'System prompt' }).count(), 1)
 
 	await page.locator('.settings__nav-item:has-text("Model Providers")').click()

@@ -271,6 +271,11 @@
 	color: var(--fg-muted);
 }
 
+/* A value whose slider is off is not in force, so the number fades with the track. */
+.range:has(input:disabled) .range__value {
+	opacity: 0.5;
+}
+
 /* --------------------------------------------------------- revealed actions */
 
 /* An action that appears with its row, so a list of items is not a list of trash cans. The

@@ -116,6 +116,9 @@ export const settingsSchema = z.object({
 		keepRecentTurns: z.number().int().min(1).max(20),
 		outputReserveRatio: z.number().min(0.05).max(0.5),
 		maxToolSteps: z.number().int().min(1).max(20),
+		stepLimitEnabled: z.boolean(),
+		timeLimitEnabled: z.boolean(),
+		maxRunSeconds: z.number().int().min(10).max(600),
 	}),
 	tools: z.object({
 		enabled: z.array(z.string()),
@@ -206,6 +209,13 @@ export const defaultSettings = (): AppSettings => ({
 		// spent three steps and ended at the cap with no answer at all. Six covers the detour,
 		// and an agent may still ask for fewer (`agentSteps` clamps, never raises).
 		maxToolSteps: 6,
+		// Both bounds ship on: a stuck loop is the failure this harness exists to survive, so the
+		// protection is the default and turning it off is a deliberate act with a warning.
+		stepLimitEnabled: true,
+		timeLimitEnabled: true,
+		// A minute is long enough for a real tool loop on a slow local model and short enough that a
+		// stuck one is noticed while the user is still watching the panel.
+		maxRunSeconds: 60,
 	},
 	tools: {
 		enabled: [...READ_ONLY_TOOL_IDS, ...ACTION_TOOL_IDS],

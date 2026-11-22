@@ -1,5 +1,5 @@
-import { generateText, stepCountIs, streamText } from 'ai'
-import type { ModelMessage, ToolSet } from 'ai'
+import { generateText, isStepCount, streamText } from 'ai'
+import type { ModelMessage, StopCondition, ToolSet } from 'ai'
 import type {
 	ChatMessage,
 	AppSettings,
@@ -31,6 +31,7 @@ import { defaultEnabledSkills, skillsStore } from './skills'
 import { buildContext, messageText, type ContextPart } from '../core/context/assembly'
 import { buildSummaryPrompt, planCompaction, usageRatio } from '../core/context/compaction'
 import { createBudget, estimateTokens, type TokenBudget } from '../core/context/tokens'
+import { createRunClock, type RunLimit } from '../core/run-limit'
 import type { ChatEventBody } from '../core/log/events'
 import { buildTools, hasPageTools, toolDefinitionTokens, type ToolContext } from '../browser/tools'
 import { getModelInfo, modelContextWindow, normalizeThinking, type ModelInfo } from '../providers/catalog'
@@ -148,14 +149,18 @@ bindQueue(conversationStore.get().id)
 export const runStore = new Store<RunState>({ status: 'idle' })
 
 /**
- * Set when a run stopped because it reached the tool-step cap, not because the model was
- * done.
+ * Set when a run stopped at one of its bounds, not because the model was done.
  *
- * The cap is per run, so continuing is a new run over the same answer: the counter starts
- * again from zero, and the tool calls that already ran are replayed from the transcript
- * rather than repeated.
+ * Either bound — the step cap or the time cap — stops the loop while the model still wants
+ * tools, and a run that simply ends there is indistinguishable from a hang. So both set this
+ * store and the panel asks one question: spend another budget, or leave the answer as it
+ * stopped.
+ *
+ * The bounds are per run, so continuing is a new run over the same answer: the step counter
+ * starts again from zero, the clock starts again at the next first token, and the tool calls
+ * that already ran are replayed from the transcript rather than repeated.
  */
-export const stepLimitStore = new Store<{ limit: number } | null>(null)
+export const runLimitStore = new Store<RunLimit | null>(null)
 export const contextStore = new Store<ContextSnapshot>({
 	parts: [],
 	usedTokens: 0,
@@ -397,8 +402,8 @@ export async function newChat(): Promise<void> {
 	// The outgoing chat keeps its own persisted queue; the new one starts empty.
 	bindQueue(conversation.id)
 	queuePausedStore.set(false)
-	// A cap offer belongs to the answer that hit it, not to a chat opened afterwards.
-	stepLimitStore.set(null)
+	// A bound's offer belongs to the answer that hit it, not to a chat opened afterwards.
+	runLimitStore.set(null)
 	// A page-access question names a page handle of the chat that was on screen — "replace p1,
 	// or add a copy?" — so it is withdrawn with the chat. Cancelling settles anything that was
 	// waiting on the answer, which is what pressing Cancel would have done. An add error is the
@@ -437,8 +442,8 @@ export async function openConversation(id: string): Promise<void> {
 		await loadQueueFor(id)
 		// A pause belongs to the run the user stopped, not to a chat they open later.
 		queuePausedStore.set(false)
-		// Same for a cap offer: it names answer on another transcript.
-		stepLimitStore.set(null)
+		// Same for a bound's offer: it names an answer on another transcript.
+		runLimitStore.set(null)
 		// And the same for the page-access box, which names a page handle of the chat being
 		// replaced; its Continue would add the page to the wrong conversation.
 		await dismissPageAccess()
@@ -674,6 +679,21 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 	activeController = controller
 	const startedAt = now()
 	let firstTokenAt: number | undefined
+	/**
+	 * The time bound's clock, started at the first output token rather than at `startedAt`.
+	 *
+	 * Everything before that token is the server's time — loading a model, processing the prompt,
+	 * finishing a download — and stopping a run for it would penalise an agent that had not yet
+	 * done anything. Approval waits are excluded too (see the `requestApproval` override below).
+	 */
+	const runClock = createRunClock()
+	/** Mark the first thing the model produced, which is when the clock starts. */
+	const markFirstToken = () => {
+		if (firstTokenAt) return
+		const at = now()
+		firstTokenAt = at
+		runClock.start(at)
+	}
 	let steps = 0
 	let usage: Usage = { inputTokens: 0, outputTokens: 0, exact: false }
 	/** Output tokens this run wrote, which is what the panel's token rate describes. */
@@ -681,7 +701,7 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 
 	runStore.set({ status: 'streaming', startedAt })
 	// A new run answers the old offer: the banner must not survive into this one.
-	stepLimitStore.set(null)
+	runLimitStore.set(null)
 
 	let working = conversationStore.get()
 	const assistantMessage = working.messages.find((message) => message.id === assistantId)
@@ -689,7 +709,7 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 		runStore.set({ status: 'idle' })
 		return
 	}
-	// A continued answer adds a run to the one that hit the tool-step cap, so its token figures
+	// A continued answer adds a run to the one that hit a bound, so its token figures
 	// are totals, the same way its steps and duration are (see `workOf`). Seeding from the message
 	// keeps the answer's usage describing the whole answer rather than its last segment.
 	if (options.resume && assistantMessage.usage) usage = { ...assistantMessage.usage }
@@ -802,6 +822,17 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 		const runTools: ToolContext = {
 			...toolContext,
 			getConversationId: () => runConversationId,
+			// An approval is the run waiting on the user, not the model working, so the time bound
+			// stops counting while the question is on screen. Without this a slow answer would spend
+			// the answer's whole budget on a dialog the model never asked for.
+			requestApproval: async (toolCallId, toolName, input, signal) => {
+				runClock.pause(now())
+				try {
+					return await requestApproval(toolCallId, toolName, input, signal)
+				} finally {
+					runClock.resume(now())
+				}
+			},
 			onToolTab: (toolCallId, tabId) => {
 				recordToolTab(toolCallId, tabId)
 				// A tab a tool opened is the extension's doing, not the user's: grouping it keeps
@@ -830,7 +861,25 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 			context = publishContext(working, settings, selection, false)
 		}
 
+		// The two bounds on this run. A bound that is switched off contributes no condition at all;
+		// when both are off the predicate below never fires, so the loop runs until the model stops
+		// asking for tools and only Stop ends it. That is the state Settings warns about.
 		const maxToolSteps = agentSteps(agent, settings.context.maxToolSteps)
+		const maxRunSeconds = settings.context.maxRunSeconds
+		const maxRunMs = settings.context.timeLimitEnabled ? maxRunSeconds * 1000 : 0
+		/** Set when the clock is what stopped the loop, so the banner names the bound that ran out. */
+		let timeLimitHit = false
+		const stopConditions: StopCondition<ToolSet>[] = []
+		if (settings.context.stepLimitEnabled) stopConditions.push(isStepCount(maxToolSteps))
+		if (maxRunMs > 0) {
+			stopConditions.push(() => {
+				// Checked between steps, like the step cap: a step that is streaming is left to finish,
+				// so a continuation never starts from half a sentence.
+				if (runClock.elapsed(now()) < maxRunMs) return false
+				timeLimitHit = true
+				return true
+			})
+		}
 		// What the model is about to be asked. The assembled system prompt exists nowhere else,
 		// and a later settings or memory change must not rewrite what an earlier turn received.
 		log([
@@ -854,7 +903,7 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 			system: context.system,
 			messages: context.messages,
 			tools: Object.keys(tools).length > 0 ? tools : undefined,
-			stopWhen: stepCountIs(maxToolSteps),
+			stopWhen: stopConditions.length > 0 ? stopConditions : () => false,
 			// No temperature: the server's own default is the only one in play, so the request
 			// leaves the field out. The output cap is the provider's override, if it has one.
 			maxOutputTokens: selection.provider.maxOutputTokensOverride,
@@ -915,13 +964,13 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 			if (controller.signal.aborted) break
 			switch (event.type) {
 				case 'text-delta': {
-					if (!firstTokenAt) firstTokenAt = now()
+					markFirstToken()
 					appendText(event.text)
 					flushSoon()
 					break
 				}
 				case 'reasoning-delta': {
-					if (!firstTokenAt) firstTokenAt = now()
+					markFirstToken()
 					const last = parts[parts.length - 1]
 					if (last?.type === 'reasoning') last.text += event.text
 					else parts.push({ type: 'reasoning', text: event.text })
@@ -937,6 +986,9 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 					break
 				}
 				case 'tool-call': {
+					// A tool call is output too: a model that opens with one has started working, so the
+					// clock runs from here when nothing was streamed before it.
+					markFirstToken()
 					// Whatever text came before the call is a finished part.
 					logParts()
 					const info = mcpBundle?.info.get(event.toolName)
@@ -1097,13 +1149,18 @@ async function runTurn(assistantId: string, options: RunOptions = {}): Promise<v
 			steps,
 		})
 
-		// "tool-calls" means the model asked for more tools and the cap stopped it there.
+		// "tool-calls" means the model asked for more tools and a bound stopped it there.
 		// Ending the run silently is what makes a truncated answer look like a hang, so the
 		// user is asked whether to spend another budget.
 		const finishReason = await Promise.resolve(result.finishReason).catch(() => undefined)
 		if (!aborted && finishReason === 'tool-calls') {
 			if (parts.length > seeded) {
-				stepLimitStore.set({ limit: maxToolSteps })
+				// Name the bound that actually ran out. When the clock fired it is reported even if
+				// the step count was reached in the same step, because "ran for 1 min" is the fact
+				// that explains this particular stop.
+				runLimitStore.set(
+					timeLimitHit ? { kind: 'time', seconds: maxRunSeconds } : { kind: 'steps', limit: maxToolSteps },
+				)
 			} else {
 				// A continuation that added nothing would re-offer the same banner for ever,
 				// which reads as a button that does not work. Say what happened instead.
@@ -1481,14 +1538,15 @@ export async function regenerate(): Promise<void> {
 }
 
 /**
- * Continue an answer that stopped at the tool-step cap.
+ * Continue an answer that stopped at one of its bounds.
  *
- * A new run over the same message, so the counter starts again: if the limit is 6, the
- * user gets 6 more tool calls before being asked once more. The calls already made are
- * replayed from the transcript, so continuing costs no repeated work.
+ * A new run over the same message, so both bounds start again: if the step limit is 6, the
+ * user gets 6 more tool calls before being asked once more, and the clock starts again at the
+ * next first token. The calls already made are replayed from the transcript, so continuing
+ * costs no repeated work.
  */
 export async function continueRun(): Promise<void> {
-	stepLimitStore.set(null)
+	runLimitStore.set(null)
 	if (draining || runStore.get().status !== 'idle') {
 		// Only reachable if something else grabbed the run first. Say so rather than
 		// dropping the click on the floor.
@@ -1508,9 +1566,9 @@ export async function continueRun(): Promise<void> {
 	await runTurn(last.id, { resume: true })
 }
 
-/** Leave the answer as it stopped: the cap stands, and the banner goes away. */
-export function cancelStepLimit(): void {
-	stepLimitStore.set(null)
+/** Leave the answer as it stopped: the bound stands, and the banner goes away. */
+export function cancelRunLimit(): void {
+	runLimitStore.set(null)
 }
 
 /* ----------------------------------------------------------------- compaction */

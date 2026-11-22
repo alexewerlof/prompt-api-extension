@@ -120,6 +120,7 @@ export function RangeField({
 	format,
 	onChange,
 	hint,
+	disabled,
 }: {
 	label: string
 	value: number
@@ -129,6 +130,8 @@ export function RangeField({
 	format?: (value: number) => string
 	onChange: (value: number) => void
 	hint?: ReactNode
+	/** Greys the slider while the switch that owns it is off; the value is kept as it was. */
+	disabled?: boolean
 }) {
 	return (
 		<Field label={label} hint={hint}>
@@ -139,6 +142,7 @@ export function RangeField({
 					max={max}
 					step={step}
 					value={value}
+					disabled={disabled}
 					onChange={(event) => onChange(Number(event.target.value))}
 				/>
 				<span className="range__value">{format ? format(value) : String(value)}</span>
@@ -174,6 +178,62 @@ export function Switch({
 		>
 			<span className="switch__knob" />
 		</button>
+	)
+}
+
+/**
+ * A labelled row whose value is switched on: the switch takes the name's line and the slider
+ * takes the hint's, both on the trailing edge.
+ *
+ * Two rows for one setting is a row too many, but a switch and a slider on one line is a
+ * squeeze: the switch reads as the row's "on" beside the name it belongs to, while the amount
+ * gets a line of its own with the sentence that explains it. The two controls share the second
+ * column, so the slider ends under the switch that owns it. Not a `Field`, because `Field`
+ * renders a `<label>` and a button inside a label double-toggles; each control carries its own
+ * `aria-label` instead.
+ */
+export function SwitchRangeField({
+	label,
+	hint,
+	checked,
+	min,
+	max,
+	step,
+	value,
+	format,
+	onChange,
+	onCheck,
+}: {
+	label: string
+	hint?: ReactNode
+	checked: boolean
+	min: number
+	max: number
+	step: number
+	value: number
+	format?: (value: number) => string
+	onChange: (value: number) => void
+	onCheck: (checked: boolean) => void
+}) {
+	return (
+		<div className="field field--split">
+			<span className="field__label">{label}</span>
+			<Switch label={label} checked={checked} onChange={onCheck} />
+			{hint && <span className="field__hint">{hint}</span>}
+			<div className="range">
+				<input
+					type="range"
+					aria-label={`${label} value`}
+					min={min}
+					max={max}
+					step={step}
+					value={value}
+					disabled={!checked}
+					onChange={(event) => onChange(Number(event.target.value))}
+				/>
+				<span className="range__value">{format ? format(value) : String(value)}</span>
+			</div>
+		</div>
 	)
 }
 

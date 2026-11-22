@@ -950,9 +950,10 @@ with the agent's — and an agent can only ever subtract. A file that names no `
 default agent accepts a tool a later build adds without a new release of its own file; an empty list is a different,
 deliberate answer. An agent cannot turn on a tool the user turned off and it cannot touch approval policy, because both
 are the user's decisions and an imported file is not trusted input. `agentSteps` clamps a per-agent step cap to
-`settings.context.maxToolSteps`, so an agent may ask for fewer steps and never more. An agent appends; it never replaces
-a line of the shared prompt, which is a contract with the code — an agent that could delete "a page is a file, read it
-with `toc`" would break every page question.
+`settings.context.maxToolSteps`, so an agent may ask for fewer steps and never more — and with the step limit switched
+off the agent's own cap does not apply either, because the user's disable is the stronger statement. An agent appends;
+it never replaces a line of the shared prompt, which is a contract with the code — an agent that could delete "a page is
+a file, read it with `toc`" would break every page question.
 
 **There is no "no agent" state.** `Ask` is a built-in file like the other two (`src/vfs/usr/share/agents/ask.agent.md`,
 `DEFAULT_AGENT_ID`), the answer paragraph the shared prompt deliberately leaves out, and the row a chat starts on. A
@@ -1619,14 +1620,23 @@ it is the only `archiver` caller and `scripts/` is not typechecked.
   tri-state one for a whole set); auto-approve is a `Switch` captioned `Auto` with the tooltip `Run without asking`.
   Per-server approval is `McpServerSettings.autoApprove` (all tools, wins over the list) plus `autoApproveTools` (the
   tools of a partly approved server).
-- **Hitting the tool-step cap is a question, not an ending.** `stopWhen: stepCountIs(maxToolSteps)` stops the loop while
-  the model still wants tools; the run then finishes with tool cards and no answer, which is indistinguishable from a
-  hang. `finishReason === 'tool-calls'` is that signal, so `runTurn` sets `stepLimitStore` and the panel shows a banner
-  whose number links to Settings → General, and the steps group refuses to fold while that offer is up. `continueRun`
-  runs the same assistant message again with `resume: true`, which seeds `parts` from the message instead of resetting
-  them: the counter restarts at zero, the tool calls already made are replayed from the transcript rather than repeated,
-  and the answer stays one bubble. Every new run, `newChat` and `openConversation` clears the store, so an offer never
-  outlives the answer that made it.
+- **A run is bounded by steps and by time, and either bound is a question, not an ending.** `stopWhen` carries
+  `isStepCount(maxToolSteps)` and a clock predicate. `createRunClock` (`src/core/run-limit.ts`) starts at the run's
+  **first token** — prompt processing, model loading and a download are the server's time, not the agent's, and stopping
+  a run for them would penalise a turn that had barely begun — and pauses while an approval prompt is on screen, because
+  a model waiting on the user is not working. Both bounds are checked **between steps**, which is all the AI SDK offers,
+  so a continuation never starts from half a sentence; a single very long generation is bounded only by the provider's
+  output cap. Either bound stops the loop while the model still wants tools, and a run that simply ends there is
+  indistinguishable from a hang: `finishReason === 'tool-calls'` is that signal, so `runTurn` sets `runLimitStore`
+  (`{kind:'steps', limit}` or `{kind:'time', seconds}`) and the panel shows one banner whose number links to Settings →
+  General, and the steps group refuses to fold while that offer is up. `continueRun` runs the same assistant message
+  again with `resume: true`, so both bounds restart: the tool calls already made are replayed from the transcript rather
+  than repeated, and the answer stays one bubble. Each bound has its own switch (`stepLimitEnabled`,
+  `timeLimitEnabled`): with one off its condition is not passed at all, and with both off the loop runs until the model
+  stops asking for tools and only Stop ends it. Switching a bound off shows `describeRunLimitWarning` in Settings →
+  General — a `warn` notice about hours, looping and wasted electricity — because a stuck loop is the failure this
+  harness exists to survive, and a setting that removes the protection has to say so. Every new run, `newChat` and
+  `openConversation` clears the store, so an offer never outlives the answer that made it.
 - Icons: `MemoryStick` is memory everywhere (the `remember` tool's transcript row and tool icon); `MessageCircleMore` is
   thinking and model reasoning (the steps' reasoning row, the reasoning menu).
 - The composer's top edge is its resize line (`.composer__resizer`), not a divider: dragging it up grows the composer

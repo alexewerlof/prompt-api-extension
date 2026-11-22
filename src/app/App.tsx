@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
-	cancelStepLimit,
+	cancelRunLimit,
 	clearRunError,
 	compactNow,
 	continueRun,
@@ -12,7 +12,7 @@ import {
 	resumeQueue,
 	runStore,
 	setModel,
-	stepLimitStore,
+	runLimitStore,
 	submitPrompt,
 	stopGeneration,
 	newChat,
@@ -35,6 +35,7 @@ import { focusPage, activeTabStore } from '../state/browser'
 import { pagesStore, isPageReference, removePage } from '../state/pages'
 import { hostOf } from '../platform/permissions'
 import { describePageAccess, PAGE_CAPTURE_UNAVAILABLE, type PageAccessChoice } from '../core/page-access'
+import { formatRunLimitSeconds } from '../core/run-limit'
 import { Composer } from './components/Composer'
 import { Header } from './components/Header'
 import { HistoryPanel } from './components/HistoryPanel'
@@ -64,7 +65,7 @@ export function App() {
 	const run = useStore(runStore)
 	const context = useStore(contextStore)
 	const queuePaused = useStore(queuePausedStore)
-	const stepLimit = useStore(stepLimitStore)
+	const runLimit = useStore(runLimitStore)
 	const addPageBusy = useStore(addPageBusyStore)
 	const allPages = useStore(pagesStore)
 	/**
@@ -201,7 +202,7 @@ export function App() {
 				/>
 			)}
 
-			{stepLimit && (
+			{runLimit && (
 				<Notice
 					shape="strip"
 					tone="warn"
@@ -214,22 +215,41 @@ export function App() {
 							>
 								Continue
 							</button>
-							<button type="button" className="button button--ghost button--sm" onClick={cancelStepLimit}>
+							<button type="button" className="button button--ghost button--sm" onClick={cancelRunLimit}>
 								Cancel
 							</button>
 						</>
 					}
 				>
-					Reached the limit of{' '}
-					<button
-						type="button"
-						className="notice__link"
-						onClick={() => void openSettings('general')}
-						title="Change the tool-step limit in Settings"
-					>
-						{stepLimit.limit}
-					</button>{' '}
-					tool steps for this answer.
+					{/* One sentence per bound: the number is the setting that was reached, so it is the
+					    link into the section that changes it. */}
+					{runLimit.kind === 'steps' ? (
+						<>
+							Reached the limit of{' '}
+							<button
+								type="button"
+								className="notice__link"
+								onClick={() => void openSettings('general')}
+								title="Change the run limits in Settings"
+							>
+								{runLimit.limit}
+							</button>{' '}
+							tool steps for this answer.
+						</>
+					) : (
+						<>
+							Reached the time limit of{' '}
+							<button
+								type="button"
+								className="notice__link"
+								onClick={() => void openSettings('general')}
+								title="Change the run limits in Settings"
+							>
+								{formatRunLimitSeconds(runLimit.seconds)}
+							</button>{' '}
+							for this answer.
+						</>
+					)}
 				</Notice>
 			)}
 

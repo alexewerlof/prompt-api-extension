@@ -13,6 +13,8 @@ export function startFakeModelServer(options = {}) {
 		models = ['fake-model', 'llama-3.2-3b-instruct'],
 		/** Optional: (body, callIndex) => 'tool-call' | 'text' */
 		toolScript = null,
+		/** Optional: (body, callIndex) => milliseconds between chunks, overriding `delayMs`. */
+		delayFor = null,
 		toolCall = {
 			name: 'read_page',
 			arguments: JSON.stringify({ mode: 'find', query: 'pricing' }),
@@ -98,6 +100,9 @@ export function startFakeModelServer(options = {}) {
 				const call = wantsTool ? (typeof toolCall === 'function' ? toolCall(body, index) : toolCall) : null
 				// Unique per call: the transcript keeps old cards, and an approval is keyed by id.
 				const callId = `call_${++toolCallSeq}`
+				// A scenario can slow down one request without slowing the whole run: `delayFor(body,
+				// index)` returns the per-chunk gap in ms, or nothing to keep `delayMs`.
+				const gap = delayFor ? (delayFor(body, index) ?? delayMs) : delayMs
 
 				if (!body.stream) {
 					if (call) {
@@ -142,7 +147,7 @@ export function startFakeModelServer(options = {}) {
 					Connection: 'keep-alive',
 				})
 
-				const pause = () => new Promise((resolve) => setTimeout(resolve, delayMs))
+				const pause = () => new Promise((resolve) => setTimeout(resolve, gap))
 				const write = async (payload) => {
 					sse(response, payload)
 					await pause()

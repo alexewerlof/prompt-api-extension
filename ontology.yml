@@ -13,8 +13,8 @@
 # or pipeline stage gets a line here in the same change that adds it.
 
 meta:
-    version: 15
-    updated: 2026-11-21
+    version: 16
+    updated: 2026-11-22
     status: contract
     shipped: false
 
@@ -30,8 +30,8 @@ harness:
     prompt: the text the user submits; code QueuedPrompt, draftStore, submitPrompt; ui Message, Queue prompt; not question, query
     turn: one prompt plus its answer; code startTurn, keepRecentTurns; ui Keep recent turns; not round, iteration, exchange
     run: one execution of the agent, idle to idle; code RunState, runStore; internal, never a UI word; not turn, job, task
-    step: one model call plus the tool calls it asked for; code maxToolSteps, stepCountIs, continueRun, countSteps, describeSteps; ui Maximum tool steps per answer, Completed 3 steps in 12.4 s; not round, iteration
-    tool-step-limit: the cap that stops a run which keeps asking for tools, and the offer that spends another budget; code stepLimitStore, continueRun, cancelStepLimit, finishReason tool-calls; ui Reached the limit of N tool steps for this answer., Continue, Cancel; not rate limit, throttle, max calls
+    step: one model call plus the tool calls it asked for; code maxToolSteps, isStepCount, countSteps, describeSteps; ui Step limit, Completed 3 steps in 12.4 s; not round, iteration
+    run-limit: one of the two bounds that stop a runaway tool loop and ask the user before spending more — a count of model calls, and a wall-clock cap measured from the run's first token so model loading, prompt processing and waiting for an approval do not count, each switched off only at the cost of a warning; code RunLimit, runLimitStore, continueRun, cancelRunLimit, RunClock, createRunClock, stepLimitEnabled, timeLimitEnabled, maxRunSeconds, finishReason tool-calls; ui Reached the limit of N tool steps for this answer., Reached the time limit of 1 min for this answer., Continue, Cancel, Run limits, Step limit, Time limit; not rate limit, throttle, max calls, timeout, watchdog mechanism
     answer: the assistant output the user reads; code MessageItem, MessageStatus; ui Copy answer, Generate this answer again; not response, reply, output
     prompt-queue: the per-conversation FIFO filled while a run is busy; code queueStore, drainQueue, QueuedPrompt; ui Queued · N, Queued prompts; not backlog, stack, batch
     queue-pause: the state Stop or a restored chat sets so the queue stays put; code queuePausedStore, resumeQueue, restoreLastConversation; ui Continue, Continue queued prompts; not hold, suspend
@@ -197,7 +197,7 @@ agents:
     agent-file: one agent as a document — frontmatter for name, description, tools and max-steps, and the body as its instructions; `tools` is optional, and a file that omits it takes every tool the user turned on while an empty list means no built-in tool at all; code parseAgentFile, .agent.md, max-steps, tools; not config file, manifest, profile
     agent-name: the agent in use, first in the composer's meta row and the picker's only trigger — the bar has no Agent item, for the same reason it has no Model one; it names whichever agent the chat answers with, `Ask` until another is chosen, and is ellipsised with the whole name as its tooltip, exactly as the model's name beside it; code AgentName, composer__agent, MenuButton.value, DEFAULT_AGENT_ID; ui Ask, Agent; not agent button, persona menu, agent chip
     agent-picker: the popover listing every agent in one group with its one-line description and its badges, under a search box that matches a name or a description — the same shape as the model picker beside it, because two pickers in one row that behave differently are two things to learn; the default agent is a row like the others, marked `default`; code AgentName, AgentMenu, popover__header, input--compact, popover__item--stacked, popover__item--selected, DEFAULT_AGENT_ID; ui Search agents, Agents, No agents match., Manage agents, built-in, yours, default; not agent dropdown, agent selector, agent list
-    agent-steps: the per-run step ceiling an agent may lower but never raise, because the user's max tool steps is the bound on a runaway loop; code agentSteps, max-steps, settings.context.maxToolSteps; not step limit override, loop cap
+    agent-steps: the per-run step ceiling an agent may lower but never raise, because the user's max tool steps is the bound on a runaway loop, and it is not applied at all while the step limit is switched off; code agentSteps, max-steps, settings.context.maxToolSteps; not step limit override, loop cap
 
 # Procedures the model reads out of the tree with the shell.
 skills:
@@ -297,8 +297,8 @@ settings:
     settings-section: one page of it, chosen from the rail; code SettingsSectionId, SETTINGS_SECTIONS, nav-row--rail; ui General, Appearance, Model Providers, Templates, Agents, Tools, Skills, Context, Site access; not tab, panel
     settings-rail-action: a row at the foot of the rail that opens a page instead of a section, carrying the trailing external-link glyph only when it leaves the extension; code railLinks, settings__nav-action, settings__nav-icon--trailing, openFiles, openPlatformSettings, openExtensionSiteDetails; ui Files, Platform Settings…, Privacy and security…; not footer link, tab, external link
     settings-route: the fragment that names the open section, General the bare page; code parseSettingsHash, settingsSectionHash, settings.html#templates; ui hash, settings.html#templates, settings.html#tools; not query string, path, tab
-    settings-card: a titled group of related controls; code SettingsCard, group__title, group__head, group__actions, card, rows, field; ui Appearance, Rendering, System prompt, Tool Calls, Data, About, Compaction; not box, panel, widget
-    settings-field: one labelled control row inside a card; code field__label, field__hint; ui Theme, Submit with, Font size, Math; not option, item, input
+    settings-card: a titled group of related controls; code SettingsCard, group__title, group__head, group__actions, card, rows, field; ui Appearance, Rendering, System prompt, Run limits, Data, About, Compaction; not box, panel, widget
+    settings-field: one labelled control row inside a card, and the split row that keeps a bound's switch on the label's line with its slider under it and its hint under the label; code field__label, field__hint, field--split, SwitchRangeField; ui Theme, Submit with, Font size, Math; not option, item, input
     switch: the on/off control for booleans; code Switch, SwitchField, role=switch; ui Auto-approve, Run without asking, Send requests without an Origin header, Use {model id}; not toggle, checkbox, slider
     checkbox: the availability control, full, empty or dashed when a tool set is partly on; code Checkbox, checkbox, indeterminate, SelectionState; ui Enable {tool}, Enable {server}, Enable every built-in tool, Run every built-in tool without asking, Run {server} tools without asking; not toggle, tickbox
     set-tree: the expandable tree of pickable sets in a composer menu, one group per set with a tri-state checkbox and a disclosure button, and one row per member; code ToolTree, SkillTree, set-tree__group, set-tree__head, set-tree__toggle, set-tree__items, set-tree__row, set-tree__text, set-tree__hint, mcpServerSelection; ui Tools, Built-in, Yours, Expand, Collapse, Manage tools; not tool-tree, accordion, dropdown list, submenu

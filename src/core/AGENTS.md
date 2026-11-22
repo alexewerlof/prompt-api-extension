@@ -42,6 +42,12 @@ Local rules:
   not carry. There is no "no agent" state — `resolveAgent`/`resolveAgentId` fall back to `DEFAULT_AGENT_ID` (`ask`), a
   built-in file like any other. `path` is the agent's file in the tree — `/usr/share/.agents/<id>.agent.md` or
   `~/.agents/<id>.agent.md` — because Settings links to it instead of rendering the instructions.
+- `run-limit.ts` is the two bounds on one run, as data and as a clock: `RunLimit` (`steps` | `time`), the range
+  constants and `formatRunLimitSeconds` for the slider's own label, `describeRunLimitWarning` for the copy Settings
+  shows while a bound is switched off, and `createRunClock`. The clock starts at the first token and pauses while an
+  approval prompt is on screen, so the cap measures agent work rather than the server loading a model or the user
+  deciding. It takes and returns timestamps and never reads the time itself, which is what makes it testable without a
+  browser.
 - `skills.ts` is the catalogue and its budget, and it never reads a file: `parseSkillFile`, `describeSkillsBlock` (the
   `## Skills` text), `selectSkills`, `skillsUnavailableReason` and `skillBudgetReport`. A skill is a directory with a
   `SKILL.md`, read with the shell — the block carries one line per enabled skill and the path, never a body. The three

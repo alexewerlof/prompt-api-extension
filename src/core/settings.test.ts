@@ -115,6 +115,36 @@ describe('normalizeSettings', () => {
 		expect(settings.ui).toEqual({ theme: 'dark', submitKey: 'enter', fontSize: 'medium' })
 	})
 
+	it('ships both run bounds on, with a one-minute clock', () => {
+		const { context } = defaultSettings()
+		expect(context.stepLimitEnabled).toBe(true)
+		expect(context.timeLimitEnabled).toBe(true)
+		expect(context.maxRunSeconds).toBe(60)
+	})
+
+	it('fills in the run bounds for a document written before they existed', () => {
+		// The context object gains defaults field by field, so a stored document without the new
+		// keys still parses instead of being thrown away.
+		const older = { compactionThreshold: 0.75, keepRecentTurns: 4, outputReserveRatio: 0.2, maxToolSteps: 6 }
+		const settings = normalizeSettings({ ...defaultSettings(), context: older })
+		expect(settings.context.stepLimitEnabled).toBe(true)
+		expect(settings.context.timeLimitEnabled).toBe(true)
+		expect(settings.context.maxRunSeconds).toBe(60)
+	})
+
+	it('keeps a run bound the user turned off', () => {
+		const stored = {
+			...defaultSettings(),
+			context: { ...defaultSettings().context, stepLimitEnabled: false },
+		}
+		expect(normalizeSettings(stored).context.stepLimitEnabled).toBe(false)
+	})
+
+	it('rejects a time cap outside its range, like any other out-of-range number', () => {
+		const stored = { ...defaultSettings(), context: { ...defaultSettings().context, maxRunSeconds: 2 } }
+		expect(normalizeSettings(stored).context.maxRunSeconds).toBe(60)
+	})
+
 	it('keeps the math flag the user chose', () => {
 		const stored = { ...defaultSettings(), rendering: { math: false } }
 		expect(normalizeSettings(stored).rendering).toEqual({ math: false })

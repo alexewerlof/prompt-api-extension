@@ -83,8 +83,8 @@ export function BuiltInToolsCard({ settings }: { settings: AppSettings }) {
 				})}
 			</div>
 			<p className="card__note">
-				Tools are sent in the request itself, so the model can call several in one step. The step cap in General
-				decides how many model calls one answer may spend.
+				Tools are sent in the request itself, so the model can call several in one step. The step limit in
+				General decides how many model calls one answer may spend before it stops and asks.
 			</p>
 		</SettingsCard>
 	)

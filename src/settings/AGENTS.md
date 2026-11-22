@@ -61,10 +61,12 @@ Local rules:
   request; it is the same function the unit test runs over the built-ins. `SkillsSection` owns exactly one write —
   creating a skill, which writes the file and opens it — because the explorer does not write yet. Deleting a skill is a
   row action, not a rendering.
-- Ownership follows the domain, not the page a card happened to start on. General keeps the tool-step cap, Data and
-  About; Appearance owns everything about how the app looks and renders (theme, submit key, font size, Math, Code
-  highlighting); Context owns the assembled prompt's parts and the compaction that keeps them inside the window. The
-  system prompt card sits above Compaction, since it is the first thing the budget is spent on — but it **links** to
+- Ownership follows the domain, not the page a card happened to start on. General keeps the **run limits** — the step
+  and time bounds, one `SwitchRangeField` each (the switch on the name's line, the slider and its hint below, so a bound
+  costs two lines rather than four rows) and the `warn` notice `describeRunLimitWarning` returns when one is off — plus
+  Data and About; Appearance owns everything about how the app looks and renders (theme, submit key, font size, Math,
+  Code highlighting); Context owns the assembled prompt's parts and the compaction that keeps them inside the window.
+  The system prompt card sits above Compaction, since it is the first thing the budget is spent on — but it **links** to
   `/usr/share/system.md` (`FileLink`) instead of editing it: the prompt is a shipped file and a contract with the code
   that acts on it, so the card names the file and the section renders no copy of it.
 - A rail row is flush with the window edge: `.settings__nav` has no inline-start padding and the rows carry the inset
@@ -109,9 +111,11 @@ Local rules:
   component; the composer tree renders the same rules and the two must not drift.
 - A real setting row must not be a `<label>` wrapping a button (a click would toggle twice); `ToolRow` keeps the
   checkbox outside the text column for that reason.
-- One control per `.field`, label first, hint second. Reuse `Switch`, `SwitchField`, `RangeField` and `SelectField` from
-  `fields.tsx` rather than new controls. `SwitchField` is the label + switch row (`Field` cannot hold a switch: it
-  renders a `<label>`, and a button inside a label toggles twice).
+- One control per `.field`, label first, hint second. Reuse `Switch`, `SwitchField`, `RangeField`, `SwitchRangeField`
+  and `SelectField` from `fields.tsx` rather than new controls. `SwitchField` is the label + switch row (`Field` cannot
+  hold a switch: it renders a `<label>`, and a button inside a label toggles twice). `SwitchRangeField` is the one
+  deliberate exception to one control per row: a value that only means something while its switch is on puts the switch
+  on the label's line and the slider under it, with the hint under the label on the same two-row grid (`.field--split`).
 - Editing a list item happens **in place**, not in a second card under the list: `ToolsSection` replaces that server's
   card with `McpServerEditor` and appends the editor for a new one, so the form is a `.mcp-editor` child of the card.
   Prefer this for any future list editor; `PromptTemplatesSection` and `AgentsSection` still open a separate card.
