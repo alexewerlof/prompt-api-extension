@@ -206,13 +206,11 @@
 	color: var(--success);
 }
 
+/* The refusal names the host and stops there: the button beside the address asked for the
+ * grant, so it is also the retry — a second one here would be the same request twice. */
 .url-access--missing {
 	flex-wrap: wrap;
 	color: var(--danger-fg);
-}
-
-.url-access--missing > .button {
-	margin-inline-start: var(--space-2);
 }
 
 /* A plain-HTTP endpoint, said under the address that carries it: the heading names the

@@ -1,13 +1,14 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CircleAlert, CircleCheck, Plus, RefreshCw, TriangleAlert } from 'lucide-react'
 import type { AppSettings, ModelDetails, ModelRef, ProviderSettings } from '../core/types'
 import { insecureEndpoint } from '../core/endpoint'
+import { HOST_GRANT_COPY } from '../core/host-access'
 import { resolveDefaultModel, modelLabel } from '../core/settings'
 import { createId } from '../core/util'
 import { DEFAULT_BASE_URL } from '../providers/registry'
 import { discoverModels } from '../providers/discovery'
 import { toAppError } from '../providers/errors'
-import { hasHostAccess, hostOf, requestHostAccess } from '../platform/permissions'
+import { hasHostAccess, hostOf, originPattern, requestHostAccess } from '../platform/permissions'
 import { updateSettings } from '../state/settings'
 import { Notice } from '../app/components/Notice'
 import { Field, TextField } from './fields'
@@ -183,6 +184,35 @@ function ProviderEditor({
 
 	const patch = (update: Partial<ProviderSettings>) => setDraft((current) => ({ ...current, ...update }))
 
+	/**
+	 * The answer carries before the button is pressed: a provider whose host is already granted
+	 * opens on its tick, so the common case (re-opening a server that works) needs no click.
+	 *
+	 * Only a grant is reported. A silent "not granted" would paint a refusal at a hostname that
+	 * is still being typed, so the missing state belongs to an explicit press alone. The check is
+	 * keyed to the origin pattern, because the grant is: moving from `:8080` to `:9090` is the
+	 * same site and must not clear the tick, while a different host must.
+	 */
+	const checkedPattern = useRef<string | null>(null)
+	useEffect(() => {
+		const pattern = draft.baseURL ? originPattern(draft.baseURL) : null
+		if (pattern !== checkedPattern.current) {
+			checkedPattern.current = pattern
+			setGranted(null)
+			setError(null)
+		}
+		if (!draft.baseURL || !pattern) return
+		// `contains` asks and never prompts, so it is safe from an effect and costs no gesture.
+		// A check still in flight when the address changes is dropped rather than published.
+		let live = true
+		void hasHostAccess(draft.baseURL).then((ok) => {
+			if (live && ok) setGranted(true)
+		})
+		return () => {
+			live = false
+		}
+	}, [draft.baseURL])
+
 	/** Ask the server what it has. The table shows the answer; only a failure needs words. */
 	const refreshModels = async () => {
 		setBusy(true)
@@ -192,9 +222,7 @@ function ProviderEditor({
 			// prompt while a user gesture is still live.
 			if (draft.baseURL && !(await requestHostAccess(draft.baseURL))) {
 				setGranted(false)
-				setError(
-					`Chrome did not grant access to ${hostOf(draft.baseURL)}. Use “Grant host access” to try again.`,
-				)
+				setError(HOST_GRANT_COPY.missing(hostOf(draft.baseURL)))
 				return
 			}
 			setGranted(true)
@@ -214,15 +242,20 @@ function ProviderEditor({
 		}
 	}
 
+	/**
+	 * The button asks rather than checks.
+	 *
+	 * `permissions.request()` resolves `true` without a prompt for an origin that is already
+	 * granted, so one press either confirms the tick or raises Chrome's own dialog — the two
+	 * steps used to be a check followed by a second button. It must be the click's first `await`,
+	 * because Chrome only shows that dialog while the gesture is live.
+	 */
 	const checkAccess = async () => {
 		if (!draft.baseURL) return
-		setGranted(await hasHostAccess(draft.baseURL))
-	}
-
-	/** Nothing may await before this: the permission prompt needs the click's gesture. */
-	const grantHostAccess = async () => {
-		if (!draft.baseURL) return
-		setGranted(await requestHostAccess(draft.baseURL))
+		const ok = await requestHostAccess(draft.baseURL)
+		setGranted(ok)
+		// A grant answers whatever a previous Refresh reported about this host.
+		if (ok) setError(null)
 	}
 
 	const save = async () => {
@@ -230,7 +263,7 @@ function ProviderEditor({
 		// the click's gesture is live. Generate-and-send later has no prompt available.
 		if (draft.baseURL && !(await requestHostAccess(draft.baseURL))) {
 			setGranted(false)
-			setError(`Chrome did not grant access to ${hostOf(draft.baseURL)}. Use “Grant host access” to try again.`)
+			setError(HOST_GRANT_COPY.missing(hostOf(draft.baseURL)))
 			return
 		}
 		const models = draft.models.map((id) => id.trim()).filter(Boolean)
@@ -279,7 +312,7 @@ function ProviderEditor({
 						onClick={() => void checkAccess()}
 						disabled={!draft.baseURL}
 					>
-						Check site access
+						{HOST_GRANT_COPY.check}
 					</button>
 				</div>
 				{/* Directly under the address it is about: the risk is the transport, not the
@@ -295,20 +328,15 @@ function ProviderEditor({
 				{granted === true && (
 					<span className="url-access url-access--granted">
 						<CircleCheck size={14} />
-						Host access granted.
+						{HOST_GRANT_COPY.granted}
 					</span>
 				)}
+				{/* The sentence is the whole answer: the button above asked, so a second one here
+				    would be the same request twice, and it is also the retry. */}
 				{granted === false && (
 					<span className="url-access url-access--missing">
 						<CircleAlert size={14} />
-						Chrome has not granted access to {draft.baseURL ? hostOf(draft.baseURL) : 'this host'}.
-						<button
-							type="button"
-							className="button button--primary button--sm"
-							onClick={() => void grantHostAccess()}
-						>
-							Grant host access
-						</button>
+						{HOST_GRANT_COPY.missing(draft.baseURL ? hostOf(draft.baseURL) : 'this host')}
 					</span>
 				)}
 			</div>

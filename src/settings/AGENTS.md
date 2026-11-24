@@ -140,12 +140,20 @@ Local rules:
   it is no longer offered, so removing a provider or an id re-defaults instead of leaving a reference that would fail
   every run. The composer's model picker is **per chat** and never writes the default.
 - **Site access belongs to the Base URL, not to the model list.** The Base URL row is a stacked `.field` holding
-  `.url-row` (input + `Check site access`) and, underneath, the answer (`Host access granted.` or
-  `Chrome has not granted access to {host}.` with `Grant host access`). `Refresh` sits alone under the table. The row is
-  a plain `<div>`, not `Field`, because a button inside that `<label>` would fire twice. **Nothing is granted at install
-  time, so a `localhost` server is asked for like any other host** — the loopback exemption in the warning below is
-  about the _transport_, never about permission, and `src/platform/permissions.ts` no longer short-circuits it. The hint
-  above the field says so, because a user who expects a free local server reads the prompt as a mistake.
+  `.url-row` (input + `Check access`) and, underneath, the answer (`Host access granted.` or
+  `Chrome has not granted access to {host}.`). The row is a plain `<div>`, not `Field`, because a button inside that
+  `<label>` would fire twice. **One press is the whole exchange**: `permissions.request()` resolves `true` without a
+  prompt for an origin already granted and raises Chrome's own dialog for one that is not, so the button asks rather
+  than checks and there is no second control in the answer — the same button is the retry. `Refresh` and `Save` make the
+  same request, which is why their refusal mentions no button. The tick also appears **passively**, from a silent
+  `contains` on open and whenever the address changes, but only ever reports a grant: a negative belongs to an explicit
+  press, or typing a hostname would paint a refusal the user never made. The passive answer is keyed to the origin
+  pattern, so another port on the same host keeps the tick while another host loses it. Copy is `HOST_GRANT_COPY`
+  (`Check access`, `Host access granted.`, `Chrome has not granted access to {host}.`), never a sentence written in the
+  component. **Nothing is granted at install time, so a `localhost` server is asked for like any other host** — the
+  loopback exemption in the warning below is about the _transport_, never about permission, and
+  `src/platform/permissions.ts` no longer short-circuits it. The hint above the field says so, because a user who
+  expects a free local server reads the prompt as a mistake.
 - **A plain-HTTP address is a privacy warning, not a validation error.** Directly under `.url-row` (above the host
   answer, so it shows before Chrome has been asked for anything) `.url-warning` names the host and says that every
   device in between can read the prompt and any page attached to it, and that an https address, a VPN or a trusted

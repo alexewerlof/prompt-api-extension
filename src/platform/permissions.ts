@@ -33,8 +33,10 @@ export async function hasHostAccess(url: string): Promise<boolean> {
  *
  * Chrome only shows that prompt from `chrome.permissions.request()`, and only while a user
  * gesture is live, so call this first in a click handler — before any other `await`.
- * Already-granted origins resolve `true` without a prompt, and URLs that need no permission
- * (a non-http scheme) also return `true`, so callers can gate on the result alone.
+ * Already-granted origins resolve `true` without a prompt, so the call is both the question and
+ * the request: a caller never has to check first, and checking first would burn the gesture.
+ * A URL that needs no grant at all (a non-http scheme) is not a permission, so it answers
+ * `false` rather than claiming one.
  */
 export async function requestHostAccess(url: string): Promise<boolean> {
 	const pattern = originPattern(url)

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { McpServerSettings, ProviderSettings } from './types'
 import {
 	HOST_ACCESS_COPY,
+	HOST_GRANT_COPY,
 	describeOriginUse,
 	hostOf,
 	optionalOrigins,
@@ -157,5 +158,23 @@ describe('HOST_ACCESS_COPY', () => {
 	it('never calls the list an allowlist or a permission', () => {
 		const sentences = [HOST_ACCESS_COPY.hint, HOST_ACCESS_COPY.empty, HOST_ACCESS_COPY.unavailable]
 		for (const sentence of sentences) expect(sentence).not.toMatch(/allow ?list|whitelist/i)
+	})
+})
+
+describe('HOST_GRANT_COPY', () => {
+	it('names the button and the answer in the words Settings shows', () => {
+		expect(HOST_GRANT_COPY.check).toBe('Check access')
+		expect(HOST_GRANT_COPY.granted).toBe('Host access granted.')
+	})
+
+	it('names the host a refusal is about, port included', () => {
+		expect(HOST_GRANT_COPY.missing('llm.example.com:8080')).toBe(
+			'Chrome has not granted access to llm.example.com:8080.',
+		)
+	})
+
+	it('never tells the reader to press a button that no longer exists', () => {
+		const sentences = [HOST_GRANT_COPY.check, HOST_GRANT_COPY.granted, HOST_GRANT_COPY.missing('example.com')]
+		for (const sentence of sentences) expect(sentence).not.toMatch(/grant host access/i)
 	})
 })

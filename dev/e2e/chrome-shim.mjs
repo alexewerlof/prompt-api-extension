@@ -248,6 +248,14 @@ export function chromeShim(config = {}) {
 		}
 	}
 	const hostAccessRequests = []
+	/**
+	 * Origins the extension asked Chrome for with `permissions.request()`, in order.
+	 *
+	 * A different thing from `hostAccessRequests`: that one is the address-bar chip, which asks
+	 * without a gesture. This is the modal a click raises, and headless Chromium cannot show one,
+	 * so recording the call is how a scenario proves the button really asked.
+	 */
+	const permissionRequests = []
 	const hostAccessRemoved = []
 	const permissionsAdded = inertEvent()
 	const permissionsRemoved = inertEvent()
@@ -686,6 +694,7 @@ export function chromeShim(config = {}) {
 		},
 		permissions: {
 			async request({ origins = [] } = {}) {
+				permissionRequests.push([...origins])
 				if (hostAccess === 'deny') return false
 				// An accepted prompt: the grant lands origin by origin, like Chrome's own.
 				for (const origin of origins) grantedOrigins.add(origin)
@@ -853,6 +862,11 @@ export function chromeShim(config = {}) {
 		focusedPages,
 		/** Tabs the extension asked Chrome to show a host access chip on. */
 		hostAccessRequests,
+		/**
+		 * Origins the extension asked Chrome for through the modal, one array per call.
+		 * A scenario reads this to prove a click raised the prompt instead of only checking.
+		 */
+		permissionRequests,
 		/** Tabs whose chip the extension took back (cancel, or after a grant). */
 		hostAccessRemoved,
 		/**

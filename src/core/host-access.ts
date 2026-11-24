@@ -133,3 +133,21 @@ export const HOST_ACCESS_COPY = {
 	failed: (site: string) => `Chrome did not remove access to ${site}.`,
 	allSites: 'all sites',
 } as const
+
+/**
+ * The words on the Base URL's own grant control, in one place.
+ *
+ * The button **asks** rather than checks: Chrome's `permissions.request()` resolves `true`
+ * without a prompt for an origin that is already granted and raises its dialog for one that is
+ * not, so a single press either confirms the tick or asks for the grant. That is why there is
+ * one button and no second one in the answer underneath it — a refusal leaves the sentence
+ * naming the host, and the same button is the retry.
+ */
+export const HOST_GRANT_COPY = {
+	/** The button beside the address. Sentence case, like every other control in Settings. */
+	check: 'Check access',
+	/** The answer when the origin is held — the dialog never appeared. */
+	granted: 'Host access granted.',
+	/** The answer when the user refused the prompt, or Chrome could not raise one. */
+	missing: (host: string) => `Chrome has not granted access to ${host}.`,
+} as const
