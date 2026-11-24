@@ -32,7 +32,7 @@ import { mountStorage, type Mount } from './types'
  *   /etc        who the accounts are
  *   /home/user  the user's durable data (~)
  *   /live       the open chat's pages as they are now, one file per handle
- *   /proc       live and revocable: the open tabs and the browser's own facts
+ *   /proc       live and revocable: the browser's own version and cpuinfo
  *   /tmp        scratch for this browser run, and nothing beyond it
  *   /var/chats  the stored chats, one directory per chat
  *

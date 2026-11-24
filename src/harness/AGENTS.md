@@ -62,10 +62,6 @@ may import `src/state`, `src/browser/tools` or `src/vfs`.
   directory per chat and subscribes the tree to the open chat, which is what makes `defaultCwd()` answer `/var/chats/7`
   instead of `/tmp`. With the plain boot, every `File:` line in every page block pointed at a directory the shell was
   not in, and the model answered "No such file or directory" about a page the chat held.
-- **`/proc/tabs` is asked of the worker.** The harness has only `chrome.runtime`, so `refreshOpenTabsRemotely()`
-  (`state/browser.ts`) fetches the listing over the `tabs.list` RPC, using the same `describeOpenTabs` mapper the panel
-  uses — one mapper, because `/proc/tabs` is a file the model compares between two reads. It is refreshed at boot and
-  before every command that can start a run (`submit`, `continue`, `regenerate`), and never on a timer.
 - **A missing host is a timeout, not a hang.** `askRun` bounds every question (`5 s` by default) and `runHostStatus`
   answers `null` instead of throwing, because a `BroadcastChannel` has no notion of a receiver: a message to nobody is
   simply unheard, and a click that waits for ever reads as a broken button.

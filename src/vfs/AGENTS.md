@@ -17,7 +17,7 @@ file the model reads is a module here, so "where does `/proc/version` come from?
 | `usr/share/`        | `/usr/share`                | `system.md`, and the `?raw` loader in `index.ts`          |
 | `usr/share/agents/` | `/usr/share/.agents`        | alias: the dot is dropped                                 |
 | `usr/share/skills/` | `/usr/share/skills`         | one directory per skill                                   |
-| `proc/`             | `/proc`                     | `tabs/<id>.json`, `version`, `cpuinfo`                    |
+| `proc/`             | `/proc`                     | `version`, `cpuinfo`                                      |
 | `live/`             | `/live`                     | `p1.md` … and `tab.md`                                    |
 | `var/chats/`        | `/var/chats`                | `index.md`, `transcript.md`, one directory per chat       |
 | `var/chats/pages/`  | `/var/chats/<id>/pages/…`   | a capture's **original** path, and its document           |

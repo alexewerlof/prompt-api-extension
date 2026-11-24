@@ -364,26 +364,6 @@ export function chromeShim(config = {}) {
 			}
 			case 'tab.info':
 				return { ok: true, value: tabsById().find((entry) => entry.id === request.tabId) ?? tab }
-			case 'tabs.list':
-				// `/proc/tabs` as the worker builds it, from the same fake tabs the panel reads.
-				return {
-					ok: true,
-					value: tabsById()
-						.filter((entry) => entry.url?.startsWith('http'))
-						.map((entry) => ({
-							id: entry.id,
-							windowId: entry.windowId,
-							index: entry.index ?? 0,
-							url: entry.url,
-							title: entry.title || entry.url,
-							active: Boolean(entry.active),
-							status: entry.status ?? 'complete',
-							groupId: entry.groupId === undefined || entry.groupId === -1 ? null : entry.groupId,
-							openerTabId: entry.openerTabId ?? null,
-							icon: entry.favIconUrl || null,
-							lastAccessed: entry.lastAccessed ?? 0,
-						})),
-				}
 			case 'tab.extract': {
 				if (config.denyExtraction) {
 					return {

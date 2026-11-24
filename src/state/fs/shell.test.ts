@@ -4,7 +4,6 @@ import { USER_ACCESS } from '../../core/fs/mode'
 import type { Conversation, PageSnapshot } from '../../core/types'
 import { ensureChatDirectory, initFilesystem, makeDirectory, writeText } from './fs'
 import { setFilesystemContext } from './context'
-import type { TabEntry } from './context'
 import { runShellCommand } from './shell'
 import * as store from './store'
 import { clearConversations, savePage } from '../database'
@@ -68,29 +67,12 @@ async function pricingChat(markdown: string, pageId: string): Promise<Conversati
 	}
 }
 
-function oneTab(): TabEntry {
-	return {
-		id: 7,
-		windowId: 1,
-		index: 0,
-		url: 'https://acme.com/pricing',
-		title: 'Pricing',
-		active: true,
-		status: 'complete',
-		groupId: null,
-		openerTabId: null,
-		icon: null,
-		lastAccessed: 1_700_000_000_000,
-	}
-}
-
 beforeEach(async () => {
 	store.reset()
 	await store.resetSession()
 	await clearConversations()
 	setFilesystemContext({
 		conversationId: CHAT,
-		tabs: [oneTab()],
 		versions: { extension: '3.0.0', browser: 'Chrome 154', platform: 'Linux' },
 	})
 	await initFilesystem()
@@ -126,11 +108,6 @@ describe('runShellCommand', () => {
 		const output = (await runShellCommand('cat /etc/passwd')).output
 		expect(output).toContain('user:x:1000:1001:')
 		expect(output).toContain('lm:x:1001:1000:')
-	})
-
-	it('reads a tab record that /proc renders', async () => {
-		const output = (await runShellCommand('cat /proc/tabs/7.json')).output
-		expect(output).toContain('"url": "https://acme.com/pricing"')
 	})
 
 	it('refuses a directory the model has no bits for', async () => {

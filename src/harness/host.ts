@@ -46,7 +46,6 @@ import {
 	ensureChatId,
 } from '../state/chat'
 import { pagesStore, removePage } from '../state/pages'
-import { refreshOpenTabsRemotely } from '../state/browser'
 import { queueStore } from '../state/queue'
 import { initSettings } from '../state/settings'
 import { initFilesystemState } from '../state/fs/bind'
@@ -115,22 +114,8 @@ function watchStores(): void {
  * "open this chat" needs the chat, and one that asked "stop" needs to know the run ended — both
  * are in the snapshot, and neither needs a second round trip.
  */
-/**
- * The commands that start, or continue, a turn.
- *
- * `/proc/tabs` is read by the model during a run, so this is the moment the list has to be
- * current — refreshing on a timer would keep a wakeful document asking the worker for a listing
- * nobody is reading. `submit`, `continue` and `regenerate` are every way a run can begin.
- */
-const RUN_STARTING: ReadonlySet<HostCommand['type']> = new Set(['submit', 'continue', 'regenerate'])
-
 async function handle(command: HostCommand | { type: 'ping' }): Promise<unknown> {
 	if (command.type === 'ping') return report
-	if (RUN_STARTING.has(command.type)) {
-		// Awaited before the turn starts, because the first tool call may be `ls /proc/tabs`: the
-		// document has no `tabs` API, so this is the only way that listing is ever non-empty.
-		await refreshOpenTabsRemotely()
-	}
 	switch (command.type) {
 		case 'hello':
 		case 'snapshot':
@@ -200,20 +185,17 @@ export async function startHost(ready: () => HarnessReport): Promise<() => void>
 	// Settings first, then the tree and the catalogues: the same dependency order the panel boots.
 	// A host that answered before this finished would answer with defaults.
 	await initSettings()
-	// **`initFilesystemState`, not `initFilesystem`.** The difference is the whole of `/proc/tabs`
-	// and of the shell's working directory: the stateful boot reconciles one directory per chat and
-	// subscribes the tree to the open chat, so `defaultCwd()` answers `/var/chats/7` instead of
-	// `/tmp`. A host that ran a command in `/tmp` made every `File:` line in every page block
-	// unopenable — the one path the model is told to read.
+	// **`initFilesystemState`, not `initFilesystem`.** The difference is the shell's working
+	// directory: the stateful boot reconciles one directory per chat and subscribes the tree to the
+	// open chat, so `defaultCwd()` answers `/var/chats/7` instead of `/tmp`. A host that ran a
+	// command in `/tmp` made every `File:` line in every page block unopenable — the one path the
+	// model is told to read.
 	await initFilesystemState()
 	await initAgents()
 	await initSkills()
 	// The host's own chat gets its number here, exactly as the panel's did at boot: a chat with no
 	// id has no directory, and the shell's working directory is that name.
 	await ensureChatId()
-	// `/proc/tabs` once before anything runs, so a panel that opens on a restored chat can answer
-	// "which pages are open" without waiting for a turn.
-	await refreshOpenTabsRemotely()
 	refreshContext()
 	watchStores()
 	const stop = serveRunChannel(handle)

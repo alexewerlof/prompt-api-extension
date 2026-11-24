@@ -57,15 +57,6 @@ export type BackgroundRequest =
 	| { type: 'prompt.pending' }
 	| { type: 'page.focus'; tabId?: number; url: string }
 	| { type: 'tab.info'; tabId?: number }
-	/*
-	 * The open tabs, for the one document that cannot read them.
-	 *
-	 * The harness has only `chrome.runtime`, so `/proc/tabs` — a listing that costs no permission
-	 * and no grant, and the only place a model learns which pages are open — would be an empty
-	 * directory in the document that runs it. The worker holds the `tabs` permission, so it answers
-	 * with the same records the panel builds.
-	 */
-	| { type: 'tabs.list' }
 	| { type: 'tab.extract'; tabId?: number }
 	| { type: 'tab.selection'; tabId?: number }
 	| { type: 'tab.open'; url: string; newWindow?: boolean }
@@ -92,7 +83,6 @@ export interface RequestResults {
 	'prompt.pending': { prompt: OmniboxPrompt | null }
 	'page.focus': FocusPageResult
 	'tab.info': TabInfo
-	'tabs.list': import('../vfs/proc/tabs').TabEntry[]
 	'tab.extract': import('./extract/inject/types').InjectResult
 	'tab.selection': { text: string }
 	'tab.open': { tabId?: number }

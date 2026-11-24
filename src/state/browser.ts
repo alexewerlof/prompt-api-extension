@@ -2,7 +2,6 @@ import type { CapturedPage, PageSource } from '../core/types'
 import type { OmniboxPrompt } from '../core/omnibox'
 import { Store } from '../core/store'
 import {
-	callBackground,
 	extractTab,
 	focusPage as focusPageInBrowser,
 	getTabInfo,
@@ -17,8 +16,6 @@ import {
 import { processExtraction } from '../browser/extract/pipeline'
 import type { TabAttachment } from '../browser/tools'
 import type { PendingPageAdd, TabInfo } from '../browser/protocol'
-import type { TabEntry } from './fs/context'
-import { describeOpenTabs } from '../vfs/proc/tabs'
 import { isPaste } from '../core/paste'
 import { RUN_PAUSE_TIMEOUT_MS } from '../core/run-pause'
 import { isHttpUrl } from '../core/util'
@@ -47,60 +44,6 @@ function readableTab(tab: chrome.tabs.Tab): TabInfo | null {
 	}
 }
 
-/** One row of the tab list `/proc/tabs` renders: metadata only, never page content. */
-export type OpenTab = TabEntry
-
-/**
- * Every readable tab, in id order.
- *
- * The `tabs` permission carries all of this and no content, which is exactly what a `/proc`-style
- * listing may show: which pages are open, in what order, and which one the user has in front is
- * context a model can act on ("the user has the pricing page in another tab"), while the text of
- * a page still needs an attach.
- */
-export const openTabsStore = new Store<OpenTab[]>([])
-
-export async function refreshOpenTabs(): Promise<OpenTab[]> {
-	const chromeApi = getChrome()
-	if (!chromeApi?.tabs?.query) {
-		openTabsStore.set([])
-		return []
-	}
-	try {
-		// One mapper (`describeOpenTabs`), because `/proc/tabs` is a file the model compares
-		// between two reads: a tab that reads one way in the panel and another in the harness would
-		// be two answers to "which pages are open".
-		const open = describeOpenTabs(await chromeApi.tabs.query({}))
-		openTabsStore.set(open)
-		return open
-	} catch {
-		openTabsStore.set([])
-		return []
-	}
-}
-
-/**
- * Refresh `openTabsStore` through the worker, for the one document that cannot read tabs.
- *
- * The harness has only `chrome.runtime`, so `/proc/tabs` — the listing that costs no permission
- * and no grant — would otherwise be an empty directory in the document that runs the model. The
- * worker answers with the same records this file builds, through the same mapper
- * (`describeOpenTabs`), so a tab cannot read one way here and another there.
- *
- * Never throws: `/proc` is diagnostic context, and a worker that cannot answer leaves the last
- * known list rather than failing the command that asked for it.
- */
-export async function refreshOpenTabsRemotely(): Promise<OpenTab[]> {
-	try {
-		const tabs = (await callBackground({ type: 'tabs.list' })) as OpenTab[]
-		openTabsStore.set(tabs)
-		return tabs
-	} catch (error) {
-		console.debug('[lbai] could not read the open tabs from the worker', error)
-		return openTabsStore.get()
-	}
-}
-
 /**
  * Read the tab on screen now, and keep `activeTabStore` on it.
  *
@@ -123,7 +66,7 @@ export async function refreshActiveTab(): Promise<TabInfo | null> {
 }
 
 /**
- * Keep `activeTabStore` on the tab on screen, and the `/proc/tabs` list on the tabs that exist.
+ * Keep `activeTabStore` on the tab on screen.
  *
  * Tab events only. The store is what the composer labels its add button with, while a
  * prompt reads the tab for itself at submit, so a store that is a moment behind can never
@@ -135,47 +78,31 @@ export function initActiveTabTracking(): () => void {
 
 	const onActivated = () => {
 		void refreshActiveTab()
-		// `active` and the tab's `lastAccessed` are both decided by this event.
-		void refreshOpenTabs()
 		// The badge describes the tab on screen, so the surface that switched to it repaints it.
 		void refreshTabBadge()
 	}
-	// A tab keeps its id across a navigation but changes the origin the add button asks
-	// access for, so both the new URL and the end of the load re-read it. The end of the load
-	// is also what turns `status` from `loading` into `complete`, which is the only moment a
-	// `/proc/tabs` read would still say `loading` for a page that is already readable.
 	const onUpdated = (_tabId: number, info: { url?: string; status?: string }) => {
-		if (info.url || info.status === 'complete') void refreshActiveTab()
-		if (info.status === 'complete') {
-			void refreshOpenTabs()
-			// A load that just finished is the moment a badge can be out of date.
-			void refreshTabBadge()
-			return
-		}
-		// A route change keeps the document and the script, but it is a different page — so which
-		// chat holds it can change where presence cannot. Asking the worker is what turns that into
-		// a repaint; the worker remembers the address it last painted, so one move costs one paint.
-		if (info.url) void refreshTabBadge()
+		// A tab keeps its id across a navigation but changes the origin the add button asks access
+		// for, so both the new URL and the end of the load re-read it.
+		if (!info.url && info.status !== 'complete') return
+		void refreshActiveTab()
+		// A new address and a finished load both leave a badge potentially stale: the first because
+		// which chat holds the page can change where the script cannot, the second because the page
+		// is new. Asking the worker is what turns that into a repaint, and it remembers the address
+		// it last painted, so one move costs one paint.
+		void refreshTabBadge()
 	}
-	// The list `/proc/tabs` renders has to follow tabs opening and closing, or a model that
-	// reads it would work from the set that existed when the panel booted.
-	const onTabListChanged = () => void refreshOpenTabs()
 
 	void refreshActiveTab()
-	void refreshOpenTabs()
 	// A panel that opens on a stale tick corrects it before the user reads it.
 	void refreshTabBadge()
 	chromeApi.tabs.onActivated?.addListener(onActivated)
 	chromeApi.tabs.onUpdated?.addListener(onUpdated)
-	chromeApi.tabs.onCreated?.addListener(onTabListChanged)
-	chromeApi.tabs.onRemoved?.addListener(onTabListChanged)
 	chromeApi.windows?.onFocusChanged?.addListener(onActivated)
 
 	return () => {
 		chromeApi.tabs.onActivated?.removeListener(onActivated)
 		chromeApi.tabs.onUpdated?.removeListener(onUpdated)
-		chromeApi.tabs.onCreated?.removeListener(onTabListChanged)
-		chromeApi.tabs.onRemoved?.removeListener(onTabListChanged)
 		chromeApi.windows?.onFocusChanged?.removeListener(onActivated)
 	}
 }

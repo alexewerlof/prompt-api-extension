@@ -1,4 +1,3 @@
-import { openTabsStore } from '../browser'
 import { conversationStore } from '../chat'
 import { listChatHeaders } from '../db/chats'
 import { initFilesystem, reconcileChatDirectories } from './fs'
@@ -8,10 +7,9 @@ import { filesystemContext, setFilesystemContext } from './context'
 /**
  * Keeps the filesystem's view of the world current.
  *
- * Only two things are pushed here, and neither is a document: the working directory (the open
- * chat's id) and the list of open tabs. `transcript.md`, `history.jsonl` and the chat's `pages/`
- * are read from the database on every listing, so there is no copy that could go stale and
- * nothing to write per token.
+ * Only one thing is pushed here, and it is not a document: the working directory (the open
+ * chat's id). `transcript.md`, `history.jsonl` and the chat's `pages/` are read from the database
+ * on every listing, so there is no copy that could go stale and nothing to write per token.
  */
 
 let syncedChatId: string | null = null
@@ -26,7 +24,6 @@ export async function initFilesystemState(): Promise<void> {
 	setFilesystemContext({ ...filesystemContext(), ...(await readRuntimeFacts()) })
 	syncConversation()
 	conversationStore.subscribe(() => syncConversation())
-	openTabsStore.subscribe(() => syncTabs())
 }
 
 function syncConversation(): void {
@@ -35,8 +32,4 @@ function syncConversation(): void {
 	if (conversation.id === syncedChatId) return
 	syncedChatId = conversation.id
 	setFilesystemContext({ ...filesystemContext(), conversationId: conversation.id })
-}
-
-function syncTabs(): void {
-	setFilesystemContext({ ...filesystemContext(), tabs: openTabsStore.get() })
 }

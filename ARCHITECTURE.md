@@ -60,10 +60,10 @@ becomes the harness document — §5.)
 | `chrome.storage.session`                  | facts whose meaning is one browser run                          | a tab queued for a panel that is opening, an omnibox prompt, a tab group id, `/tmp` |
 
 The offscreen harness document is the one exception to the last row's spirit and the reason it exists: it has **only
-`chrome.runtime`** of the extension APIs, so `storage.session`, `permissions` and `tabs` reach it as worker RPC — the
-same envelope the panel uses, from a third peer. That is why `src/browser/protocol.ts` holds three flags rather than
-one: the panel asks the worker, the worker nudges every surface, and the worker and the harness ask each other, and a
-listener has to be able to say "not mine" by looking at a single property (`isHarnessEnvelope`).
+`chrome.runtime`** of the extension APIs, so `storage.session` and `permissions` reach it as worker RPC — the same
+envelope the panel uses, from a third peer. That is why `src/browser/protocol.ts` holds three flags rather than one: the
+panel asks the worker, the worker nudges every surface, and the worker and the harness ask each other, and a listener
+has to be able to say "not mine" by looking at a single property (`isHarnessEnvelope`).
 
 There is deliberately **no** durable copy anywhere: no `chrome.storage.local` settings mirror, no cached conversation,
 no second page store.

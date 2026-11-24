@@ -117,9 +117,9 @@ become somebody's view with nobody running the chat; and `harness.ensure` answer
 panel that boots while the offscreen document is still loading waits for it instead of taking the log and handing it
 back. **The host boots the tree with `initFilesystemState`, not `initFilesystem`** — the stateful boot is what makes the
 shell's working directory the chat's (`/var/chats/5$ pwd`) rather than `/tmp`, and with the plain boot every `File:`
-line in every page block named a directory the model was not in. **`/proc/tabs` reaches it over the `tabs.list` RPC**,
-because an offscreen document has no `tabs` API; the worker answers through the same `describeOpenTabs` mapper the panel
-uses, so one tab cannot read two ways in a file the model compares between reads.
+line in every page block named a directory the model was not in. **`/proc` reaches it over the worker's RPC**, because
+an offscreen document has no `navigator`-probe free path to the browser's own facts; the worker answers the
+`storage.session.*` and `permissions.has` questions the document cannot ask for itself.
 
 **The panel asks the host over a channel, and the answer is the first fact to check.** `src/harness/channel.ts` is a
 `BroadcastChannel` request/response transport (`local-browser-ai:run`), and it exists because it is the one transport
@@ -564,7 +564,7 @@ roots carry one meaning each — how long will this still be here:
 /home/user/.local/share                       your data
 /home/user/.local/share/pages                 the shared page library — every chat's captures, rendered
 /live                                         this chat's pages as they are now, plus tab.md for the page on screen — rendered
-/proc                                         tabs/<id>.json, version, cpuinfo — rendered
+/proc                                         version, cpuinfo — rendered
 /tmp                                          scratch, forgotten when the browser session ends — session
 /usr/share                                    system.md — the prompt every agent appends to, rendered
 /usr/share/.agents                            the shipped agents, one file each — rendered
@@ -605,10 +605,11 @@ is 10 MB and shared with the page handoff and the omnibox prompt — and a write
 a model already knows how to act on. Nothing a user expects to persist may live there: a chat's own files, memory and
 the page library all survive.
 
-**`/proc` holds only what the browser already tells a page.** `tabs/<id>.json` (the `tabs` permission), `version` (the
-manifest and the user agent) and `cpuinfo` (`navigator.hardwareConcurrency` and the platform). Nothing here may cost a
-permission: history, bookmarks and downloads would, and RAM or clock speed are not exposed to an extension at all, so
-`cpuinfo` names the fields it cannot report rather than inventing numbers.
+**`/proc` holds only what the browser already tells a page.** `version` (the manifest and the user agent) and `cpuinfo`
+(`navigator.hardwareConcurrency` and the platform). Nothing here may cost a permission: history, bookmarks, downloads
+and the open tabs would, and RAM or clock speed are not exposed to an extension at all, so `cpuinfo` names the fields it
+cannot report rather than inventing numbers. The one tab the user is looking at is named in the prompt by the open-tab
+note, not by a listing here.
 
 `/home` and `/var` are above the mounts and are not rows of their own: `findMount` falls back to `ROOT_MOUNT`
 (`dr-xr-x---`), so a directory between the root and a mount resolves and is read-only by construction. `/etc` **is** a
@@ -623,34 +624,21 @@ No uid 0 row is written: `user` is the browser's own surface and is never checke
 claim a privilege the sandbox does not have. The files grant nothing — the modes do — and they are the answer to "who
 else can reach this" that the owner column alone cannot give.
 
-**The tab list is the one thing that comes free.** `activeTab` grants one page and only for a gesture, but the `tabs`
-permission already carries every open tab's URL, title, favicon, window, position, load status, group and opener, so
-`/proc/tabs/<id>.json` is a listing the model can read with no capture and no grant — enough to answer "you have the
-pricing page open in another tab". Content is still an attach; do not let the two blur when adding fields here. **No
-creation or load time exists in that API.** `lastAccessed` (Chrome 121+) is when the tab was last the visible one, and
-it is the file's mtime rather than a key inside the JSON; `status` says `loading`/`complete`/`unloaded` but carries no
-clock. Real load timings need `webNavigation`, `history` or an injected `performance` entry, and every one of those is a
-permission or an attach — which is why they are absent and are not to be faked from a worker start.
-
-**A record is one file, not a folder.** A tab is one JSON object — `id`, `windowId`, `index`, `url`, `title`, `active`,
-`status`, `groupId`, `openerTabId`, `icon` — so it is one file: three files would cost three reads, three names and a
-path to remember for what the model wants whole. Every key is written, `null` when Chrome reported nothing, so two reads
-differ only where the tab did. `/proc/tab`, which listed the one attached tab as `url` and `title` files, is not part of
-the tree: it duplicated what `/proc/tabs` already reports (`active: true`).
+**A record is one file, not a folder.** `/proc/version` and `/proc/cpuinfo` are one file each for the same reason a
+record is: three files would cost three reads, three names and a path to remember for what a reader wants whole.
 
 **Nothing under `/proc` is stored.** `runtimeEntries` renders every file on each read, so the listing has `virtual:`
-inodes and no row in `inodes` — the files disappear by themselves when a tab closes, because nothing has to be deleted
-to make that true. The facts behind them (`openTabsStore`, `readRuntimeFacts`) are pushed into `filesystemContext` at
-boot rather than read per listing; a user-agent probe on every `ls` would be a cost with no benefit.
+inodes and no row in `inodes`. The facts behind them (`readRuntimeFacts`) are pushed into `filesystemContext` at boot
+rather than read per listing; a user-agent probe on every `ls` would be a cost with no benefit.
 
 **A rendered file is dated by its source, or it says `-`.** `ProviderEntry.at` is the modification time a provider
 reports and `statOfProvider` never substitutes the read time — a listing whose rows all claimed to have changed at the
-same instant told the model nothing and was wrong about every one of them. So a tab's file is dated by `lastAccessed`, a
-chat's `transcript.md` by `header.updatedAt`, `index.md` by its newest chat, and `/proc/version`, `/etc/passwd` and
-`/etc/group` by the build's install stamp (the manifest version, stamped when it first ran — `src/state/boot.ts`).
-`/proc/cpuinfo` is the one file dated by a session, and the session stamp is written only by `runtime.onStartup`: a
-worker that woke later cannot know when the browser started, so it does not claim to. A rendered file whose source
-carries no write time of its own shows `-`.
+same instant told the model nothing and was wrong about every one of them. A chat's `transcript.md` is dated by
+`header.updatedAt`, `index.md` by its newest chat, and `/proc/version`, `/etc/passwd` and `/etc/group` by the build's
+install stamp (the manifest version, stamped when it first ran — `src/state/boot.ts`). `/proc/cpuinfo` is the one file
+dated by a session, and the session stamp is written only by `runtime.onStartup`: a worker that woke later cannot know
+when the browser started, so it does not claim to. A rendered file whose source carries no write time of its own shows
+`-`.
 
 **A large projection states its size and defers its text.** `ProviderEntry.read` produces the content when someone opens
 the file, and `text` is only for a file whose whole body is already in hand. Listing a chat's directory would otherwise
@@ -1258,10 +1246,10 @@ wakes the worker on the first message, so asking whether it answers would be wro
   capture, the add button's tooltip (`describeAddTitle`), and the empty state's subtitle — all three from
   `PAGE_CAPTURE_UNAVAILABLE` in `core/page-access.ts`, the one home for that copy.
 
-Everything else already worked there: settings, memory, chats, the stored filesystem, `/proc` (minus `tabs`), the shell,
-`read_page` of a page the chat already holds, and `remember` are the database and the stored tree. `focusPage` swallows
-its failure because the page card's click is `void`ed and a rejected promise would only reach the console; `search_web`
-and `get_selection` already return a message the model can act on. `/tmp` falls back to an in-memory session store, so
+Everything else already worked there: settings, memory, chats, the stored filesystem, `/proc`, the shell, `read_page` of
+a page the chat already holds, and `remember` are the database and the stored tree. `focusPage` swallows its failure
+because the page card's click is `void`ed and a rejected promise would only reach the console; `search_web` and
+`get_selection` already return a message the model can act on. `/tmp` falls back to an in-memory session store, so
 scratch lives for the page load rather than the browser session — the one place where a build without a worker does not
 behave the same, only refuses to crash.
 

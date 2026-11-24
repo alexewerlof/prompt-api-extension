@@ -89,7 +89,7 @@ describe('the mount table', () => {
 	it('keeps configuration, the browser state and the page library read-only for the model', () => {
 		expect(isWritableMountPoint('/etc')).toBe(false)
 		expect(isWritableMountPoint('/proc')).toBe(false)
-		expect(isWritableMountPoint('/proc/tabs')).toBe(false)
+		expect(isWritableMountPoint('/proc/version')).toBe(false)
 		// The library is a projection of the page records, so there is no file to write.
 		expect(isWritableMountPoint(PAGE_LIBRARY)).toBe(false)
 	})

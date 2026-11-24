@@ -11,7 +11,6 @@ import { CONTEXT_MENU_ITEMS, MENU_ADD, MENU_MARKDOWN } from './menus'
 import { extractPageInPageContext } from 'virtual:lbai-extractor'
 import { installLiveBridge } from 'virtual:lbai-live'
 import { badgeFor, badgeState, type BadgeFacts } from './badge'
-import { describeOpenTabs } from '../vfs/proc/tabs'
 import { createSessionHandlers } from './session-rpc'
 import { liveRequest, type LiveRequest } from './live/messages'
 import type { InjectResult } from './extract/inject/types'
@@ -1063,13 +1062,6 @@ async function handleRequest(request: BackgroundRequest): Promise<unknown> {
 			return focusPage(request.tabId, request.url)
 		case 'tab.info':
 			return readTabInfo(request.tabId)
-		case 'tabs.list': {
-			// `/proc/tabs` in the harness document. The same mapping the panel's own store uses,
-			// so a tab cannot read one way in a panel and another in a file the model compares
-			// between two reads.
-			const tabs = await chrome.tabs.query({})
-			return describeOpenTabs(tabs)
-		}
 		case 'tab.extract':
 			return runExtraction(request.tabId, 'page')
 		case 'tab.live.install': {

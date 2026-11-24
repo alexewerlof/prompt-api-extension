@@ -33,7 +33,6 @@ import {
 	writeText,
 } from './fs'
 import { setFilesystemContext } from './context'
-import type { TabEntry } from './context'
 import { clearChats, writeChatLog } from '../db/chats'
 import { savePage } from '../database'
 import * as store from './store'
@@ -75,23 +74,6 @@ function conversationWith(messages: Conversation['messages']): Conversation {
 		messages,
 		summary: null,
 		contextTokens: 0,
-	}
-}
-
-/** One open tab as `/proc/tabs` reports it: every key, because the record has no optional ones. */
-function tabEntry(overrides: Partial<TabEntry> & { id: number }): TabEntry {
-	return {
-		windowId: 1,
-		index: 0,
-		url: 'https://acme.com/pricing',
-		title: 'Pricing',
-		active: false,
-		status: 'complete',
-		groupId: null,
-		openerTabId: null,
-		icon: null,
-		lastAccessed: 0,
-		...overrides,
 	}
 }
 
@@ -586,84 +568,16 @@ describe('rendered mounts', () => {
 		}
 	})
 
-	it('renders every open tab as one JSON file, and stores none of them', async () => {
-		setFilesystemContext({
-			conversationId: CHAT,
-			tabs: [
-				tabEntry({ id: 7 }),
-				tabEntry({
-					id: 9,
-					windowId: 2,
-					index: 3,
-					url: 'https://example.com',
-					title: 'Example',
-					active: true,
-					status: 'loading',
-					groupId: 12,
-					openerTabId: 7,
-					icon: 'https://example.com/f.png',
-					lastAccessed: 1_760_000_000_000,
-				}),
-			],
-		})
-
-		const proc = (await listPath('/proc')).map((entry) => entry.name)
-		expect(proc).toEqual(['cpuinfo', 'tabs', 'version'])
-
-		const tabs = (await listPath('/proc/tabs')).map((entry) => entry.name)
-		expect(tabs).toEqual(['7.json', '9.json'])
-
-		// Every key is written, `null` where Chrome reported nothing, so two reads differ only
-		// where the tab did.
-		const seven = JSON.parse(await readText('/proc/tabs/7.json')) as Record<string, unknown>
-		expect(seven).toEqual({
-			id: 7,
-			windowId: 1,
-			index: 0,
-			url: 'https://acme.com/pricing',
-			title: 'Pricing',
-			active: false,
-			status: 'complete',
-			groupId: null,
-			openerTabId: null,
-			icon: null,
-		})
-		const nine = JSON.parse(await readText('/proc/tabs/9.json')) as Record<string, unknown>
-		expect(nine.active).toBe(true)
-		expect(nine.status).toBe('loading')
-		expect(nine.groupId).toBe(12)
-		expect(nine.openerTabId).toBe(7)
-		expect(nine.icon).toBe('https://example.com/f.png')
-
-		// The tab's only write is an access, so `lastAccessed` is the file's mtime rather than a
-		// key inside the JSON — and a tab Chrome never timed reports no time at all.
-		expect((await statPath('/proc/tabs/9.json')).mtime).toBe(1_760_000_000_000)
-		expect((await statPath('/proc/tabs/7.json')).mtime).toBe(0)
-
-		// Rendered, not stored: the listing produced a `virtual:` inode and left no row behind.
-		const [entry] = await listPath('/proc/tabs')
-		expect(entry?.inode).toBe('virtual:/proc/tabs/7.json')
-		expect(
-			store
-				.allInodes()
-				.some((inode) => inode.id.startsWith('ino_') && inode.size > 0 && (inode.origin ?? '') === 'tab'),
-		).toBe(false)
-	})
-
-	it('drops a file for a tab that closed, and refuses to write there', async () => {
-		setFilesystemContext({ conversationId: CHAT, tabs: [] })
-		expect(await listPath('/proc/tabs')).toEqual([])
-		// A closed tab is gone rather than protected: the path it would have had does not exist.
-		expect(await code(readText('/proc/tabs/7.json'))).toBe('ENOENT')
-		expect(await code(writeText('/proc/tabs/7.json', '{}'))).toBe('ENOENT')
-	})
-
 	it('renders /proc/version and /proc/cpuinfo with the facts a page can see', async () => {
 		setFilesystemContext({
 			conversationId: CHAT,
 			versions: { extension: '3.0.0', browser: 'Chrome 154', platform: 'Linux' },
 			hardwareConcurrency: 8,
 		})
+
+		// `/proc` holds the browser's own facts and nothing else: every file is rendered on read.
+		const proc = (await listPath('/proc')).map((entry) => entry.name)
+		expect(proc).toEqual(['cpuinfo', 'version'])
 
 		expect(await readText('/proc/version')).toBe('Local Browser AI 3.0.0 on Chrome 154, Linux\n')
 
@@ -680,14 +594,5 @@ describe('rendered mounts', () => {
 		setFilesystemContext({ conversationId: CHAT })
 		expect(await readText('/proc/version')).toContain('version not reported')
 		expect(await readText('/proc/cpuinfo')).toContain('processor\t: 0')
-	})
-
-	it('refuses to write a tab, which the browser owns', async () => {
-		setFilesystemContext({
-			conversationId: CHAT,
-			tabs: [tabEntry({ id: 7, url: 'https://acme.com', title: 'Acme', active: true })],
-		})
-		expect(await code(writeText('/proc/tabs/7.json', '{}'))).toBe('EACCES')
-		expect(await code(removePath('/proc/tabs/7.json', USER_ACCESS))).toBe('EACCES')
 	})
 })

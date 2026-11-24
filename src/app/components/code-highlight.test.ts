@@ -227,7 +227,7 @@ describe('languageForPath', () => {
 	it('reads the extension, so a chat log is JSON', () => {
 		expect(languageForPath('/var/chats/abc/history.jsonl')).toBe('jsonl')
 		expect(languageForPath('/home/user/notes.ndjson')).toBe('ndjson')
-		expect(languageForPath('/proc/tabs/1.json')).toBe('json')
+		expect(languageForPath('/home/user/Documents/config.json')).toBe('json')
 	})
 
 	it('reads a markdown document as markdown', () => {
